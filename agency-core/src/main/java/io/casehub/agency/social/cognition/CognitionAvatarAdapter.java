@@ -50,9 +50,11 @@ public class CognitionAvatarAdapter implements AvatarCognition {
     @Override
     public SpeechPromptAssembler wrapAssembler(SpeechPromptAssembler base, String agentId,
                                                String tenantId, Supplier<String> subjectIdSupplier) {
-        var renderers = core.promptSections();
         return (userMessage, history) -> {
             var assembled = base.assemble(userMessage, history);
+            // This agent's sections as of now. The core's no-argument form answers for
+            // whichever agent ticked last, which is the wrong one when several share a core.
+            var renderers = core.promptSections(agentId, tenantId);
             var enriched  = new StringBuilder(assembled.systemPrompt());
             var renderCtx = new CognitionRenderContext(agentId, tenantId, subjectIdSupplier.get());
             for (var renderer : renderers) {
@@ -84,6 +86,15 @@ public class CognitionAvatarAdapter implements AvatarCognition {
             evolutionAdapter.tickIfDue(agentId, tenantId);
         }
         consumeGoalRevisions(agentId, tenantId);
+    }
+
+    @Override
+    public void perceive(String agentId, String tenantId, @Nullable String subjectId, String observation) {
+        var descriptor = resolveDescriptor(agentId, tenantId);
+        Set<String> subjects = subjectId != null ? Set.of(subjectId) : Set.of();
+        // A tick that carries an observation is the only kind on which the core appraises,
+        // regulates and updates what has been building up with the speaker.
+        core.tick(agentId, tenantId, descriptor, (aid, tid) -> subjects, observation, subjectId, null);
     }
 
     @Override

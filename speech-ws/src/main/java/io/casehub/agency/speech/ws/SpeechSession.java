@@ -254,6 +254,7 @@ public class SpeechSession {
 
             String speakerLabel = identifySpeaker();
 
+            perceiveUserMessage(cleanText);
             turnExecutor.executeUserTurnBlocking(
                     new UserTurn(cleanText, speakerLabel, activeLlmModel, activeTtsModel));
 
@@ -273,6 +274,7 @@ public class SpeechSession {
             send(new AvatarMessage.Transcript(cleanText));
             floorState.onStopOrText();
 
+            perceiveUserMessage(cleanText);
             turnExecutor.executeUserTurnBlocking(
                     new UserTurn(cleanText, null, llmModel, ttsModel));
 
@@ -343,6 +345,20 @@ public class SpeechSession {
         return null;
     }
 
+    /**
+     * Lets the agent take in what was just said before it answers, so what it feels about it
+     * is part of the prompt for this turn. A failure here never stops the turn.
+     */
+    private void perceiveUserMessage(String userMessage) {
+        if (cognition != null && cognitionAgentId != null && cognitionTenantId != null) {
+            try {
+                cognition.perceive(cognitionAgentId, cognitionTenantId, currentSubjectId(), userMessage);
+            } catch (Exception e) {
+                LOG.log(System.Logger.Level.WARNING, "Perception failed", e);
+            }
+        }
+    }
+
     private void recordCognitionInteraction(String userMessage) {
         if (cognition != null && cognitionAgentId != null && cognitionTenantId != null) {
             var text = turnExecutor.lastAssistantText();
@@ -404,6 +420,7 @@ public class SpeechSession {
                                 send(new AvatarMessage.Transcript(cleanText));
                                 floorState.onStopOrText();
                                 String speakerLabel = identifySpeaker();
+                                perceiveUserMessage(cleanText);
                                 var turnFuture = turnExecutor.executeUserTurn(
                                         new UserTurn(cleanText, speakerLabel,
                                                      activeLlmModel, activeTtsModel));
