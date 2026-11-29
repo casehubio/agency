@@ -1,3 +1,6 @@
 _run=end
 review_attempt=1
-last_yielded=review
+last_yielded=diary
+review=done
+review_produced=0
+diary_attempt=1
