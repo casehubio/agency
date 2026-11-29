@@ -31,7 +31,7 @@ Not infrastructure, not a framework, not a tool library. Blocks are composed wor
 
 ## §4 Solution Strategy
 
-Multi-module reactor. The core module depends on casehub-qhorus-api + casehub-work-api + casehub-engine-api. Speech SPI module (agency-speech-api) has zero foundation dependencies. Implementation modules (agency-speech-sherpa) are optional.
+Multi-module reactor. The framework-neutral core (agency-core) depends on casehub-qhorus-api + casehub-work-api + casehub-engine-api + casehub-eidos-api + casehub-worker-api; the agency and agency-spring modules wire it for Quarkus and Spring. The speech-to-text and text-to-speech SPIs and their sherpa-onnx implementation moved to the connectors repo (casehub-connectors-voice-spi, casehub-connectors-voice-sherpa); agency-speech-api keeps only the agency-side speech types.
 
 ---
 
@@ -162,32 +162,21 @@ AI-powered `AgentRoutingStrategy` implementations and `RoutingSignalProvider` im
 | `io.casehub.agency.conversation` | Done | Structured conversation protocol — projections, fold state, rendering, point classification, epistemic common ground, convergence detection. Plus `conversation.orchestration` sub-package. |
 | `io.casehub.agency.oversight` | Done | Oversight gate lifecycle + risk classification — SPIs, classifier chaining, gate outcomes. (Originally planned as `blocks.gate`.) |
 
-### Module: `agency-speech-api` — Speech SPIs
+### Module: `agency-speech-api` — agency-side speech types
 
-Speech capability SPIs — provider-agnostic interfaces for speech-to-text and text-to-speech conversion. Zero foundation dependencies — pure Java interfaces.
-
-| Block | What it does |
-|-------|-------------|
-| `SpeechToText` | SPI: transcribes audio file (Path) to text with language detection and confidence score |
-| `TranscriptionResult` | Record: transcription output (text, language, confidence) |
-| `TranscriptionOptions` | Record: audio format, language hint, model size |
-| `TextToSpeech` | SPI: synthesises text to audio with optional phoneme timing |
-| `SynthesisResult` | Record: audio data, format, phoneme timing list |
-| `PhonemeTiming` | Record: phoneme with start/end millisecond offsets |
-| `SynthesisOptions` | Record: voice, language, audio format, phoneme inclusion flag |
-
-### Module: `agency-speech-sherpa` — sherpa-onnx FFM Implementation
-
-Default `SpeechToText` and `TextToSpeech` implementation via sherpa-onnx native library using Java FFM/Panama (JDK 22+). Whisper for STT, VITS/Piper for TTS. Apple Silicon Metal acceleration via provider config.
+Prompt assembly and cognition types for the avatar speech pipeline. The provider-agnostic speech-to-text and text-to-speech SPIs that were first built here (`SpeechToText`, `TextToSpeech` and their option and result records) moved to the connectors repo as `casehub-connectors-voice-spi`; this module depends on it.
 
 | Block | What it does |
 |-------|-------------|
-| `SherpaOnnxSpeechToText` | STT implementation — reads WAV, feeds PCM to sherpa-onnx offline recognizer |
-| `SherpaOnnxTextToSpeech` | TTS implementation — generates audio via VITS, encodes to WAV |
-| `SherpaLibrary` | FFM native library loading + MethodHandle resolution |
-| `SherpaLayouts` | C struct layouts (StructLayout/VarHandle) targeting sherpa-onnx 1.10.x |
-| `WavReader` / `WavWriter` | 16-bit PCM WAV I/O (pure Java, no javax.sound dependency) |
-| `SherpaConfig` | Configuration record (modelDir, numThreads, provider) |
+| `SpeechPromptAssembler` | SPI: assembles the prompt for a speech session |
+| `AvatarCognition` | Cognitive lifecycle bridge for the speech pipeline |
+| `ConversationTurn` | Record: role and content of one turn |
+| `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary` | Mood and gesture vocabulary the avatar can perform |
+| `CorrectionHooks`, `TtsModelRegistry` | Correction hooks (a response listener and a vocabulary hint supplier) and the map of named TTS models |
+
+### Speech implementation — moved to connectors
+
+The sherpa-onnx FFM implementation (`SherpaOnnxSpeechToText`, `SherpaOnnxTextToSpeech` and the native bindings) is no longer a module of this repo. It is `casehub-connectors-voice-sherpa` in the connectors repo.
 
 **Issues:** casehubio/agency#155 (restructuring — done), casehubio/agency#157 (implementation)
 

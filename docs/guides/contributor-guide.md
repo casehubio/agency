@@ -8,7 +8,14 @@
 
 ## Module Structure
 
-Single module -- `casehub-agency` is a flat library, not a multi-module reactor. Single artifact: `casehub-agency`.
+Multi-module reactor; the root `pom.xml` is the source of truth for the module list and `CLAUDE.md` describes each module.
+
+- `agency-core` holds the framework-neutral code: every `io.casehub.agency.*` package in the table below. It is not Jandex-indexed.
+- `agency` wires agency-core for Quarkus (`AgencyBeans`) and is Jandex-indexed. `agency-spring` does the same for Spring Boot (`AgencyAutoConfiguration`).
+- `engine-adapter-core`, `engine-adapter` and `engine-adapter-spring` follow the same core / CDI / Spring split for the engine adapter.
+- The YAML front ends are `agentic-yaml`, `avatar-yaml` and `summarisation-yaml` (each with a `-deployment` module where Quarkus needs one); the annotation front end is `annotations` (`runtime`, `deployment`).
+- `summarisation-api` and `cloudevents` are dependency-light and can be used without the rest.
+- `speech-api` and `speech-ws` hold the avatar speech pipeline; `speech-deployment` and `speech-demo` build only under the `jdk22+` profile. The STT/TTS SPIs and the sherpa-onnx implementation live in the connectors repo.
 
 | Path | Contents |
 |------|----------|
@@ -22,7 +29,6 @@ Single module -- `casehub-agency` is a flat library, not a multi-module reactor.
 | `agency-core/src/main/java/io/casehub/agency/orchestration/listener/` | Accountability listeners: `EventLogListener`, `LedgerExecutionListener`, `MetricsListener`, `OrchestrationEventType` |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/execution/` | Execution model: drivers, invokers, backends, state machine (11 files) |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/pattern/` | Pattern DSL: `Patterns` entry point, 8 builders + `AbstractPatternBuilder` base class |
-| `agency-core/src/main/java/io/casehub/agency/orchestration/plan/` | `ExecutionPlan<T>` -- DAG record with cycle validation |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/routing/` | Routing SPI: `RoutingStrategy`, `RoutingDecision`, `Routing` factory, 4 implementations + `StageGate`/`StageAwareCandidateSupplier` |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/termination/` | Termination SPI: `TerminationCondition`, `TerminationDecision`, `Termination` factory, 4 implementations |
 | `agency-core/src/main/java/io/casehub/agency/governance/routing/` | Trust routing audit types -- compliance records for routing decisions |
@@ -33,13 +39,22 @@ Single module -- `casehub-agency` is a flat library, not a multi-module reactor.
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/affordance/` | Affordance grounding -- per-entity observation rendering for LLM agents (5 files) |
 | `agency-core/src/main/java/io/casehub/agency/social/cognition/` | Cognition integration -- `CognitionAvatarAdapter` (`AvatarCognition` impl delegating to neocortex `CognitionCore`) |
 
-Tests mirror source layout under `src/test/java/`. Integration test examples exist in:
+Most tests for agency-core live in the `agency` module (`agency/src/test/java`), mirroring the source packages; a smaller set lives in `agency-core/src/test/java`. Integration test examples exist under `agency/src/test/java/io/casehub/agency/` in:
 - `summarisation/examples/clinical/` -- L1-L4 clinical pipeline (vital readings -> care phases -> narratives)
 - `summarisation/examples/logistics/` -- L1-L4 logistics pipeline (package scans -> anomalies -> hub phases -> narratives)
 - `summarisation/examples/decision/` -- two-level decision narrative pipeline (trading signals -> step summaries -> trade narratives)
 - `summarisation/examples/channel/` -- tiered channel summary end-to-end
 - `summarisation/examples/multiagent/` -- multi-agent observation pipeline with partitioned observation service
 - `agentic/decomposition/examples/incident/` -- HTN hybrid decomposition for incident response
+
+### Build notes
+
+- **Tests in `agency` run against the installed agency-core jar.** After changing agency-core (or `speech-api`, which it depends on), run `mvn -o install -pl speech-api,agency-core -DskipTests` before `mvn test -pl agency`. Otherwise the tests compile against the previous jar and fail with errors such as "does not override or implement a method from a supertype".
+- **Stale MVEL build output.** `target/generated-classes/mvel/lambda-registry.dat` written by an older mvel3 makes `summarisation-yaml` and `agentic-yaml` tests fail with "Unsupported lambda-registry format.version: 2 (expected 3)". Run `mvn clean` on the module.
+- **mvel3 version.** `casehub-parent` manages the mvel3 version for the whole platform. Do not pin it in this repo.
+- **CI.** `publish.yml` builds and runs every test on pull requests and on pushes to main; deploying to GitHub Packages and triggering downstream repos happen only after that passes.
+- **Repository checks.** `RepositoryHygieneTest` in the `agency` module fails the build if debug artefacts are tracked, a workflow names a module that no longer exists, `publish.yml` could deploy untested code, or `CLAUDE.md` stops naming a module.
+- **speech-demo development pages.** The animation retargeting test pages are in `speech-demo/src/dev/resources` and are served only with `mvn quarkus:dev -Pdev-pages`. Authoring scripts are in `speech-demo/tools`.
 
 ## Internal Architecture
 

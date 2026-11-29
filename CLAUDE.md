@@ -10,7 +10,33 @@ type: java
 
 ## Repository Role
 
-Reusable building blocks for CaseHub applications — composed from qhorus, engine, and work primitives. Foundation-adjacent library (sits between foundation and application tier). Single module, single artifact: `casehub-agency`.
+Reusable building blocks for CaseHub applications — composed from qhorus, engine, and work primitives. Foundation-adjacent library (sits between foundation and application tier). Multi-module reactor; the root pom is the source of truth for the module list.
+
+## Modules
+
+| Module | Artifact | What it holds |
+|--------|----------|---------------|
+| `summarisation-api` | `casehub-agency-summarisation-api` | Pure-Java summarisation types, zero external dependencies |
+| `cloudevents` | `casehub-agency-cloudevents` | CloudEvent bridge for summarisation — ingestion, emission, tick scheduling |
+| `summarisation-yaml` | `casehub-agency-summarisation-yaml` | YAML pipeline surface for summarisation — model, compiler, built-in types |
+| `summarisation-yaml-deployment` | `casehub-agency-summarisation-yaml-deployment` | Quarkus deployment module for summarisation YAML pipelines |
+| `agency-core` | `casehub-agency-core` | The framework-neutral code: all `io.casehub.agency.*` packages documented below. Not Jandex-indexed |
+| `agency` | `casehub-agency` | CDI wiring for agency-core (`AgencyBeans` producers, `LlmReflectionSynthesizer`), Jandex-indexed. **Also holds most of the tests for agency-core** — see Testing |
+| `avatar-yaml` | `casehub-agency-avatar-yaml` | YAML surface for avatar speech wiring; no dependency on `casehub-agency` |
+| `agentic-yaml` | `casehub-agency-agentic-yaml` | YAML surface for agentic orchestration — spec records, registries, compiler |
+| `agentic-yaml-deployment` | `casehub-agency-agentic-yaml-deployment` | Quarkus deployment extension for agentic YAML |
+| `engine-adapter-core` | `casehub-agency-engine-adapter-core` | Framework-neutral engine adapter — runs agentic patterns inside the engine's `WorkerFunctionHandler` pipeline |
+| `engine-adapter` | `casehub-agency-engine-adapter` | CDI wiring for engine-adapter-core (`EngineAdapterBeans`); holds the engine adapter tests |
+| `agency-spring` | `casehub-agency-spring` | Spring Boot auto-configuration for agency-core (`AgencyAutoConfiguration`) |
+| `engine-adapter-spring` | `casehub-agency-engine-adapter-spring` | Spring Boot auto-configuration for engine-adapter-core (`EngineAdapterAutoConfiguration`) |
+| `spring-integration-test` | `casehub-agency-spring-integration-test` | Verifies the Spring modules compose into a working Spring Boot application |
+| `speech-api` | `casehub-agency-speech-api` | Agency-side speech types (prompt assembly, cognition bridge, performance vocabulary). The STT/TTS SPIs themselves live in `casehub-connectors-voice-spi` |
+| `speech-ws` | `casehub-agency-speech-ws` | WebSocket endpoint for the real-time avatar speech pipeline |
+| `annotations` | `casehub-agency-annotations-parent` | Annotation front end — `annotations/runtime` (the annotations and recorder) and `annotations/deployment` (the Quarkus processor) |
+| `speech-deployment` | `casehub-agency-speech-deployment` | Quarkus deployment extension for the avatar speech pipeline. `jdk22+` profile only |
+| `speech-demo` | `casehub-agency-speech-demo` | Minimal demo for the avatar speech pipeline. `jdk22+` profile only |
+
+The sherpa-onnx speech implementation is no longer a module of this repo. It lives in the connectors repo as `casehub-connectors-voice-sherpa` (package `io.casehub.connectors.voice.sherpa`).
 
 **Peer repos (each has its own Claude session — do not commit to these):**
 platform, eidos, ledger, connectors, iot, work, worker, qhorus, pages, engine, claudony, openclaw, neural-text, devtown, aml, clinical, drafthouse, life, quarkmind, flow, soc, fsitrading, ras, ops, workers, desiredstate
@@ -40,6 +66,10 @@ mvn --batch-mode test -pl agentic-yaml -Dschema.update    # regenerate PatternSp
 ## Testing
 
 No Quarkus runtime — plain JUnit 5 tests with Mockito. No CDI container in tests.
+
+Most tests for `agency-core` live in the `agency` module (`agency/src/test/java`), so they run against the installed `casehub-agency-core` jar. After changing agency-core, run `mvn -o install -pl agency-core -DskipTests` before running tests with `-pl agency`, or the tests exercise the old jar.
+
+`RepositoryHygieneTest` (`agency/src/test/java/io/casehub/agency/repo/`) guards the repository itself: tracked artefacts, workflow module names, test-before-deploy in `publish.yml`, and that this file names every module.
 
 ## Key Directories
 
@@ -91,6 +121,20 @@ No Quarkus runtime — plain JUnit 5 tests with Mockito. No CDI container in tes
 | `agency-core/src/test/java/io/casehub/agency/orchestration/multiswarm/` | Tests for multi-swarm coordination |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/distributed/` | Distributed per-agent LLM coordination — `DistributedAgentReasoner` (per-agent `ContentSummariser<ObservationEvent, DecisionOutcome>` with structured JSON → `WriteBack` parsing), `DistributedTopologyBuilder` (fluent builder DSL), `RoleContextSection`/`StigmergySignalSection`/`PeerStateSection`/`SwarmProgressSection` (four `LoopPromptSection` impls), `StigmergyWriteBackHandler` (bridges `WriteBack` to `StigmergyWriter` SPI), `AgentWorkLifecycleBridge` (`AgentWorkLifecycleListener` → per-agent `ObservationEvent` routing), `VisibleSignal` (local record placeholder for engine#1314) |
 | `agency-core/src/test/java/io/casehub/agency/orchestration/distributed/` | Tests for distributed per-agent coordination |
+| `agency-core/src/main/java/io/casehub/agency/orchestration/topology/` | Coordination topologies — `CoordinationTopology` SPI with `CentralisedTopology`, `DistributedTopology`, `HierarchicalTopology`, `HybridTopology`, `GraduatedTopology` (+ `GraduationState`), `HiveTopology` (+ `HivePatternAdapter`), `SwarmAwareTopology`; reasoner SPIs `RoutingReasoner`, `ProvisioningReasoner`, `AggregationReasoner`; `CoordinationPlan`, `CoordinationFeedback`, `FeedbackSignal`, `TopologyContext`, `DecisionOutcomeExecutor`, `OrchestrationPatternType`, `TokenRecordable` |
+| `agency-core/src/main/java/io/casehub/agency/orchestration/loop/` | Agent decision loop — `AgentDecisionLoop`, `DecisionLoopFactory`, `DecisionLoopDescriptor`, `DecisionLoopLevels`, `DecisionLoopEvent`, `DecisionContext`, `DecisionOutcome`, `ObservationEvent`, `ContextWrite`, `SignalDeposit`, `MemberCompletions`; prompt sections via `LoopPromptSection`, `PromptSectionRegistry`, `MapPromptSectionRegistry`, `SectionAwareContentSummariser` |
+| `agency-core/src/main/java/io/casehub/agency/orchestration/degradation/` | Graceful degradation — `DegradationTrigger` SPI (`BudgetDegradationTrigger`, `LatencyDegradationTrigger`, `CascadeDegradationTrigger`, `CompositeDegradationTrigger`, `StatefulDegradationTrigger`), `DegradationPolicy`, `CollapsePolicy`, `DegradedEvent`, cascade thresholds (`CascadeThreshold`, `SimpleFractionThreshold`, `PriorityWeightedThreshold`, `CascadeHandler`), `LatencyCircuitBreakerConfig`, `CircuitBreakerTransition`, `DegradationAwareSummariser` and the heuristic fallbacks (`HeuristicRoutingSummariser`, `HeuristicProvisioningSummariser`, `HeuristicAggregationSummariser`, `NoOpHeuristicSummariser`) |
+| `agency-core/src/main/java/io/casehub/agency/orchestration/bridging/` | `BridgedRoleState` |
+| `engine-adapter-core/src/main/java/io/casehub/engine/agentic/` | Engine adapter — `PatternWorkerFunction`, `PatternWorkerFunctionHandler`, `PatternWorkerFunctionProvider`, `EngineAgentInvoker`, `EngineHostedBackend`, `ResumableDriver`, `CheckpointingListener`, `PatternCheckpointStore`, `LlmTelemetryAccumulator`; `judgment/` — `LlmJudgmentPhase`, `LlmJudgmentScheduler`, `LlmEvaluationVerifier`, `SchemaValidationVerifier`, `PatternJudgmentConfig`, `AgentText` |
+| `engine-adapter/src/main/java/io/casehub/engine/agentic/` | `EngineAdapterBeans` — CDI producers for engine-adapter-core. Tests for the adapter live in `engine-adapter/src/test/java` |
+| `agency/src/main/java/io/casehub/agency/` | `AgencyBeans` — CDI producers for agency-core; `social/reflection/LlmReflectionSynthesizer` |
+| `agency-spring/src/main/java/io/casehub/agency/spring/` | `AgencyAutoConfiguration` — Spring Boot auto-configuration for agency-core |
+| `engine-adapter-spring/src/main/java/io/casehub/engine/agentic/spring/` | `EngineAdapterAutoConfiguration` — Spring Boot auto-configuration for engine-adapter-core |
+| `spring-integration-test/` | End-to-end check that the Spring modules compose into a working Spring Boot application |
+| `annotations/runtime/src/main/java/io/casehub/agency/annotations/` | Annotation front end — pattern annotations (`@Sequence`, `@Parallel`, `@Loop`, `@Conditional`, `@Supervisor`, `@Debate`, `@Voting`, `@Htn`), role annotations (`@Agent`, `@Debater`, `@Voter`, `@Judge`), governance annotations (`@TrustRouted`, `@CbrRouted`, `@OversightGate`, `@Attestation`); `runtime/` — `AgencyAnnotationsRecorder`, `PatternDescriptor`, `GovernanceDescriptor`. Capability coverage: `annotations/CAPABILITY-MATRIX.md` |
+| `annotations/deployment/src/main/java/io/casehub/agency/annotations/deployment/` | `AgencyAnnotationsProcessor` with `PatternAnnotationStep`, `GovernanceAnnotationStep`, `CustomizeAnnotationStep` |
+| `speech-deployment/` | Quarkus deployment extension for the avatar speech pipeline (`jdk22+` profile) |
+| `speech-demo/` | Avatar speech demo (`jdk22+` profile). Served pages are in `src/main/resources/META-INF/resources`; retargeting test pages are in `src/dev/resources` behind the `dev-pages` profile; authoring scripts are in `tools/` |
 | `agency/src/test/java/io/casehub/agency/orchestration/distributed/` | Tests for distributed coordination (Mockito-dependent) |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/coalition/` | Coalition formation — `CoalitionProposal`, `CoalitionEvaluator` SPI, `CapabilityCoverageEvaluator`, capability-based team assembly scoring |
 | `agency/src/test/java/io/casehub/agency/deliberation/coalition/` | Tests for coalition formation |
@@ -114,7 +158,7 @@ No Quarkus runtime — plain JUnit 5 tests with Mockito. No CDI container in tes
 | `agency/src/test/java/io/casehub/agency/deliberation/normative/` | Tests for normative conflict resolution |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/negotiation/` | Negotiation channel protocol — `NegotiationProjection`, `NegotiationFold`, `AcceptancePolicy` SPI (unanimous, majority, threshold), `NegotiationRenderer`, termination conditions (`MaxRoundsTermination`, `DeadlineTermination`, `AcceptedTermination`, `TerminalOutcomeTermination`, `NegotiationCompositeTermination`) |
 | `agency/src/test/java/io/casehub/agency/deliberation/negotiation/` | Tests for negotiation protocol |
-| `agency-core/src/main/java/io/casehub/agency/governance/routing/` | Trust routing utilities — shared preference keys, policy resolver, compliance records |
+| `agency-core/src/main/java/io/casehub/agency/governance/routing/` | Trust routing compliance records — `RoutingDecisionRecord`, `TrustRoutingRequirement`, `RequirementStatus`. The preference keys and policy resolver moved to engine-api (`io.casehub.api.spi.routing`) |
 | `agency/src/test/java/io/casehub/agency/governance/routing/` | Tests for routing utilities |
 | `agency-core/src/main/java/io/casehub/agency/governance/routing/agent/` | AI-powered AgentRoutingStrategy implementations — LLM-reasoned and CBR-evidence agent selection, composable prompt enrichment pipeline, feature extraction SPI, outcome recording |
 | `agency/src/test/java/io/casehub/agency/governance/routing/agent/` | Tests for AI routing strategies |
@@ -141,10 +185,7 @@ No Quarkus runtime — plain JUnit 5 tests with Mockito. No CDI container in tes
 | `agency-core/src/main/java/io/casehub/agency/perception/narrative/` | Decision narrative pipeline — `DecisionSignal` sealed hierarchy (6 signal types including `ModelSelection`), `StepDecisionSummary`/`SignalDigest` (L1→L2 intermediate), `DecisionNarrative` (output), `DecisionSignalSummariser` (L1 heuristic), `DecisionNarrativeSummariser` (L2 LLM-backed `ContentSummariser` with template fallback), `NarrativeSignalStrategy` SPI, `AbstractNarrativeSignalStrategy` (base class), `DecisionNarrativePipeline` (factory wiring L1→L2) |
 | `agency/src/test/java/io/casehub/agency/perception/narrative/` | Tests for decision narrative pipeline |
 | `agency/src/test/java/io/casehub/agency/summarisation/examples/decision/` | Fsitrading-inspired decision narrative pipeline example (two-level: `TradingSignalSummariser` L1 + `TradeNarrativeSummariser` L2) |
-| `speech-api/src/main/java/io/casehub/agency/speech/` | Speech pipeline SPIs — `SpeechPromptAssembler` (`@FunctionalInterface` SPI: prompt assembly for speech sessions, returns eidos-api `AssembledPrompt`), `ConversationTurn` (role + content record), `AvatarCognition` (extends `CognitiveLifecycle` from cognition-api with speech-specific `wrapAssembler()`), `PhonemeAligner` (`@FunctionalInterface` SPI), `LipSyncEnricher` (decorator for phoneme timing enrichment). Deleted duplicates: `AssembledPrompt` (use eidos-api), `PromptSection` (use `CognitionPromptRenderer`), `PromptContext` (use `CognitionRenderContext`). |
-| `speech-api/src/test/java/io/casehub/agency/speech/` | Tests for LipSyncEnricher |
-| `speech-sherpa/src/main/java/io/casehub/agency/speech/sherpa/` | sherpa-onnx FFM/Panama implementation — `SherpaOnnxSpeechToText` (+ `withDefaults()` zero-install factory), `SherpaOnnxTextToSpeech` (+ `withDefaults()` zero-install factory), `VitsTextToSpeech` (direct onnxruntime + espeak-ng for TTS with exact phoneme timing), `Audio8TextToSpeech` (DualAR autoregressive TTS via ORT with streaming + voice cloning, `withDefaults()` zero-install factories, `synthesiseStreaming()` with windowed overlap-subtract codec decoding, `registerVoice()`/`releaseVoice()` for zero-shot cloning), `Audio8Tokenizer` (GPT-2 byte-level BPE tokenizer from HuggingFace `tokenizer.json`), `Audio8Config` (model variant configuration — threads, temperature, top-k), `DualARLoop` (autoregressive slow AR + fast AR inference with KV-cache and Mamba SSM state, `iterateFrames()` for streaming), `CodecDecoder` (codec token matrix → PCM waveform via ORT), `VoiceRegistry` (voice registration/release lifecycle with transient codec encoder), `RuntimeManifest` (model metadata + streaming params from JSON — `codecHopLength`, `streamContextFrames`, `streamGuardFrames`), `EspeakPhonemeAligner` (`PhonemeAligner` impl — espeak-ng phonemization with proportional duration mapping, `withDefaults()` zero-config factory), `SherpaLibrary` (native binding via FFM SymbolLookup, 3-tier loading: system path → local cache → auto-download), `OnnxRuntimeLibrary` (onnxruntime C API FFM vtable bindings, singleton env shared across sessions), `EspeakLibrary` (espeak-ng C API FFM bindings), `SherpaLayouts` (C struct layouts for sherpa-onnx 1.10.x), `Provisioner` (auto-download native lib + model with SHA-256 verification, `FileLock` concurrency, `tar xf` extraction; `ensureGectorModel()` for GECToR ONNX bundles; `ensureAudio8Model()` for Audio8 DualAR models from HuggingFace), `ModelPatcher` (ONNX model duration output patching via protobuf), `VitsConfig` (Piper model config parsing + phoneme tokenization), `SentencePieceTokenizer` (pure Java Viterbi unigram segmentation — reads .model protobuf via CodedInputStream, trie-based vocab lookup), `GectorFilter` (`TextFilter` impl, destructiveness 3 — composes WordTokenizer + SentencePieceTokenizer + ORT + GectorTagApplier for iterative grammar correction), `GectorConfig` (tag vocabulary + verb dictionary + model path resolution from model directory), `GectorTagApplier` (stateless tag application — $KEEP/$DELETE/$APPEND/$REPLACE/morphological transforms), `WordTokenizer` (spaCy-compatible word pre-tokenization with contraction splitting), `WavReader`/`WavWriter` (PCM audio I/O), `SherpaConfig`, `SherpaException` |
-| `speech-sherpa/src/test/java/io/casehub/agency/speech/sherpa/` | Tests for sherpa-onnx implementation |
+| `speech-api/src/main/java/io/casehub/agency/speech/` | Agency-side speech types — `SpeechPromptAssembler` (`@FunctionalInterface` SPI: prompt assembly for speech sessions, returns eidos-api `AssembledPrompt`), `ConversationTurn` (role + content record), `AvatarCognition` (extends `CognitiveLifecycle` from cognition-api with speech-specific `wrapAssembler()` and `perceive()`), `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary`, `CorrectionHooks`, `TtsModelRegistry`. `PhonemeAligner`, `LipSyncEnricher` and the STT/TTS SPIs live in `casehub-connectors-voice-spi` (`io.casehub.connectors.voice.spi`), not here. |
 | `speech-ws/src/main/java/io/casehub/agency/speech/ws/` | Avatar WebSocket endpoint — `SpeechWebSocket` (Quarkus WebSocket at `/ws/avatar`), `SpeechSession` (per-connection business logic), `VisemeMapping` (IPA→Oculus viseme with per-viseme weights and minimum duration enforcement), `PromptAssembler` SPI with `DefaultPromptAssembler`, `AvatarConfig` |
 | `speech-ws/src/main/java/io/casehub/agency/speech/ws/protocol/` | WebSocket protocol DTOs — `AvatarMessage` sealed hierarchy (Start, Stop, Text, Partial, Transcript, Error, SpeakerPrompt, SpeakerIdentify, SpeakerIdentified, Segment, TurnComplete, Gesture, Mood, PlaybackComplete, UserActivity), `VisemeFrame` (viseme + timing + weight), `Cue` sealed hierarchy (GestureCue, MoodCue), `TurnOrigin`, `GestureOrigin`, `UserActivityKind`, `ConversationTurn`, `MessageCodec` (Jackson JSON encode/decode) |
 | `speech-ws/src/test/java/io/casehub/agency/speech/ws/` | Tests for avatar WebSocket (88 tests) |
@@ -352,14 +393,10 @@ Compositional agentic orchestration framework — eight sub-packages implementin
 
 ## Package: `io.casehub.agency.governance.routing`
 
-Shared trust routing utilities — eliminates duplicated preference-to-policy boilerplate across domain repos.
+Compliance records for trust-weighted routing. The preference-to-policy utilities that used to live here (`DoublePreference`, `IntPreference`, `TrustRoutingPolicyKeys`, `TrustRoutingPolicyResolver`) moved to engine-api, package `io.casehub.api.spi.routing`; `DoublePreference` and `IntPreference` are also in platform-api (`io.casehub.platform.api.preferences`).
 
 | Class | What it does |
 |-------|-------------|
-| `DoublePreference` | `SingleValuePreference` record for double-typed preference values. Replaces copies in aml, devtown, life. |
-| `IntPreference` | `SingleValuePreference` record for int-typed preference values. Replaces copies in aml, devtown. |
-| `TrustRoutingPolicyKeys` | Parameterised `PreferenceKey` definitions — scope prefix + 4 universal keys (threshold, minimum-observations, borderline-margin, blend-factor) + builder for domain-specific quality floor keys. |
-| `TrustRoutingPolicyResolver` | Stateless utility: `resolve(Preferences, TrustRoutingPolicyKeys)` → `TrustRoutingPolicy`. Also exposes `collectFloors()` for hybrid providers that read some fields from a domain registry. |
 | `RoutingDecisionRecord` | Compliance audit record for trust-weighted routing decisions: capabilityTag, workerId, trustScoreAtRouting, thresholdApplied, evidenceEntryId. |
 | `TrustRoutingRequirement` | Compliance evidence wrapper: requirementId, citation, mechanism, status, decisions. |
 | `RequirementStatus` | Enum: CLOSED, PARTIAL, BREACHED, GAP. |
@@ -435,7 +472,7 @@ DSPy-inspired prompt optimisation framework — offline batch cycle that auto-im
 | `OptimisedFewShotSection` | `RoutingPromptSection` — injects curated few-shot examples from active variant into LLM routing prompts. Discovered via CDI alongside `CbrRoutingPromptSection`. |
 | `VariantAwareSystemPromptCustomiser` | `SystemPromptCustomiser` `@DefaultBean` — reads instruction delta from active variant, appends to base system prompt. |
 | `WeightedOutcomeMetric` | `PromptQualityMetric` `@DefaultBean` — maps outcome strings to weights (SUCCESS=1.0, GATE_EXPIRED=0.5, GATE_REJECTED=0.25, DECLINED=0.0, FAILURE=0.0). Unknown outcomes default to 0.0. |
-| `InMemoryPromptVariantStore` | `PromptVariantStore` `@DefaultBean` — in-memory with atomic write semantics (write-fsync-rename). |
+| `InMemoryPromptVariantStore` | `PromptVariantStore` — in-memory only: history and active slots are held in `ConcurrentHashMap`s and nothing is written to disk. |
 
 ### Sub-package: `io.casehub.agency.optimisation.prompt.evolution`
 
@@ -541,12 +578,13 @@ Decision narrative pipeline — transforms platform decision signals into human-
 
 | Class | What it does |
 |-------|-------------|
-| `DecisionSignal` | Sealed interface (5 permits): `caseId()`, `stepName()`, `timestamp()`. Pipeline input type. |
+| `DecisionSignal` | Sealed interface (6 permits: `RoutingDecision`, `CbrRetrieval`, `TrustAssessment`, `DeliberationOutcome`, `StepOutcome`, `ModelSelection`): `caseId()`, `stepName()`, `timestamp()`. Pipeline input type. |
 | `RoutingDecision` | Record: `selectedAgentId`, `strategyId`, `score`, `candidateIds`, `@Nullable reason` |
 | `CbrRetrieval` | Record: `retrievedCount`, `topSimilarity`, `@Nullable topCaseOutcome`, `@Nullable domain` |
 | `TrustAssessment` | Record: `agentId`, `trustScore`, `threshold`, `passed` |
 | `DeliberationOutcome` | Record: `outcome`, `rounds`, `@Nullable convergenceState`, `participantIds` |
 | `StepOutcome` | Record: `status`, `@Nullable workerId`, `@Nullable errorMessage`, `elapsed` |
+| `ModelSelection` | Record: `modelId`, `modelTier`, `capabilityName`, `vendor`, `displayName` |
 | `SignalDigest` | Record: `signalType`, `summary`, `keyFacts` (Map), `confidence` — L1→L2 intermediate |
 | `StepDecisionSummary` | Record: `caseId`, `stepName`, `signals` (List of SignalDigest), `from`, `to` — L1 output |
 | `DecisionNarrative` | Record: `caseId`, `stepNames`, `explanation`, `evidenceSources`, `confidence`, `producedAt` — L2 output |
@@ -556,60 +594,21 @@ Decision narrative pipeline — transforms platform decision signals into human-
 | `AbstractNarrativeSignalStrategy` | Base class: `emit(DecisionSignal)` publishes to `EventStreamBus`, `onCaseClose(String)` evicts L2 state |
 | `DecisionNarrativePipeline` | `@ApplicationScoped` factory: wires L1 (`KeyedSummarisationRunner` by caseId:stepName) → L2 (`KeyedSummarisationRunner` by caseId with stateful `ContentSummariser`). `tick(long)`, `evictCaseState(String)`. |
 
-## Package: `io.casehub.agency.speech.sherpa`
-
-sherpa-onnx speech implementation via Java FFM/Panama (JDK 22+). Provides `SpeechToText` and `TextToSpeech` implementations backed by sherpa-onnx native library. Zero foundation dependencies — only depends on `casehub-agency-speech-api`.
-
-| Class | What it does |
-|-------|-------------|
-| `SherpaOnnxSpeechToText` | `SpeechToText` implementation — Whisper-based transcription via FFM downcalls. Reads WAV files, feeds PCM samples to sherpa-onnx offline recognizer, returns `TranscriptionResult`. |
-| `SherpaOnnxTextToSpeech` | `TextToSpeech` implementation — VITS/Piper-based synthesis via FFM downcalls. Generates audio from text, encodes to WAV, returns `SynthesisResult`. Auto-detects TTS model filename via `findTtsModel()` directory scan. `withDefaults()`/`withDefaults(modelName)` zero-install factories, `ensureProvisioned(modelName)` for pre-download. No phoneme timing (returns empty list). |
-| `KokoroTextToSpeech` | `TextToSpeech` implementation — Kokoro (StyleTTS2) synthesis via sherpa-onnx FFM downcalls. 24kHz output, 28 voices. `withDefaults()`/`withDefaults(voiceId)` zero-install factories. No phoneme timing (returns empty list). |
-| `KokoroConfig` | Record: `modelDir`, `voiceId`, `lengthScale`, `numThreads`, `provider`. `defaults(Path)` and `defaults(Path, voiceId)` factories. |
-| `SherpaLibrary` | Native library loading via `SymbolLookup.libraryLookup()`. Resolves all STT and TTS function handles. Singleton with explicit path override. `isAvailable()` for runtime detection. |
-| `SherpaLayouts` | `StructLayout` definitions for sherpa-onnx v1.13.6 C API structs — `OFFLINE_RECOGNIZER_CONFIG`, `TTS_CONFIG` (VITS + Kokoro offsets), `GENERATED_AUDIO`. VarHandles for field access. |
-| `SherpaConfig` | Record: `modelDir`, `numThreads`, `provider`. `defaults(Path)` factory. |
-| `WavData` | Record: `float[] samples`, `sampleRate`, `channels` — decoded PCM audio. |
-| `WavReader` | WAV file parser — reads RIFF/WAV headers, extracts 16-bit PCM samples as float[]. |
-| `WavWriter` | WAV encoder — encodes float[] samples to 16-bit PCM WAV bytes. |
-| `MicrophoneCapture` | Audio capture utility — bridges `javax.sound.sampled.TargetDataLine` to `RecognitionStream.acceptSamples()`. Background platform daemon thread reads 100ms PCM chunks. Injectable `TargetDataLine` for testability, `openDefault()` factory for convenience. |
-| `SpeechCli` | CLI entry point — `transcribe` (offline Whisper), `synthesise` (VITS/Piper), `stream` (streaming Zipformer from WAV), `listen` (live microphone streaming STT). |
-| `VitsTextToSpeech` | `TextToSpeech` implementation — direct onnxruntime + espeak-ng TTS with exact per-phoneme timing from VITS duration predictor. Bypasses sherpa-onnx TTS API. Composes `EspeakLibrary` (phonemization) + `VitsConfig` (tokenization with VITS blank interspersing) + `OnnxRuntimeLibrary` (inference). `AutoCloseable` — owns ORT session lifecycle. Graceful degradation for unpatched models. |
-| `OnnxRuntimeLibrary` | FFM bindings for onnxruntime C API via vtable pattern (`OrtGetApiBase`). Loads `libonnxruntime` independently (system path → sherpa-onnx cache). Singleton with shared ORT env across sessions. `Session` inner class wraps ORT session with typed inference (`runFloat`, `runRaw`), tensor creation, output count/name queries. |
-| `EspeakLibrary` | FFM bindings for espeak-ng C API — `espeak_Initialize`, `espeak_SetVoiceByName`, `espeak_TextToPhonemes`, `espeak_Terminate`. All methods `synchronized` (espeak-ng uses global state). Singleton. |
-| `VitsConfig` | Piper VITS model config — parses `.onnx.json` via gson for `phoneme_id_map`, `espeak.voice`, `audio.sample_rate`, inference defaults. Greedy longest-match IPA tokenization with VITS blank token interspersing (2N+1 output). Reverse phoneme ID mapping for duration-to-phoneme conversion. |
-| `ModelPatcher` | Static utility — patches ONNX model to expose `/Ceil_output_0` (VITS duration predictor output) as a second model output. Uses protobuf-java `UnknownFieldSet` for schema-free ONNX manipulation. Idempotent. |
-| `SentencePieceTokenizer` | Pure Java SentencePiece tokenizer — Viterbi unigram segmentation. Reads `.model` protobuf via `CodedInputStream` (no proto compilation). Trie-based vocabulary lookup, space normalization (▁), consecutive unknown collapsing. `encode(String) → int[]`, `decode(int[]) → String`. |
-| `GectorFilter` | `TextFilter` implementation (destructiveness 3, name "grammar"). Composes `WordTokenizer` + `SentencePieceTokenizer` + `OnnxRuntimeLibrary` + `GectorTagApplier` for iterative GECToR grammar correction. Per-word subword encoding, DeBERTa inference, softmax + threshold filtering, first-subword-wins tag aggregation. `AutoCloseable` — owns ORT session. |
-| `GectorConfig` | Record: `modelPath`, `spModelPath`, `maxIterations` (default 5), `keepConfidence`, `minErrorProb`, `numThreads`, `provider`, `tagVocabulary`, `keepTagId`, `verbDictionary`. Factory `fromModelDir(Path)` reads `labels.txt` and optional `verb-form-vocab.txt`. |
-| `GectorTagApplier` | Stateless utility: `apply(List<String> tokens, int[] tagIds, GectorConfig) → Result(tokens, changed)`. Handles $KEEP, $DELETE, $APPEND_{word}, $REPLACE_{word}, $TRANSFORM_VERB/CASE/AGREEMENT, $MERGE_HYPHEN. Verb transforms fall back to original when not in dictionary. |
-| `WordTokenizer` | Rule-based word pre-tokenization matching spaCy English rules. Contraction splitting (n't, 's, 're, 've, 'll, 'd, 'm), punctuation separation. `splitSentences(String)` for sentence boundary detection. |
-| `Audio8TextToSpeech` | `TextToSpeech` implementation — DualAR autoregressive TTS via `OnnxRuntimeLibrary`. 0.1B (INT8) and 0.6B (INT4) model variants. `withDefaults()`/`withDefaults(variant)` zero-install factories, `ensureProvisioned(variant)` for pre-download. `synthesiseStreaming()` with windowed overlap-subtract codec decoding for progressive audio delivery. Voice cloning via `registerVoice(Path)`/`releaseVoice(String)` with transient codec encoder. `AutoCloseable` — owns ONNX session lifecycle. |
-| `Audio8Tokenizer` | GPT-2 byte-level BPE tokenizer — parses HuggingFace `tokenizer.json`, byte-to-unicode mapping, greedy longest-match BPE merge. `encode(String) → int[]`, `decode(int[]) → String`. |
-| `Audio8Config` | Record: `modelDir`, `variant`, `numThreads`, `provider`, `maxTokens`, `temperature`, `topP`, `topK`. `defaults(Path)` and `defaults(Path, variant)` factories. |
-| `DualARLoop` | Autoregressive inference engine — slow AR (semantic token prediction with KV-cache + Mamba SSM state) → fast AR (codec codebook prediction per frame). `generate()` returns all frames, `iterateFrames()` yields frames via `Consumer<int[]>` callback for streaming. `AutoCloseable` — owns slow/fast AR ONNX sessions. |
-| `CodecDecoder` | Codec tokens → PCM waveform via ORT. Reshapes frame matrix to `[1, codebooks, frames]` tensor, runs codec decoder session. `AutoCloseable`. |
-| `VoiceRegistry` | Voice cloning lifecycle — `register(Path)` transiently loads codec encoder, encodes reference audio to codes, caches under opaque ID. `getVoiceCodes(String)`, `release(String)`, `registeredVoices()`. Thread-safe via `ConcurrentHashMap`. |
-| `RuntimeManifest` | Model metadata record — parsed from `runtime_manifest.json`. Architecture params (layers, heads, dims, Mamba state), codec params (codebooks, codebook size, sample rate), streaming params (`codecHopLength`, `streamContextFrames`, `streamGuardFrames`), reference voice (`referenceCodesFile`, `referenceText`). |
-| `EspeakPhonemeAligner` | `PhonemeAligner` implementation — espeak-ng phonemization via `Phonemizer` SPI + proportional duration mapping to audio length. `withDefaults()` zero-config factory (provisions espeak-ng automatically), `withEspeak(EspeakLibrary)` for explicit control. |
-| `SherpaException` | Unchecked exception for native binding failures. |
-
 ## Dependencies
 
 **Compile:** `casehub-qhorus-api`, `casehub-work-api`, `casehub-engine-api`, `casehub-eidos-api`, `casehub-worker-api`, `org.jspecify:jspecify`
 **Provided:** `io.smallrye.reactive:mutiny`, `casehub-platform-agent-api`, `casehub-platform-api`, `casehub-engine-ledger`, `casehub-ledger-api`, `casehub-neocortex-memory-api`, `casehub-neocortex-rag-api`, `casehub-work-progress-api`, `io.opentelemetry:opentelemetry-api`
 **Test:** `casehub-qhorus`, `casehub-qhorus-testing`, `casehub-engine`, `casehub-engine-testing`, `assertj`, `mockito`, `awaitility`, `io.opentelemetry:opentelemetry-sdk-testing`
 
-**No Jandex index.** agency does not include a Jandex index — its CDI beans are not auto-discovered by Quarkus. Consumers that need agency's CDI beans (routing strategies, channel summarisers) must opt in:
+**Jandex.** `casehub-agency` is Jandex-indexed, so Quarkus discovers the `AgencyBeans` producers without configuration. `casehub-agency-core` is not indexed: it is framework-neutral, and Quarkus and Spring consumers get its beans from `AgencyBeans` and `AgencyAutoConfiguration` respectively. A handful of agency-core classes still carry `@ApplicationScoped` / `@DefaultBean`; those are discovered only if the consumer indexes agency-core itself:
 ```properties
-quarkus.index-dependency.casehub-agency.group-id=io.casehub
-quarkus.index-dependency.casehub-agency.artifact-id=casehub-agency
+quarkus.index-dependency.casehub-agency-core.group-id=io.casehub
+quarkus.index-dependency.casehub-agency-core.artifact-id=casehub-agency-core
 ```
-Consumers that only use agency's pure types (records, sealed interfaces, plain classes) need no configuration.
 
 **speech-api module:**
 **Compile:** `casehub-connectors-voice-spi`, `casehub-eidos-api`, `casehub-neocortex-cognition-api`, `org.jspecify:jspecify`
-**Test:** JUnit 5, AssertJ
+**Test:** none in this module
 
 **cloudevents module:**
 **Compile:** `casehub-agency-summarisation-api`, `io.cloudevents:cloudevents-api`, `io.cloudevents:cloudevents-core`
@@ -630,12 +629,6 @@ Consumers that only use agency's pure types (records, sealed interfaces, plain c
 **Compile:** `casehub-agency-avatar-yaml`, `casehub-agency`, `jackson-dataformat-yaml`, `jackson-datatype-jsr310`, `casehub-platform-schema-generator`
 **Provided:** `casehub-platform-api` (ExpressionEngine SPI), `io.quarkus:quarkus-core`
 **Test:** JUnit 5, AssertJ, `casehub-platform-expression` (MvelExpressionEngine)
-
-**speech-sherpa module:**
-**Compile:** `casehub-agency-speech-api`, `org.jspecify:jspecify`, `com.google.code.gson:gson`, `com.google.protobuf:protobuf-java`
-**Runtime:** sherpa-onnx native library (`sherpa-onnx-c-api`) — must be on `java.library.path`; `libonnxruntime` (bundled with sherpa-onnx); `libespeak-ng` (optional, for `VitsTextToSpeech` phoneme timing)
-**Compiler target:** Java 22 (stable FFM/Panama API)
-**Test:** JUnit 5, AssertJ
 
 **speech-ws module:**
 **Compile:** `casehub-agency-speech-api`, `com.fasterxml.jackson.core:jackson-databind`, `org.jspecify:jspecify`
@@ -674,12 +667,12 @@ A pattern belongs in agency if it meets at least one of these criteria:
 
 ## Trust Routing Architecture
 
-The trust routing system spans four layers — agency owns policy configuration AND AI-powered routing strategies.
+The trust routing system spans four layers — agency owns the AI-powered routing strategies and the routing compliance records.
 
 | Layer | Owner | What it does |
 |-------|-------|-------------|
 | Score computation | **ledger** | `TrustScoreRoutingPublisher` computes trust scores from ledger entries and publishes them. The `trust-score-routing` package owns all score payloads and events. |
-| Policy configuration | **agency** (routing package) + **engine-api** (`TrustRoutingPolicyProvider` SPI) | `TrustRoutingPolicyKeys` + `TrustRoutingPolicyResolver` provide the shared preference-to-policy loading. Domain repos implement `TrustRoutingPolicyProvider` using these utilities. |
+| Policy configuration | **engine-api** (`TrustRoutingPolicyProvider` SPI, `TrustRoutingPolicyKeys`, `TrustRoutingPolicyResolver` in `io.casehub.api.spi.routing`) | The shared preference-to-policy loading. Domain repos implement `TrustRoutingPolicyProvider` using these utilities. Agency keeps only the compliance records (`RoutingDecisionRecord`, `TrustRoutingRequirement`). |
 | Classical strategy execution | **engine** | `TrustWeightedAgentStrategy` (engine-ledger) applies trust scores. `SemanticAgentRoutingStrategy` (engine-ai) adds embedding-based re-ranking. Strategies stay where their differentiating dependency lives. |
 | AI-powered strategy execution | **agency** (routing.agent package) | `LlmAgentRoutingStrategy` (LLM reasoning) and `CbrAgentRoutingStrategy` (case-based evidence). Both optionally compose with trust classification via `Instance<TrustCandidateClassifier>`. |
 

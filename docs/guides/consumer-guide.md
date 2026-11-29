@@ -9,7 +9,7 @@
 
 ## What This Module Does
 
-Packages recurring cross-application patterns that require LLM integration, classical AI, or foundational API composition. Multi-module reactor with four artifacts: `casehub-agency` (core), `casehub-agency-speech-api` (speech SPIs, zero foundation deps), `casehub-agency-speech-sherpa` (sherpa-onnx FFM implementation, JDK 22+), `casehub-agency-engine-adapter` (engine integration).
+Packages recurring cross-application patterns that require LLM integration, classical AI, or foundational API composition. Multi-module reactor. The artifacts most consumers use: `casehub-agency-core` (the framework-neutral code), `casehub-agency` (its CDI wiring for Quarkus) or `casehub-agency-spring` (Spring Boot auto-configuration), `casehub-agency-summarisation-api` (summarisation SPI, zero external deps), `casehub-agency-agentic-yaml` and `casehub-agency-annotations` (YAML and annotation front ends), `casehub-agency-engine-adapter` (engine integration), and `casehub-agency-speech-api` / `casehub-agency-speech-ws` (avatar speech pipeline). The speech-to-text and text-to-speech SPIs and the sherpa-onnx implementation are not in this repo: they are `casehub-connectors-voice-spi` and `casehub-connectors-voice-sherpa`.
 
 Includes a full agentic orchestration framework with DAG-based execution plans, hybrid (static + LLM) task decomposition, composable routing/aggregation/termination strategies, and a pattern DSL for common multi-agent topologies.
 
@@ -429,7 +429,7 @@ Compositional agentic orchestration framework -- ten sub-packages implementing f
 |-------|------|-------------|
 | `ChannelBinding` | record | Binds a channel to execution: `channelId` (UUID), `semantic` (ChannelSemantic). |
 | `ChannelConfig` | record | Channel setup: `channelManager`, `messageDispatcher`, `semantic`, `protocols`. Factory: `of(channelManager, dispatcher, semantic)`. |
-| `ChannelExecutionStrategy<T>` | sealed interface | Execution strategy for channel-based agent communication. Three variants: `Conversation` (wraps ConversationOrchestrator), `FanIn` (parallel dispatch, sequential collection), `Barrier` (parallel dispatch, barrier sync). |
+| `ChannelExecutionStrategy<T>` | sealed interface | Execution strategy for channel-based agent communication. Three variants: `Conversation` (wraps ConversationOrchestrator), `FanIn` and `Barrier`. Both currently invoke the candidates one after another on the calling thread, dispatching each result to the channel as it arrives, and complete when the last candidate has returned; neither dispatches in parallel. |
 | `ChannelObserver<S>` | class | Supervisor observation API. Implements both `MessageObserver` (qhorus CDI-based dispatch) and `EventSource` (ChoreographedDriver wake-up). Folds channel messages through `ChannelProjection<S>` via `AtomicReference.updateAndGet()`. `currentState()` returns the projected state. `reset()` clears state between executions. `terminateWhen(Predicate<S>)` and `asTermination(Function<S, TerminationDecision>)` create `TerminationCondition<T>` instances that read from the projection. Factory: `of(projection, channelName)`. Builder: `builder(projection).channel(name1).channel(name2).build()` for multi-channel observation. |
 | `ChannelTeardownListener` | class | Cleans up channels on execution completion. |
 
@@ -686,18 +686,15 @@ LLM-driven stigmergy interpretation — event-driven LLM layer that sits alongsi
 
 ### `io.casehub.agency.speech` (module: `casehub-agency-speech-api`)
 
-Speech pipeline SPIs — provider-agnostic interfaces for audio, prompt assembly, and avatar cognition. Zero foundation dependencies.
+Agency-side speech types — prompt assembly, the avatar cognition bridge, and the performance vocabulary. The audio SPIs (`SpeechToText`, `TextToSpeech`, `TranscriptionResult`, `SynthesisResult`, `PhonemeTiming`, `PhonemeAligner`, `LipSyncEnricher`) are in `casehub-connectors-voice-spi`, package `io.casehub.connectors.voice.spi`; this module depends on it.
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `SpeechToText` | interface | `transcribe(Path audioFile, TranscriptionOptions) → TranscriptionResult` |
-| `TextToSpeech` | interface | `synthesise(String text, SynthesisOptions) → SynthesisResult` |
-| `TranscriptionResult` | record | `text`, `language`, `origin` |
-| `SynthesisResult` | record | `audioData` (byte[]), `audioFormat`, `phonemes` (List<PhonemeTiming>) |
-| `PhonemeTiming` | record | `phoneme`, `startMs`, `endMs` — for downstream lip-sync |
 | `SpeechPromptAssembler` | @FunctionalInterface | `assemble(userMessage, history) → AssembledPrompt` (eidos-api). Prompt assembly SPI for speech sessions. |
 | `ConversationTurn` | record | `role`, `content` — conversation history entry |
 | `AvatarCognition` | interface | Extends `CognitiveLifecycle` (cognition-api) with speech-specific `wrapAssembler()`. speech-ws injects via `Instance<AvatarCognition>`. Cognitive lifecycle methods (`initialize`, `tick`, `evaluateProactive`, `recordInteraction`, `promptSections`) inherited from `CognitiveLifecycle`. |
+| `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary` | types | Mood and gesture vocabulary the avatar can perform |
+| `CorrectionHooks`, `TtsModelRegistry` | types | Correction hooks (a response listener and a vocabulary hint supplier) and the map of named TTS models |
 
 ### `io.casehub.agency.social.cognition` (module: `casehub-agency`)
 
@@ -728,22 +725,9 @@ Cognitive evolution ticker — wires the engine's `EvolutionTicker` into the cog
 // CognitionCore is built via CognitivePipelineBuilder (neocortex).
 ```
 
-### `io.casehub.agency.speech.sherpa` (module: `casehub-agency-speech-sherpa`)
+### Speech implementation (connectors repo)
 
-Default speech implementation via sherpa-onnx FFM/Panama (JDK 22+). Optional — consumers that only need the SPI depend on `casehub-agency-speech-api`.
-
-| Class | Type | What it does |
-|-------|------|-------------|
-| `SherpaOnnxSpeechToText` | class | Whisper-based STT via FFM downcalls to sherpa-onnx offline recognizer |
-| `SherpaOnnxTextToSpeech` | class | VITS/Piper-based TTS via FFM downcalls to sherpa-onnx offline TTS |
-| `SherpaConfig` | record | `modelDir`, `numThreads`, `provider` (cpu/coreml/cuda) |
-
-**Quick start:**
-```java
-var config = SherpaConfig.defaults(Path.of("/path/to/models"));
-var stt = new SherpaOnnxSpeechToText(config);
-TranscriptionResult result = stt.transcribe(audioFile, TranscriptionOptions.defaults());
-```
+The sherpa-onnx implementation of the speech SPIs is `casehub-connectors-voice-sherpa`, package `io.casehub.connectors.voice.sherpa`, in the connectors repo. The SPIs it implements (`SpeechToText`, `TextToSpeech`, `PhonemeAligner`, `LipSyncEnricher` and the rest) are `casehub-connectors-voice-spi`. See the connectors consumer guide.
 
 ### Protocol Playbooks (module: `casehub-agency`)
 
