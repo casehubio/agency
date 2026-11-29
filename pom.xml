@@ -71,6 +71,23 @@
         <artifactId>jspecify</artifactId>
         <version>1.0.1</version>
       </dependency>
+      <!--
+        Convergence pin. casehub-platform-schema-generator needs victools 5.0.0; anthropic-java-core
+        (via casehub-platform-agent-claude) asks for 4.38.0 at runtime. Any module that has both on its
+        classpath (speech-demo does) fails the dependency-convergence rule without this. The platform
+        repo pins the same version for the same reason in its own pom; it is not in casehub-parent, so
+        it does not reach this reactor.
+      -->
+      <dependency>
+        <groupId>com.github.victools</groupId>
+        <artifactId>jsonschema-generator</artifactId>
+        <version>5.0.0</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.victools</groupId>
+        <artifactId>jsonschema-module-jackson</artifactId>
+        <version>5.0.0</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 

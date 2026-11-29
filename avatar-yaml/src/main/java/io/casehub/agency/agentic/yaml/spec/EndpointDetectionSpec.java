@@ -11,6 +11,9 @@ public record EndpointDetectionSpec(boolean enabled,
                                     @JsonProperty("minSpeechMs") @JsonAlias("min-speech-ms")
                                     @Nullable Integer minSpeechMs) {
 
+    // With more than one public constructor Quarkus needs to be told which one rebuilds the record
+    // when AvatarRecorder replays an AvatarDefinition; without this the application build fails.
+    @io.quarkus.runtime.annotations.RecordableConstructor
     @JsonCreator
     public EndpointDetectionSpec(@JsonProperty("enabled") boolean enabled,
                                  @JsonProperty("silenceThresholdMs") @JsonAlias("silence-threshold-ms")
