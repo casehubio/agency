@@ -1,7 +1,7 @@
 package io.casehub.agency.orchestration.degradation;
 
-import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
+import io.casehub.agency.orchestration.loop.MemberCompletions;
 import io.casehub.agency.orchestration.loop.ObservationEvent;
 import io.casehub.agency.orchestration.swarm.SwarmFallbackStrategy;
 import io.casehub.agency.summarisation.ContentSummariser;
@@ -23,10 +23,7 @@ public class HeuristicAggregationSummariser implements ContentSummariser<Observa
     @Override
     public CompletionStage<DecisionOutcome> summarise(List<ObservationEvent> items,
                                                        @Nullable DecisionOutcome previous) {
-        var results = items.stream()
-            .filter(e -> "member-completed".equals(e.key()))
-            .map(e -> (AgentResult) e.value())
-            .toList();
+        var results = MemberCompletions.from(items);
         var aggregation = fallback.fallbackAggregation(results);
         return CompletableFuture.completedFuture(new DecisionOutcome.Aggregate(aggregation));
     }

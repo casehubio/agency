@@ -36,6 +36,52 @@ class AggregationReasonerTest {
     }
 
     @Test
+    void summarise_acceptsTheSwarmMemberCompletedEventTheTopologyFeeds() throws Exception {
+        var captured = new AtomicReference<List<AgentResult>>();
+        AggregationStrategy<SwarmContext> strategy = (results, ctx) -> {
+            captured.set(results);
+            return new AggregationResult.Resolved("done");
+        };
+        var reasoner = new AggregationReasoner(strategy, new SwarmContext());
+        var swarmId = java.util.UUID.randomUUID();
+        var carried = AgentResult.failure(STUB_AGENT, "tool error");
+
+        reasoner.summarise(List.of(
+                ObservationEvent.of("member-completed",
+                        new io.casehub.api.model.coordination.SwarmCoordinationEvent.MemberCompleted(
+                                swarmId, "worker-1", "plain output")),
+                ObservationEvent.of("member-completed",
+                        new io.casehub.api.model.coordination.SwarmCoordinationEvent.MemberCompleted(
+                                swarmId, "worker-2", carried)),
+                ObservationEvent.of("member-completed",
+                        new io.casehub.api.model.coordination.SwarmCoordinationEvent.MemberCompleted(
+                                swarmId, "worker-3", null))
+        ), null).toCompletableFuture().get();
+
+        assertThat(captured.get()).hasSize(3);
+        assertThat(captured.get().get(0).agent().name()).isEqualTo("worker-1");
+        assertThat(captured.get().get(0).output()).isEqualTo("plain output");
+        assertThat(captured.get().get(0).status()).isEqualTo(AgentResult.AgentResultStatus.SUCCESS);
+        assertThat(captured.get().get(1)).isSameAs(carried);
+        assertThat(captured.get().get(2).agent().name()).isEqualTo("worker-3");
+        assertThat(captured.get().get(2).output()).isNull();
+    }
+
+    @Test
+    void heuristicFallback_acceptsTheSwarmMemberCompletedEvent() throws Exception {
+        var summariser = new io.casehub.agency.orchestration.degradation.HeuristicAggregationSummariser(
+                new io.casehub.agency.orchestration.swarm.SwarmFallbackStrategy());
+
+        var outcome = summariser.summarise(List.of(
+                ObservationEvent.of("member-completed",
+                        new io.casehub.api.model.coordination.SwarmCoordinationEvent.MemberCompleted(
+                                java.util.UUID.randomUUID(), "worker-1", "plain output"))
+        ), null).toCompletableFuture().get();
+
+        assertThat(outcome).isInstanceOf(DecisionOutcome.Aggregate.class);
+    }
+
+    @Test
     void summarise_extractsAgentResultsFromEvents() throws Exception {
         var captured = new AtomicReference<List<AgentResult>>();
         AggregationStrategy<SwarmContext> strategy = (results, ctx) -> {
