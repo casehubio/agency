@@ -22,6 +22,10 @@ public final class MessageCodec {
     public static AvatarMessage decodeClient(String json) {
         try {
             AvatarMessage msg = MAPPER.readValue(json, AvatarMessage.class);
+            if (msg == null) {
+                // The JSON literal null deserialises to a null message.
+                throw new IllegalArgumentException("Empty message");
+            }
             return switch (msg) {
                 case AvatarMessage.Start s -> s;
                 case AvatarMessage.Stop s -> s;

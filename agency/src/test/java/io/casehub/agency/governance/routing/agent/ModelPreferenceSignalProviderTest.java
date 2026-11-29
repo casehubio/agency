@@ -36,6 +36,20 @@ class ModelPreferenceSignalProviderTest {
     }
 
     @Test
+    void stepWithNoRecordedOutcome_countsAsZeroWeightEvidence() {
+        var unknown = experience("cap1", "w1", null, 0.9, Map.of("modelId", "claude-sonnet-4"));
+        var success = experience("cap1", "w1", RoutingOutcome.SUCCESS, 0.9,
+                Map.of("modelId", "claude-sonnet-4"));
+        var ctx = context("cap1", List.of(unknown, success));
+
+        var result = provider.evaluate(ctx, List.of(candidate("w1")));
+
+        assertThat(result).isNotNull();
+        var score = (RoutingSignal.CandidateSignal.Score) result.candidates().get("w1");
+        assertThat(score.value()).isEqualTo(0.5);
+    }
+
+    @Test
     void noModelIdInParameters_returnsNull() {
         var exp = experience("cap1", "w1", RoutingOutcome.SUCCESS, 0.9, Map.of());
         var ctx = context("cap1", List.of(exp));

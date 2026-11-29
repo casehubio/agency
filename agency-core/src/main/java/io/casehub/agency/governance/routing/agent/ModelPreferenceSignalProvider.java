@@ -63,7 +63,9 @@ public class ModelPreferenceSignalProvider implements RoutingSignalProvider {
                 Object modelIdObj = step.parameters().get(MODEL_ID_KEY);
                 if (!(modelIdObj instanceof String modelId)) continue;
 
-                double outcomeWeight = weights.getOrDefault(step.stepOutcome(), 0.0);
+                // Weight maps are typically immutable Map.of(...) instances, which reject a null key.
+                double outcomeWeight = step.stepOutcome() == null
+                        ? 0.0 : weights.getOrDefault(step.stepOutcome(), 0.0);
                 workerModelStats
                         .computeIfAbsent(step.workerName(), k -> new HashMap<>())
                         .computeIfAbsent(modelId, k -> new double[]{0.0, 0.0});

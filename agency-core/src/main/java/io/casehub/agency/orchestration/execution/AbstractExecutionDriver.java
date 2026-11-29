@@ -191,10 +191,12 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                 context, iteration + 1, Duration.between(start, Instant.now()),
                 List.copyOf(allResults));
         var termDecision = model.termination().evaluate(termCtx);
+        // Notified for every decision, as on the non-rejected path: listeners count
+        // iterations from the Continue notifications.
+        notifyTermination(model, termDecision);
         if (termDecision instanceof TerminationDecision.Continue) {
             return null;
         }
-        notifyTermination(model, termDecision);
         if (termDecision instanceof TerminationDecision.Escalate escalate) {
             return new ExecutionResult.Escalated(escalate.reason());
         }

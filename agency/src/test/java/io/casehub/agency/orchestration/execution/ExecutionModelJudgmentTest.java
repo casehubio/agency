@@ -113,7 +113,46 @@ class ExecutionModelJudgmentTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(10)
+    @org.junit.jupiter.api.Timeout(value = 10,
+        threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    void rejectedIterations_areReportedToTerminationListeners() {
+        var agent = AgentRef.external("a", ctx -> CompletableFuture.completedFuture(
+            AgentResult.success(null, "attempt")));
+        JudgmentPhase<Object> phase = ctx ->
+            new JudgmentDecision.Rejected("no", List.of(), CallerIdentity.of("test", "llm"));
+        var terminations = new ArrayList<String>();
+        ExecutionEventListener listener = new ExecutionEventListener() {
+            @Override
+            public void onTermination(
+                    io.casehub.agency.orchestration.termination.TerminationDecision decision) {
+                terminations.add(decision.getClass().getSimpleName());
+            }
+        };
+
+        var model = new ExecutionModel<>(
+            new FirstMatchRouting<>(c -> true),
+            new IdentityDecomposition<>(),
+            new OnExplicitDispatch<>(),
+            new PassThrough<>(),
+            new MaxIterationsTermination<>(3),
+            () -> List.of(new RoutingCandidate(agent, null)),
+            FailurePolicy.defaults(),
+            List.of(listener),
+            "test",
+            PatternType.SUPERVISOR,
+            null,
+            phase);
+
+        new OrchestratedDriver<>().execute(model, "ctx").await().indefinitely();
+
+        // One notification per iteration, as on the non-rejected path: listeners such as
+        // checkpointing count iterations from the Continue notifications.
+        assertThat(terminations).containsExactly("Continue", "Continue", "Complete");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(value = 10,
+        threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
     void alwaysRejectingJudgment_isBoundedByTerminationAndFails() {
         var callCount = new AtomicInteger(0);
         var agent = AgentRef.external("a", ctx -> CompletableFuture.completedFuture(

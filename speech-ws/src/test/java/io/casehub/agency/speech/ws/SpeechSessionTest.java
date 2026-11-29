@@ -78,6 +78,15 @@ class SpeechSessionTest {
     }
 
     @Test
+    void jsonNullClientMessageIsAnsweredWithAnError() {
+        session.handleClientMessage("null");
+
+        assertThat(sentTextMessages).hasSize(1);
+        assertThat(sentTextMessages.get(0)).contains("\"type\":\"error\"");
+        session.close();
+    }
+
+    @Test
     void unknownClientMessageTypeIsAnsweredWithAnError() {
         session.handleClientMessage("{\"type\":\"teleport\"}");
 

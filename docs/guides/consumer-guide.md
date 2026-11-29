@@ -785,6 +785,14 @@ Protocol playbooks execute as `ChannelProtocol` implementations via the playbook
 
 ## Key Integration Patterns
 
+**Behaviour to rely on:**
+
+- **Judgment rejection is bounded by termination.** When a `JudgmentPhase` rejects an iteration, the driver retries only while the pattern's `TerminationCondition` returns `Continue`. Once termination says stop, the run ends as `ExecutionResult.Failed` carrying the judge's feedback; rejected work is never reported as `Completed`. A pattern that allows a single iteration therefore fails on its first rejection, so give a judged pattern enough iterations to retry.
+- **Runner failures always reach `onFailure`.** `SummarisationRunner` and `KeyedSummarisationRunner` hand the batch to `onFailure` whether the summariser returns a failed stage or throws on the calling thread (as any `Summariser.ofSync` summariser does), and likewise when a compactor throws. The handler receives the compacted batch if compaction succeeded, otherwise the events as drained. In the keyed runner one failing group does not stop the others.
+- **`SummarisationRunner` summarises per tenant.** A drained batch that mixes `tenancyId` values is split by tenant before compaction, state lookup and publication, so a summariser may be invoked more than once per tick and a custom `stateKeyResolver` sees one tenant's events at a time. Windowing is still shared: the count and age triggers run over all tenants' events together.
+- **Undecodable WebSocket messages are answered, not fatal.** `SpeechSession.handleClientMessage(String)` decodes and dispatches one client text frame. Malformed JSON, an unknown `type`, a server-only type or a JSON `null` gets an `error` message and the session stays open.
+- **`MemberCompletions`** (`orchestration.loop`) reads the `member-completed` observations of a decision loop as `AgentResult`s, accepting either an `AgentResult` or the engine's `SwarmCoordinationEvent.MemberCompleted`. Use it rather than casting the observation value.
+
 **Summarisation Pattern A** (SummarisationRunner pipeline): sync heuristics, microsecond latency. Wire accumulator -> optional compactor -> summariser -> output bus. Use `flush()` at shutdown for unconditional drain. Builder API available for opt-in SPIs: `SummarisationRunner.builder(summariser, bus, level).emissionPolicy(...).stateStore(...).outputProcessor(...).build()`.
 
 **Summarisation Pattern B** (direct EventAccumulator): async LLM dispatch, caller manages the accumulator lifecycle.
