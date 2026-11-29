@@ -52,8 +52,7 @@ jobs:
       # AvatarCompilerTest compiles a "vits" TTS engine, which needs the native espeak-ng library.
       # Provisioner looks in ~/.casehub/native/espeak-ng/<version>/<platform>/ (or /usr/lib,
       # /usr/local/lib), not in Ubuntu's multiarch dir, so link the packaged library there.
-      - name: Install espeak-ng (PR tests)
-        if: github.event_name == 'pull_request'
+      - name: Install espeak-ng (tests)
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libespeak-ng1 espeak-ng-data
@@ -64,15 +63,18 @@ jobs:
           ln -sfn /usr/lib/x86_64-linux-gnu/espeak-ng-data "$dir/espeak-ng-data"
           ls -l "$dir"
 
-      - name: Build (PR)
-        if: github.event_name == 'pull_request'
+      # Every event builds and runs the whole test suite. Nothing is published, and no downstream
+      # repo is triggered, unless this step passes.
+      - name: Build and test
         run: mvn --batch-mode install -U
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Tests already ran above. Deploying in a separate invocation means a test failure in a late
+      # module cannot leave the earlier modules published on their own.
       - name: Deploy (push to main)
         if: github.event_name != 'pull_request'
-        run: mvn --batch-mode deploy -DskipTests -U
+        run: mvn --batch-mode deploy -DskipTests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

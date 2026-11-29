@@ -103,7 +103,6 @@
       <version>${project.version}</version>
       <scope>provided</scope>
     </dependency>
-    <!-- casehub-agency-speech-sherpa: JDK 22+ only — see jdk22+ profile below -->
     <dependency>
       <groupId>io.opentelemetry</groupId>
       <artifactId>opentelemetry-api</artifactId>
@@ -176,14 +175,6 @@
       <activation>
         <jdk>[22,)</jdk>
       </activation>
-      <dependencies>
-        <dependency>
-          <groupId>io.casehub</groupId>
-          <artifactId>casehub-agency-speech-sherpa</artifactId>
-          <version>${project.version}</version>
-          <scope>provided</scope>
-        </dependency>
-      </dependencies>
       <build>
         <plugins>
           <plugin>

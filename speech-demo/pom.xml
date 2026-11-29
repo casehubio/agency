@@ -127,4 +127,25 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!--
+      Animation retargeting test pages (cc0-*.html, gaze-test.html, m2m-refs.html, animations/retarget.mjs).
+      They are development tools, so the default build does not package or serve them.
+      Serve them alongside the demo with: mvn quarkus:dev -Pdev-pages
+    -->
+    <profile>
+      <id>dev-pages</id>
+      <build>
+        <resources>
+          <resource>
+            <directory>src/main/resources</directory>
+          </resource>
+          <resource>
+            <directory>src/dev/resources</directory>
+          </resource>
+        </resources>
+      </build>
+    </profile>
+  </profiles>
 </project>

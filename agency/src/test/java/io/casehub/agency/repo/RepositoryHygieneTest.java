@@ -31,6 +31,13 @@ class RepositoryHygieneTest {
     private static final Pattern PROJECT_LIST = Pattern.compile("-pl\\s+([\\w.,:/-]+)");
     private static final Pattern PATH_FILTER = Pattern.compile("'([\\w./-]+)/\\*\\*'");
 
+    /**
+     * generate-api-docs.yml still watches the {@code api} module that was split up long ago, so it
+     * never runs and docs/guides/api is stale. Which source tree it should document now is an open
+     * decision recorded on casehubio/agency#558 (G12); remove this entry when that is settled.
+     */
+    private static final Set<String> UNDECIDED_FILTERS = Set.of("generate-api-docs.yml: api/src/main/java/**");
+
     private static Path root;
     private static List<String> tracked;
     private static Set<String> modules;
@@ -112,8 +119,9 @@ class RepositoryHygieneTest {
             Matcher m = PATH_FILTER.matcher(Files.readString(workflow));
             while (m.find()) {
                 String prefix = m.group(1) + "/";
-                if (tracked.stream().noneMatch(f -> f.startsWith(prefix))) {
-                    unknown.add(workflow.getFileName() + ": " + m.group(1) + "/**");
+                String entry = workflow.getFileName() + ": " + m.group(1) + "/**";
+                if (tracked.stream().noneMatch(f -> f.startsWith(prefix)) && !UNDECIDED_FILTERS.contains(entry)) {
+                    unknown.add(entry);
                 }
             }
         }
@@ -148,6 +156,19 @@ class RepositoryHygieneTest {
     }
 
     // --- G4, G8-G10: nothing still treats speech-sherpa as part of this repository --------------
+
+    // G6: casehub-parent manages mvel3 for the whole platform; a second pin here can only drift.
+    @Test
+    void mvelVersionIsLeftToTheParentPom() throws IOException {
+        List<String> offenders = new ArrayList<>();
+        for (String file : tracked) {
+            if (file.endsWith("pom.xml") && Files.readString(root.resolve(file))
+                    .matches("(?s).*<artifactId>mvel3</artifactId>\\s*<version>.*")) {
+                offenders.add(file);
+            }
+        }
+        assertThat(offenders).as("poms that pin an mvel3 version themselves").isEmpty();
+    }
 
     @Test
     void noPomDependsOnTheRemovedSpeechSherpaModule() throws IOException {
@@ -191,7 +212,9 @@ class RepositoryHygieneTest {
         assertThat(tracked.stream().filter(f -> f.startsWith(served)).filter(f -> f.endsWith(".py")
                         || f.endsWith(".fbx")
                         || f.endsWith("retarget.mjs")
-                        || f.endsWith("-test.html")))
+                        || f.endsWith("-test.html")
+                        || f.endsWith("cc0-preview.html")
+                        || f.endsWith("m2m-refs.html")))
                 .as("authoring scripts, source animation files and test pages served as static resources")
                 .isEmpty();
     }
