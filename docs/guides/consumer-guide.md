@@ -733,7 +733,7 @@ Quarkus's own `HttpUpgradeCheck` beans and Quarkus Security annotations also app
 | Property | Default | Effect |
 |----------|---------|--------|
 | `casehub.avatar.allowed-origins` | unset | Extra browser origins the default guard accepts, for example `https://console.example.com`. Needed when a proxy rewrites `Host`, or the page is served from another origin. Ignored when you supply your own guard. |
-| `casehub.avatar.allowed-llm-models` | unset | Models a client may select with `llmModel` on `start` and `text` messages. Unset means a client cannot select a model: every turn uses the server's configured one. |
+| `casehub.avatar.allowed-llm-models` | unset | Models a client may select with `llmModel` on `start` and `text` messages. Unset means a client cannot select a model: every turn uses the server's configured one. A lone `*` lets a client select any model; it is meant for local demos where the model set varies by machine, not for deployed applications. |
 | `casehub.avatar.min-sample-rate` | `8000` | Lowest capture sample rate, in Hz, accepted on `start`. |
 | `casehub.avatar.max-sample-rate` | `48000` | Highest capture sample rate, in Hz, accepted on `start`. |
 

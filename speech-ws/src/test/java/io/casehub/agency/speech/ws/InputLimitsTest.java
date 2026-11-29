@@ -39,6 +39,22 @@ class InputLimitsTest {
     }
 
     @Test
+    void aWildcardLetsTheClientChooseAnyModel() {
+        var open = new InputLimits(Set.of(InputLimits.ANY_MODEL), 8000, 48000);
+
+        assertThat(open.rejectLlmModel("model-a")).isNull();
+        assertThat(open.rejectLlmModel("anything-else")).isNull();
+        assertThat(open.rejectLlmModel(null)).isNull();
+    }
+
+    @Test
+    void theWildcardMustStandAloneToCount() {
+        assertThat(new InputLimits(Set.of("model-*"), 8000, 48000).rejectLlmModel("model-a"))
+                .as("no pattern matching: only a lone * opens the list")
+                .isNotNull();
+    }
+
+    @Test
     void byDefaultTheClientCannotChooseAModel() {
         assertThat(InputLimits.DEFAULTS.rejectLlmModel("claude-opus-4")).isNotNull();
     }

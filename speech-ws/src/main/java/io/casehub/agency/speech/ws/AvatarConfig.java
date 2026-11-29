@@ -44,7 +44,8 @@ public interface AvatarConfig {
 
     /**
      * LLM models a client may select with {@code llmModel}. Unset means a client may not select
-     * a model: every turn uses the server's configured one.
+     * a model: every turn uses the server's configured one. A lone {@code *} lets a client select
+     * any model; use it only where every client is trusted with the bill.
      */
     Optional<java.util.Set<String>> allowedLlmModels();
 

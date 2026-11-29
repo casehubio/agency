@@ -15,13 +15,21 @@ import java.util.regex.Pattern;
  * message to send back to the client when it is not. The messages never echo the rejected value.
  *
  * @param allowedLlmModels models a client may select; empty means a client may not select one
- *                         and every turn uses the server's configured model
+ *                         and every turn uses the server's configured model; {@link #ANY_MODEL}
+ *                         means a client may select any
  * @param minSampleRate    lowest accepted capture sample rate, in Hz
  * @param maxSampleRate    highest accepted capture sample rate, in Hz
  */
 public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int maxSampleRate) {
 
     public static final int MAX_SPEAKER_NAME_LENGTH = 64;
+
+    /**
+     * Listed as an allowed model, lets a client select any model. It is an explicit opt-out for
+     * applications where the set of models is not known in advance and every client is trusted
+     * with the bill, such as a demo running on a developer's machine.
+     */
+    public static final String ANY_MODEL = "*";
 
     /** No client-selected models; 8 kHz to 48 kHz. */
     public static final InputLimits DEFAULTS = new InputLimits(Set.of(), 8000, 48000);
@@ -45,7 +53,7 @@ public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int m
 
     /** A {@code null} model means "use the server's model" and is always acceptable. */
     public @Nullable String rejectLlmModel(@Nullable String llmModel) {
-        if (llmModel == null || allowedLlmModels.contains(llmModel)) {
+        if (llmModel == null || allowedLlmModels.contains(ANY_MODEL) || allowedLlmModels.contains(llmModel)) {
             return null;
         }
         return allowedLlmModels.isEmpty()
