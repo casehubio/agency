@@ -87,6 +87,12 @@ public class SpeechWebSocket {
       try {
         String connId = connection.id();
         LOG.log(System.Logger.Level.INFO, "WebSocket onOpen connId={0}", connId);
+        // Built first: a misconfigured limit must fail the open before cognition is initialised
+        // or a proactive thread is started for a session that will never be registered.
+        var limits = new InputLimits(
+                avatarConfig.allowedLlmModels().orElse(java.util.Set.of()),
+                avatarConfig.minSampleRate(),
+                avatarConfig.maxSampleRate());
         var vocab = loadVocabulary();
         var gestureSection = vocab != null ? new GesturePromptSection(vocab) : null;
         var assembler = new DefaultPromptAssembler(
@@ -204,10 +210,7 @@ public class SpeechWebSocket {
             policy.start();
         }
         session.setMinPlaybackRate(avatarConfig.minPlaybackRate());
-        session.withInputLimits(new InputLimits(
-                avatarConfig.allowedLlmModels().orElse(java.util.Set.of()),
-                avatarConfig.minSampleRate(),
-                avatarConfig.maxSampleRate()));
+        session.withInputLimits(limits);
         sessions.put(connId, session);
         LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);
       } catch (Exception e) {
@@ -253,10 +256,13 @@ public class SpeechWebSocket {
     }
 
     private SpeechConnectionGuard guard() {
-        if (connectionGuard != null && connectionGuard.isResolvable()) {
-            return connectionGuard.get();
+        // Only the absence of a guard selects the default. Two guard beans is a configuration
+        // error: get() throws, admit() refuses the connection, and the default (which does not
+        // authenticate) is never substituted for a guard the application meant to have.
+        if (connectionGuard == null || connectionGuard.isUnsatisfied()) {
+            return new SameOriginConnectionGuard(avatarConfig.allowedOrigins().orElse(java.util.Set.of()));
         }
-        return new SameOriginConnectionGuard(avatarConfig.allowedOrigins().orElse(java.util.Set.of()));
+        return connectionGuard.get();
     }
 
     private static void close(WebSocketConnection connection, int code, String message) {

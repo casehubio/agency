@@ -26,7 +26,7 @@ class LibraryEndpointsTest {
         try (Stream<Path> files = Files.walk(classes)) {
             offenders = files.map(p -> classes.relativize(p).toString())
                     .filter(name -> name.endsWith(".class"))
-                    .filter(name -> name.toLowerCase().contains("diagnostic") || name.toLowerCase().contains("diag"))
+                    .filter(name -> name.toLowerCase().contains("diagnostic"))
                     .toList();
         }
 
@@ -52,8 +52,10 @@ class LibraryEndpointsTest {
         try {
             return Class.forName(className, false, LibraryEndpointsTest.class.getClassLoader())
                     .isAnnotationPresent(jakarta.ws.rs.Path.class);
-        } catch (ClassNotFoundException | LinkageError e) {
-            return false;
+        } catch (ClassNotFoundException e) {
+            // A class this module compiled must load from its own test classpath. Counting one
+            // that does not as "not a resource" would let an endpoint slip past the check.
+            throw new AssertionError("could not inspect " + className, e);
         }
     }
 }

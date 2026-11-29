@@ -195,7 +195,7 @@ public class SpeechSession {
         }
         floorState.onStart();
         this.sampleRate = msg.sampleRate();
-        this.activeLlmModel = msg.llmModel();
+        this.activeLlmModel = blankToNull(msg.llmModel());
         this.activeTtsModel = msg.ttsModel();
         var opts = TranscriptionOptions.defaults();
         if (vocabularyHintSupplier != null) {
@@ -318,7 +318,7 @@ public class SpeechSession {
 
             perceiveUserMessage(cleanText);
             turnExecutor.executeUserTurnBlocking(
-                    new UserTurn(cleanText, null, llmModel, ttsModel));
+                    new UserTurn(cleanText, null, blankToNull(llmModel), ttsModel));
 
             recordCognitionInteraction(cleanText);
         } catch (Exception e) {
@@ -350,6 +350,11 @@ public class SpeechSession {
         LOG.log(System.Logger.Level.WARNING, "Rejected client input: {0}", message);
         send(new AvatarMessage.Error(message));
         return true;
+    }
+
+    /** An empty model from the client means none was chosen: the server's model is used. */
+    private static @Nullable String blankToNull(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     public void handleSpeakerIdentify(String name) {

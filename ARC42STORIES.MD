@@ -31,7 +31,7 @@ Not infrastructure, not a framework, not a tool library. Blocks are composed wor
 
 ## §4 Solution Strategy
 
-Multi-module reactor. The framework-neutral core (agency-core) depends on casehub-qhorus-api + casehub-work-api + casehub-engine-api + casehub-eidos-api + casehub-worker-api; the agency and agency-spring modules wire it for Quarkus and Spring. The speech-to-text and text-to-speech SPIs and their sherpa-onnx implementation moved to the connectors repo (casehub-connectors-voice-spi, casehub-connectors-voice-sherpa); agency-speech-api keeps only the agency-side speech types.
+Multi-module reactor. The framework-neutral core (agency-core) depends on casehub-qhorus-api + casehub-work-api + casehub-engine-api + casehub-eidos-api + casehub-worker-api; the agency and agency-spring modules wire it for Quarkus and Spring. The speech-to-text and text-to-speech SPIs and their sherpa-onnx implementation moved to the connectors repo (casehub-connectors-voice-spi, casehub-connectors-voice-sherpa); The speech-api module (casehub-agency-speech-api) keeps only the agency-side speech types.
 
 ---
 
@@ -162,7 +162,7 @@ AI-powered `AgentRoutingStrategy` implementations and `RoutingSignalProvider` im
 | `io.casehub.agency.conversation` | Done | Structured conversation protocol — projections, fold state, rendering, point classification, epistemic common ground, convergence detection. Plus `conversation.orchestration` sub-package. |
 | `io.casehub.agency.oversight` | Done | Oversight gate lifecycle + risk classification — SPIs, classifier chaining, gate outcomes. (Originally planned as `blocks.gate`.) |
 
-### Module: `agency-speech-api` — agency-side speech types
+### Module: `speech-api` (`casehub-agency-speech-api`) — agency-side speech types
 
 Prompt assembly and cognition types for the avatar speech pipeline. The provider-agnostic speech-to-text and text-to-speech SPIs that were first built here (`SpeechToText`, `TextToSpeech` and their option and result records) moved to the connectors repo as `casehub-connectors-voice-spi`; this module depends on it.
 

@@ -165,6 +165,17 @@ class SpeechSessionInputLimitsTest {
         assertThat(prompts.get(0).model()).isNull();
     }
 
+    @Test
+    void anEmptyModelMeansNoneWasChosenAndTheServerDefaultIsUsed() {
+        session.handleClientMessage("{\"type\":\"text\",\"text\":\"hello\",\"llmModel\":\"\"}");
+        session.handleClientMessage("{\"type\":\"start\",\"sampleRate\":16000,\"llmModel\":\"\"}");
+
+        assertThat(errors()).isEmpty();
+        assertThat(prompts).hasSize(1);
+        assertThat(prompts.get(0).model()).as("an empty model is not passed on as a model").isNull();
+        verify(sttService).startStream(any());
+    }
+
     // --- speaker name --------------------------------------------------------------------------
 
     @Test

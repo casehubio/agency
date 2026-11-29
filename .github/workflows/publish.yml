@@ -72,14 +72,15 @@ jobs:
 
       # Tests already ran above. Deploying in a separate invocation means a test failure in a late
       # module cannot leave the earlier modules published on their own.
+      # A manual run from another branch builds and tests it but publishes nothing.
       - name: Deploy (push to main)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: mvn --batch-mode deploy -DskipTests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Trigger downstream CI
-        if: github.event_name != 'pull_request' && success()
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && success()
         run: |
           for repo in drafthouse claudony openclaw; do
             gh api repos/casehubio/$repo/dispatches \

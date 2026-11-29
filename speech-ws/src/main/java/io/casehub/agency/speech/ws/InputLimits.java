@@ -34,7 +34,8 @@ public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int m
     /** No client-selected models; 8 kHz to 48 kHz. */
     public static final InputLimits DEFAULTS = new InputLimits(Set.of(), 8000, 48000);
 
-    private static final Pattern SPEAKER_NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} .'-]*");
+    // \p{M} admits combining marks, which names in Devanagari, Thai and decomposed Latin need.
+    private static final Pattern SPEAKER_NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} .'-]*");
 
     public InputLimits {
         allowedLlmModels = Set.copyOf(allowedLlmModels);
@@ -51,9 +52,12 @@ public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int m
         return null;
     }
 
-    /** A {@code null} model means "use the server's model" and is always acceptable. */
+    /**
+     * A {@code null} or blank model means "use the server's model" and is always acceptable.
+     * Clients commonly send an empty string when nothing is selected.
+     */
     public @Nullable String rejectLlmModel(@Nullable String llmModel) {
-        if (llmModel == null || allowedLlmModels.contains(ANY_MODEL) || allowedLlmModels.contains(llmModel)) {
+        if (llmModel == null || llmModel.isBlank() || allowedLlmModels.contains(ANY_MODEL) || allowedLlmModels.contains(llmModel)) {
             return null;
         }
         return allowedLlmModels.isEmpty()
@@ -63,8 +67,11 @@ public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int m
 
     /**
      * A speaker name is stored in a registry shared by every connection and is written into the
-     * system prompt, so it is limited to letters, digits, spaces and {@code . ' -}: no line
-     * breaks, no markup, no punctuation that could pass for an instruction.
+     * system prompt, so it is limited to letters, digits, spaces and {@code . ' -}, and to
+     * {@value #MAX_SPEAKER_NAME_LENGTH} characters: no line breaks, no markup, nothing that can
+     * close or open a section of the prompt. This bounds what a name can do; it cannot stop a
+     * short sentence of plain words being offered as a name, so a prompt should still present
+     * the speaker's name as data.
      */
     public @Nullable String rejectSpeakerName(@Nullable String name) {
         if (name == null

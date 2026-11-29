@@ -44,7 +44,13 @@ class RepositoryHygieneTest {
         assumeTrue(dir != null, "not inside a git checkout");
         root = dir;
 
-        Process git = new ProcessBuilder("git", "ls-files").directory(root.toFile()).start();
+        Process git;
+        try {
+            git = new ProcessBuilder("git", "ls-files").directory(root.toFile()).start();
+        } catch (IOException e) {
+            assumeTrue(false, "git is not available: " + e.getMessage());
+            return;
+        }
         String out = new String(git.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assumeTrue(git.waitFor() == 0, "git ls-files failed");
         tracked = out.lines().toList();

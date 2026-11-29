@@ -724,7 +724,9 @@ public class SessionCookieGuard implements SpeechConnectionGuard {
 
 `ConnectionRequest` carries the request `path()`, the raw `query()` string and the handshake `headers()`. A guard that throws is treated as a refusal. Browsers cannot set an `Authorization` header on a WebSocket handshake, so browser clients usually authenticate with a session cookie or a short-lived token in the query string.
 
-**The default is not authentication.** With no guard bean, `SameOriginConnectionGuard` is used. It refuses a browser handshake whose `Origin` is neither the `Host` that served the socket nor listed in `casehub.avatar.allowed-origins`. That stops another site's page from driving the avatar through a visitor's browser. It lets through any request without an `Origin` header, which means any non-browser client. If the endpoint is reachable by clients you do not trust, supply a guard.
+**The default is not authentication.** With no guard bean, `SameOriginConnectionGuard` is used. It refuses a browser handshake whose `Origin` is neither the `Host` that served the socket nor listed in `casehub.avatar.allowed-origins`. That stops another site's page from driving the avatar through a visitor's browser. It lets through any request without an `Origin` header, which means any non-browser client. It compares host and port only, not scheme, and it does not defend against DNS rebinding, where a hostile page's own hostname is made to resolve to your server. If the endpoint is reachable by clients you do not trust, supply a guard.
+
+Exactly one guard bean is expected. If two are present the endpoint refuses every connection instead of quietly using the default.
 
 Quarkus's own `HttpUpgradeCheck` beans and Quarkus Security annotations also apply to the endpoint and reject before the upgrade; they can be used alongside a guard.
 
@@ -737,9 +739,9 @@ Quarkus's own `HttpUpgradeCheck` beans and Quarkus Security annotations also app
 | `casehub.avatar.min-sample-rate` | `8000` | Lowest capture sample rate, in Hz, accepted on `start`. |
 | `casehub.avatar.max-sample-rate` | `48000` | Highest capture sample rate, in Hz, accepted on `start`. |
 
-A `start` or `text` message that breaks a limit is answered with an `error` message and has no other effect: no speech-to-text stream is opened and no LLM call is made. It is not silently corrected. **Upgrading:** a client that sends `llmModel` gets an error until that model is listed in `casehub.avatar.allowed-llm-models`.
+A `start` or `text` message that breaks a limit is answered with an `error` message and has no other effect: no speech-to-text stream is opened and no LLM call is made. It is not silently corrected. An empty `llmModel` means none was chosen and is always accepted. **Upgrading:** a client that sends a model name gets an error until that model is listed in `casehub.avatar.allowed-llm-models`. The bundled `avatar-component.mjs` sends the model selected in its picker, so an application that uses its picker must list those models.
 
-A speaker name sent with `speakerIdentify` must be 1 to 64 letters, digits, spaces or `. ' -`, starting with a letter or digit. The name is stored in the application-wide `SpeakerRegistry` and written into the system prompt, so anything that could carry markup or instructions is refused.
+A speaker name sent with `speakerIdentify` must be 1 to 64 letters, digits, spaces or `. ' -`, starting with a letter or digit. The name is stored in the application-wide `SpeakerRegistry` and written into the system prompt, so line breaks, markup and anything that could open or close a section of the prompt are refused. The rule bounds what a name can do; it does not stop a short sentence of plain words being offered as a name, and it does not stop one client enrolling a voice under a name another speaker already uses. Applications that need either guarantee should authenticate connections and decide who may enrol.
 
 **Failed opens.** If setting up the session fails, the client receives an `error` message and the socket is closed with code 1011. The cause is logged on the server and not sent.
 

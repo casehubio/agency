@@ -32,6 +32,19 @@ class InputLimitsTest {
     }
 
     @Test
+    void aBlankModelIsWhatAClientSendsWhenNothingIsSelectedAndIsAccepted() {
+        assertThat(InputLimits.DEFAULTS.rejectLlmModel("")).isNull();
+        assertThat(InputLimits.DEFAULTS.rejectLlmModel("  ")).isNull();
+        assertThat(limits.rejectLlmModel("")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"अमित", "สมชาย", "José"})
+    void acceptsNamesWrittenWithCombiningMarks(String name) {
+        assertThat(limits.rejectSpeakerName(name)).isNull();
+    }
+
+    @Test
     void acceptsOnlyListedModels() {
         assertThat(limits.rejectLlmModel("model-a")).isNull();
         assertThat(limits.rejectLlmModel("model-c")).isNotNull();
