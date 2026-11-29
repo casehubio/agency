@@ -31,13 +31,6 @@ class RepositoryHygieneTest {
     private static final Pattern PROJECT_LIST = Pattern.compile("-pl\\s+([\\w.,:/-]+)");
     private static final Pattern PATH_FILTER = Pattern.compile("'([\\w./-]+)/\\*\\*'");
 
-    /**
-     * generate-api-docs.yml still watches the {@code api} module that was split up long ago, so it
-     * never runs and docs/guides/api is stale. Which source tree it should document now is an open
-     * decision recorded on casehubio/agency#558 (G12); remove this entry when that is settled.
-     */
-    private static final Set<String> UNDECIDED_FILTERS = Set.of("generate-api-docs.yml: api/src/main/java/**");
-
     private static Path root;
     private static List<String> tracked;
     private static Set<String> modules;
@@ -120,7 +113,7 @@ class RepositoryHygieneTest {
             while (m.find()) {
                 String prefix = m.group(1) + "/";
                 String entry = workflow.getFileName() + ": " + m.group(1) + "/**";
-                if (tracked.stream().noneMatch(f -> f.startsWith(prefix)) && !UNDECIDED_FILTERS.contains(entry)) {
+                if (tracked.stream().noneMatch(f -> f.startsWith(prefix))) {
                     unknown.add(entry);
                 }
             }

@@ -3,11 +3,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'api/src/main/java/**'
+      - 'agency-core/src/main/java/**'
   workflow_dispatch:
 jobs:
   generate:
     if: github.repository_owner == 'casehubio'
     uses: casehubio/parent/.github/workflows/generate-api-docs.yml@main
+    with:
+      api-source-dir: agency-core/src/main/java
     secrets: inherit
 
