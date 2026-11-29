@@ -81,6 +81,36 @@ class TurnExecutorTest {
     }
 
     @Test
+    void promptContainsTheCurrentUserMessageOnce() {
+        var prompts = new CopyOnWriteArrayList<String>();
+        var capturing = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                prompt -> { prompts.add(prompt.userMessage()); return "I hear you."; },
+                null,
+                ttsService,
+                Map.of(),
+                sentText::add,
+                sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB),
+                floorState,
+                null,
+                CompiledSpeechPipeline.EMPTY);
+        try {
+            capturing.executeUserTurnBlocking(new UserTurn("first question", null, null, null));
+            capturing.executeUserTurnBlocking(new UserTurn("second question", null, null, null));
+        } finally {
+            capturing.close();
+        }
+
+        assertThat(prompts).hasSize(2);
+        assertThat(prompts.get(0)).containsOnlyOnce("first question");
+        assertThat(prompts.get(1))
+                .containsOnlyOnce("first question")
+                .containsOnlyOnce("I hear you.")
+                .containsOnlyOnce("second question");
+    }
+
+    @Test
     void turnSeqIncrementsPerTurn() {
         executor.executeUserTurnBlocking(new UserTurn("first", null, null, null));
         executor.executeUserTurnBlocking(new UserTurn("second", null, null, null));

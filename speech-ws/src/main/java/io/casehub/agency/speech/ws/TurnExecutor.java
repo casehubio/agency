@@ -133,9 +133,11 @@ public class TurnExecutor implements AutoCloseable {
         turnEstimatedAudioMs = 0;
 
         try {
+            // The assembler takes the current message and the turns before it, so the prompt
+            // is assembled before this turn joins the history.
+            AssembledPrompt prompt = assemblePrompt(turn);
             history.add(new ConversationTurn("user", turn.cleanText(), turn.speakerLabel()));
             TextToSpeech    tts    = resolveTts(turn.ttsModel());
-            AssembledPrompt prompt = assemblePrompt(turn);
 
             String responseText;
             if (streamingGenerator != null) {
