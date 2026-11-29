@@ -113,6 +113,37 @@ class ExecutionModelJudgmentTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(10)
+    void alwaysRejectingJudgment_isBoundedByTerminationAndFails() {
+        var callCount = new AtomicInteger(0);
+        var agent = AgentRef.external("a", ctx -> CompletableFuture.completedFuture(
+            AgentResult.success(null, "attempt-" + callCount.incrementAndGet())));
+        JudgmentPhase<Object> phase = ctx ->
+            new JudgmentDecision.Rejected("still not good enough", List.of(),
+                CallerIdentity.of("test", "llm"));
+
+        var model = new ExecutionModel<>(
+            new FirstMatchRouting<>(c -> true),
+            new IdentityDecomposition<>(),
+            new OnExplicitDispatch<>(),
+            new PassThrough<>(),
+            new MaxIterationsTermination<>(3),
+            () -> List.of(new RoutingCandidate(agent, null)),
+            FailurePolicy.defaults(),
+            List.of(),
+            "test",
+            PatternType.SUPERVISOR,
+            null,
+            phase);
+
+        var result = new OrchestratedDriver<>().execute(model, "ctx").await().indefinitely();
+
+        assertThat(callCount.get()).isEqualTo(3);
+        assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
+        assertThat(((ExecutionResult.Failed) result).reason()).contains("still not good enough");
+    }
+
+    @Test
     void escalatedJudgment_escalatesExecution() {
         var agent = AgentRef.external("a", ctx -> CompletableFuture.completedFuture(
             AgentResult.success(null, "done")));
