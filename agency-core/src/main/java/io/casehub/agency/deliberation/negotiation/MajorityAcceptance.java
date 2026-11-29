@@ -8,8 +8,10 @@ public record MajorityAcceptance() implements AcceptancePolicy {
         long nonProposerCount = state.parties().stream()
                 .filter(p -> !p.equals(active.proposer())).count();
         if (nonProposerCount == 0) return false;
-        long acceptedCount = state.responses().values().stream()
-                .filter(r -> r.decision() == PartyDecision.ACCEPTED).count();
+        // The proposer's own accept carries no weight: the quorum is over the other parties.
+        long acceptedCount = state.responses().entrySet().stream()
+                .filter(e -> !e.getKey().equals(active.proposer()))
+                .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
         return acceptedCount > nonProposerCount / 2;
     }
 }

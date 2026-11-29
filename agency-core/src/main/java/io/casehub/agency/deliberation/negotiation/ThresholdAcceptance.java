@@ -7,9 +7,12 @@ public record ThresholdAcceptance(int minAcceptances) implements AcceptancePolic
 
     @Override
     public boolean isAccepted(NegotiationState state) {
-        if (state.activeProposal() == null) return false;
-        long acceptedCount = state.responses().values().stream()
-                .filter(r -> r.decision() == PartyDecision.ACCEPTED).count();
+        Proposal active = state.activeProposal();
+        if (active == null) return false;
+        // The proposer's own accept carries no weight: the threshold is over the other parties.
+        long acceptedCount = state.responses().entrySet().stream()
+                .filter(e -> !e.getKey().equals(active.proposer()))
+                .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
         return acceptedCount >= minAcceptances;
     }
 }

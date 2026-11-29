@@ -105,6 +105,14 @@ class AcceptancePolicyTest {
         }
 
         @Test
+        void proposerAcceptDoesNotCountTowardsMajority() {
+            var s = threePartyWithProposal();
+            s = NegotiationFold.accept(s, "mediator", T2);
+            s = NegotiationFold.accept(s, "a", T2);
+            assertThat(policy.isAccepted(s)).isFalse();
+        }
+
+        @Test
         void acceptedWithTwoOfFour() {
             var fourParty = new NegotiationState(List.of(),
                     Set.of("mediator", "a", "b", "c", "d"),
@@ -141,6 +149,14 @@ class AcceptancePolicyTest {
             var policy = new ThresholdAcceptance(2);
             var s = threePartyWithProposal();
             s = NegotiationFold.accept(s, "a", T2);
+            assertThat(policy.isAccepted(s)).isFalse();
+        }
+
+        @Test
+        void proposerAcceptDoesNotCountTowardsThreshold() {
+            var policy = new ThresholdAcceptance(1);
+            var s = threePartyWithProposal();
+            s = NegotiationFold.accept(s, "mediator", T2);
             assertThat(policy.isAccepted(s)).isFalse();
         }
 
