@@ -209,6 +209,41 @@ class ConversationOrchestratorTest {
     }
 
     @Test
+    void eachMessageIsFoldedIntoStateExactlyOnce() {
+        var applications = new java.util.HashMap<Long, Integer>();
+        var countingProjection = new TestProjection() {
+            @Override
+            public ConversationState apply(ConversationState state, MessageView message) {
+                applications.merge(message.id(), 1, Integer::sum);
+                return super.apply(state, message);
+            }
+        };
+        var callCount = new AtomicInteger();
+        AgentInvoker<String> invoker = (agent, prompt) ->
+                Uni.createFrom().item(AgentResult.success(agent, "Response " + callCount.incrementAndGet()));
+        var alice = new AgentParticipant(AgentRef.external("alice", i -> null), "REV", "");
+        var bob = new AgentParticipant(AgentRef.external("bob", i -> null), "IMP", "");
+        ResponseMessageBuilder responseBuilder = (agent, result, state) ->
+                mockMessage(agent.agentId(), "TEST:entry_type=COMMENT\n" + result.output(), callCount.get() + 100);
+
+        var orchestrator = new ConversationOrchestrator(
+                countingProjection, createObservationService(),
+                new RoundRobinTurnPolicy(),
+                maxIterations(4),
+                invoker,
+                (agent, drain, state) -> "",
+                responseBuilder,
+                msg -> {},
+                List.of(alice, bob)
+        );
+
+        orchestrator.converse(mockMessage("human", "Start", 0)).await().indefinitely();
+
+        assertThat(applications).hasSize(5);
+        assertThat(applications.values()).containsOnly(1);
+    }
+
+    @Test
     void emptyResponders_queueDrains() {
         var observationService = createObservationService();
         var dispatched = new ArrayList<MessageView>();

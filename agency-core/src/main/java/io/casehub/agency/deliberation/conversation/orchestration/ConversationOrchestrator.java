@@ -89,15 +89,17 @@ public class ConversationOrchestrator {
             var queue = new ArrayDeque<MessageView>();
             int dispatchCount = 0;
 
+            // Every message is folded into state and published exactly once, at the point it
+            // enters the conversation: the trigger here, each response when it is produced.
+            // The queue only decides who responds next.
+            state = projection.apply(state, triggeringMessage);
+            observationService.publishEvent(triggeringMessage);
             queue.add(triggeringMessage);
 
             TerminationDecision finalDecision = TerminationDecision.Continue.INSTANCE;
 
             while (!queue.isEmpty() && !terminated) {
                 var message = queue.poll();
-
-                state = projection.apply(state, message);
-                observationService.publishEvent(message);
 
                 var turnContext = extractContext(message);
                 var responders = turnPolicy.nextResponders(
