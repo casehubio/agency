@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,8 +45,8 @@ class TurnExecutorTest {
         ttsService = mock(TextToSpeech.class);
         when(ttsService.synthesise(any(), any())).thenReturn(
                 new SynthesisResult(new byte[]{1, 2, 3}, "wav", List.of()));
-        sentText = new ArrayList<>();
-        sentBinary = new ArrayList<>();
+        sentText = new CopyOnWriteArrayList<>();
+        sentBinary = new CopyOnWriteArrayList<>();
         floorState = new FloorState();
 
         executor = new TurnExecutor(
