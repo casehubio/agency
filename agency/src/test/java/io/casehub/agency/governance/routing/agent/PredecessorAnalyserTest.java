@@ -52,6 +52,20 @@ class PredecessorAnalyserTest {
     }
 
     @Test
+    void experienceWithNoRecordedOutcomeIsIgnored() {
+        var trace = List.of(step("intake", "agent-x", 0), step("analysis", "agent-a", 1));
+
+        var result = analyser.evaluate(
+                context("analysis", List.of(
+                        experience(null, 0.9, trace),
+                        experience("COMPLETED", 0.9, trace))),
+                List.of(candidate("agent-a")));
+
+        assertThat(result).isNotNull();
+        assertThat(result.candidates()).containsKey("agent-a");
+    }
+
+    @Test
     void idIsPredecessor() {
         assertThat(analyser.id()).isEqualTo("predecessor");
     }

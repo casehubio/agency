@@ -47,6 +47,22 @@ class CoordinationSignalProviderTest {
   }
 
   @Test
+  void experienceWithNoRecordedOutcomeIsIgnored() {
+    var trace = List.of(
+        new ExperiencePlanStep("b1", "analysis", "agent-a", RoutingOutcome.SUCCESS, 0, Map.of()),
+        new ExperiencePlanStep("b2", "review", "agent-b", RoutingOutcome.SUCCESS, 1, Map.of()));
+
+    var result = provider.evaluate(
+        context("analysis", List.of(
+            teamExperience(null, 0.9, trace),
+            teamExperience("COMPLETED", 0.9, trace))),
+        List.of(candidate("agent-a"), candidate("agent-b")));
+
+    assertThat(result).isNotNull();
+    assertThat(result.candidates()).containsKey("agent-a");
+  }
+
+  @Test
   void idIsCoordination() {
     assertThat(provider.id()).isEqualTo("coordination");
   }

@@ -49,7 +49,7 @@ public class CoordinationSignalProvider implements RoutingSignalProvider {
       if (relevance == 0.0) {
         continue;
       }
-      double caseWeight = weights.getOrDefault(exp.outcome(), 0.0);
+      double caseWeight = CaseOutcomes.weightOf(weights, exp.outcome());
       if (caseWeight == 0.0) {
         continue;
       }

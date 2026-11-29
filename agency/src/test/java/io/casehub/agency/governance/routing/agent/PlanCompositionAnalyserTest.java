@@ -47,6 +47,21 @@ class PlanCompositionAnalyserTest {
   }
 
   @Test
+  void experienceWithNoRecordedOutcomeIsIgnored() {
+    var trace = List.of(
+        new ExperiencePlanStep("b1", "analysis", "agent-a", RoutingOutcome.SUCCESS, 0, Map.of()),
+        new ExperiencePlanStep("b2", "review", "agent-b", RoutingOutcome.SUCCESS, 1, Map.of()));
+
+    var result = analyser.evaluate(
+        context("analysis", List.of(
+            multiStepExperience(null, 0.9, trace),
+            multiStepExperience("COMPLETED", 0.9, trace))),
+        List.of(candidate("agent-a")));
+
+    assertThat(scoreOf(result.candidates().get("agent-a"))).isCloseTo(1.0, within(0.001));
+  }
+
+  @Test
   void idIsPlanComposition() {
     assertThat(analyser.id()).isEqualTo("plan-composition");
   }
