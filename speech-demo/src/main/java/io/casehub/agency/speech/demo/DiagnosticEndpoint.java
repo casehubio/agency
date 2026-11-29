@@ -1,4 +1,4 @@
-package io.casehub.agency.speech.ws;
+package io.casehub.agency.speech.demo;
 
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
@@ -13,6 +13,10 @@ import jakarta.ws.rs.core.MediaType;
 import java.time.Duration;
 import java.util.stream.Collectors;
 
+/**
+ * Demo-only check that the configured LLM provider answers. Every request makes a paid LLM call,
+ * which is why this lives in the demo application and not in the speech-ws library.
+ */
 @Path("/diag")
 public class DiagnosticEndpoint {
 

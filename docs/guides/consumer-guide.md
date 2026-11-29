@@ -696,6 +696,55 @@ Agency-side speech types — prompt assembly, the avatar cognition bridge, and t
 | `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary` | types | Mood and gesture vocabulary the avatar can perform |
 | `CorrectionHooks`, `TtsModelRegistry` | types | Correction hooks (a response listener and a vocabulary hint supplier) and the map of named TTS models |
 
+### `io.casehub.agency.speech.ws` (module: `casehub-agency-speech-ws`)
+
+The avatar WebSocket endpoint, `/ws/avatar`, and `GET /api/avatar/voices`. Depending on this module exposes both in your application. It exposes nothing else: the `/diag` endpoint that used to ship here makes a paid LLM call per request and now lives in `speech-demo`.
+
+#### Securing `/ws/avatar`
+
+A connection to `/ws/avatar` can spend LLM tokens, drive the speech services and enrol speakers, so decide who may open one.
+
+**Authenticating connections.** Supply a `SpeechConnectionGuard` bean. The endpoint calls it with the handshake before it builds a session; a denied connection is closed with code 1008 and reaches nothing.
+
+```java
+@ApplicationScoped
+public class SessionCookieGuard implements SpeechConnectionGuard {
+
+    @Inject SessionStore sessions;
+
+    @Override
+    public Decision check(ConnectionRequest request) {
+        String cookie = request.header("Cookie");      // header lookup ignores case
+        return sessions.isValid(cookie)
+                ? Decision.allow()
+                : Decision.deny("no valid session");   // logged on the server, never sent to the client
+    }
+}
+```
+
+`ConnectionRequest` carries the request `path()`, the raw `query()` string and the handshake `headers()`. A guard that throws is treated as a refusal. Browsers cannot set an `Authorization` header on a WebSocket handshake, so browser clients usually authenticate with a session cookie or a short-lived token in the query string.
+
+**The default is not authentication.** With no guard bean, `SameOriginConnectionGuard` is used. It refuses a browser handshake whose `Origin` is neither the `Host` that served the socket nor listed in `casehub.avatar.allowed-origins`. That stops another site's page from driving the avatar through a visitor's browser. It lets through any request without an `Origin` header, which means any non-browser client. If the endpoint is reachable by clients you do not trust, supply a guard.
+
+Quarkus's own `HttpUpgradeCheck` beans and Quarkus Security annotations also apply to the endpoint and reject before the upgrade; they can be used alongside a guard.
+
+**Limits on what a client may ask for.**
+
+| Property | Default | Effect |
+|----------|---------|--------|
+| `casehub.avatar.allowed-origins` | unset | Extra browser origins the default guard accepts, for example `https://console.example.com`. Needed when a proxy rewrites `Host`, or the page is served from another origin. Ignored when you supply your own guard. |
+| `casehub.avatar.allowed-llm-models` | unset | Models a client may select with `llmModel` on `start` and `text` messages. Unset means a client cannot select a model: every turn uses the server's configured one. |
+| `casehub.avatar.min-sample-rate` | `8000` | Lowest capture sample rate, in Hz, accepted on `start`. |
+| `casehub.avatar.max-sample-rate` | `48000` | Highest capture sample rate, in Hz, accepted on `start`. |
+
+A `start` or `text` message that breaks a limit is answered with an `error` message and has no other effect: no speech-to-text stream is opened and no LLM call is made. It is not silently corrected. **Upgrading:** a client that sends `llmModel` gets an error until that model is listed in `casehub.avatar.allowed-llm-models`.
+
+A speaker name sent with `speakerIdentify` must be 1 to 64 letters, digits, spaces or `. ' -`, starting with a letter or digit. The name is stored in the application-wide `SpeakerRegistry` and written into the system prompt, so anything that could carry markup or instructions is refused.
+
+**Failed opens.** If setting up the session fails, the client receives an `error` message and the socket is closed with code 1011. The cause is logged on the server and not sent.
+
+**The performance vocabulary.** `META-INF/resources/animations/avatar-performance.json` may omit any of its `clips`, `gestures` and `moods` sections; a missing section is empty. A gesture without a `tag` or a mood without a `name` is an error that names the entry (`gestures[3] has no 'tag'`), and connections are refused until the file is fixed.
+
 ### `io.casehub.agency.social.cognition` (module: `casehub-agency`)
 
 Cognition bridge — adapts neocortex `CognitionCore` to the speech pipeline's `AvatarCognition` SPI. All prompt sections, orchestrators, and config defaults now live in `casehub-neocortex-cognition` (`io.casehub.neocortex.cognition.prompt`).

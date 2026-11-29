@@ -51,6 +51,10 @@ public class SpeechWebSocket {
     @Inject
     jakarta.enterprise.inject.Instance<io.casehub.agency.speech.AvatarCognition> avatarCognition;
 
+    /** Supplied by the application to authenticate connections; see {@link SpeechConnectionGuard}. */
+    @Inject
+    jakarta.enterprise.inject.Instance<SpeechConnectionGuard> connectionGuard;
+
     private final java.util.concurrent.ConcurrentHashMap<String, SpeechSession> sessions = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentHashMap<String, Thread> proactiveThreads = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentHashMap<String, SilenceAttentionPolicy> attentionPolicies = new java.util.concurrent.ConcurrentHashMap<>();
@@ -70,8 +74,16 @@ public class SpeechWebSocket {
         return performanceVocabulary;
     }
 
+    /** RFC 6455 close code: the endpoint is refusing the connection as a matter of policy. */
+    private static final int POLICY_VIOLATION = 1008;
+    /** RFC 6455 close code: the endpoint hit a condition that stopped it serving the connection. */
+    private static final int INTERNAL_ERROR = 1011;
+
     @OnOpen
     public void onOpen(WebSocketConnection connection) {
+      if (!admit(connection)) {
+          return;
+      }
       try {
         String connId = connection.id();
         LOG.log(System.Logger.Level.INFO, "WebSocket onOpen connId={0}", connId);
@@ -192,11 +204,83 @@ public class SpeechWebSocket {
             policy.start();
         }
         session.setMinPlaybackRate(avatarConfig.minPlaybackRate());
+        session.withInputLimits(new InputLimits(
+                avatarConfig.allowedLlmModels().orElse(java.util.Set.of()),
+                avatarConfig.minSampleRate(),
+                avatarConfig.maxSampleRate()));
         sessions.put(connId, session);
         LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);
       } catch (Exception e) {
+        // Without a session every later frame would be dropped in silence, so the socket must
+        // not stay open. The cause is logged here and not sent: it can name configuration.
         LOG.log(System.Logger.Level.ERROR, "WebSocket onOpen failed: " + e.getMessage(), e);
+        releaseConnectionState(connection.id());
+        try {
+            connection.sendTextAndAwait(MessageCodec.encode(
+                    new AvatarMessage.Error("The avatar session could not be started")));
+        } catch (Exception sendFailure) {
+            LOG.log(System.Logger.Level.DEBUG, "Could not report the failed open to the client", sendFailure);
+        }
+        close(connection, INTERNAL_ERROR, "Session could not be started");
       }
+    }
+
+    /**
+     * Asks the {@link SpeechConnectionGuard} whether this connection may proceed, and closes it
+     * when it may not. A guard that throws is treated as a refusal.
+     */
+    private boolean admit(WebSocketConnection connection) {
+        SpeechConnectionGuard.Decision decision;
+        try {
+            var handshake = connection.handshakeRequest();
+            var request = new SpeechConnectionGuard.ConnectionRequest(
+                    handshake.path() != null ? handshake.path() : "",
+                    handshake.query(),
+                    handshake.headers());
+            decision = guard().check(request);
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.ERROR, "Connection guard failed; refusing connId=" + connection.id(), e);
+            close(connection, INTERNAL_ERROR, "Connection could not be checked");
+            return false;
+        }
+        if (decision instanceof SpeechConnectionGuard.Deny deny) {
+            LOG.log(System.Logger.Level.WARNING, "WebSocket connection refused connId={0}: {1}",
+                    connection.id(), deny.reason());
+            close(connection, POLICY_VIOLATION, "Connection refused");
+            return false;
+        }
+        return true;
+    }
+
+    private SpeechConnectionGuard guard() {
+        if (connectionGuard != null && connectionGuard.isResolvable()) {
+            return connectionGuard.get();
+        }
+        return new SameOriginConnectionGuard(avatarConfig.allowedOrigins().orElse(java.util.Set.of()));
+    }
+
+    private static void close(WebSocketConnection connection, int code, String message) {
+        try {
+            connection.closeAndAwait(new io.quarkus.websockets.next.CloseReason(code, message));
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.DEBUG, "Closing the connection failed", e);
+        }
+    }
+
+    /** Drops whatever a connection registered: its session, proactive thread and attention policy. */
+    private void releaseConnectionState(String connId) {
+        var session = sessions.remove(connId);
+        if (session != null) {
+            session.close();
+        }
+        var thread = proactiveThreads.remove(connId);
+        if (thread != null) {
+            thread.interrupt();
+        }
+        var policy = attentionPolicies.remove(connId);
+        if (policy != null) {
+            policy.stop();
+        }
     }
 
     private void startProactiveTick(String connId, SpeechSession session,
@@ -269,18 +353,7 @@ public class SpeechWebSocket {
     public void onClose(WebSocketConnection connection) {
         String connId = connection.id();
         LOG.log(System.Logger.Level.INFO, "WebSocket onClose connId={0}", connId);
-        var session = sessions.remove(connId);
-        if (session != null) {
-            session.close();
-        }
-        var thread = proactiveThreads.remove(connId);
-        if (thread != null) {
-            thread.interrupt();
-        }
-        var policy = attentionPolicies.remove(connId);
-        if (policy != null) {
-            policy.stop();
-        }
+        releaseConnectionState(connId);
     }
 
     private static int findSentenceBoundary(StringBuilder buffer) {

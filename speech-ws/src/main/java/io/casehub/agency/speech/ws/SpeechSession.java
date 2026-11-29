@@ -50,6 +50,7 @@ public class SpeechSession {
 
     private @Nullable RecognitionStream stream;
     private int sampleRate = 16000;
+    private volatile InputLimits inputLimits = InputLimits.DEFAULTS;
     private volatile boolean polling;
     private @Nullable Thread pollingThread;
     private @Nullable String activeLlmModel;
@@ -149,6 +150,12 @@ public class SpeechSession {
 
     public void setMinPlaybackRate(double rate) { turnExecutor.setMinPlaybackRate(rate); }
 
+    /** What this session's client may ask for. Defaults to {@link InputLimits#DEFAULTS}. */
+    public SpeechSession withInputLimits(InputLimits limits) {
+        this.inputLimits = java.util.Objects.requireNonNull(limits, "limits");
+        return this;
+    }
+
     /**
      * Decodes one client text frame and dispatches it. A frame that cannot be decoded, or that
      * carries a type only the server may send, is answered with an {@code error} message; it
@@ -176,6 +183,12 @@ public class SpeechSession {
     }
 
     public void handleStart(AvatarMessage.Start msg) {
+        // Checked before anything is torn down or opened: a rejected start leaves the session as
+        // it was, and an out-of-range rate never reaches the native speech-to-text layer.
+        if (rejected(inputLimits.rejectSampleRate(msg.sampleRate()))
+                || rejected(inputLimits.rejectLlmModel(msg.llmModel()))) {
+            return;
+        }
         stopPolling();
         if (stream != null) {
             stream.close();
@@ -295,6 +308,9 @@ public class SpeechSession {
     }
 
     public void handleText(String text, @Nullable String llmModel, @Nullable String ttsModel) {
+        if (rejected(inputLimits.rejectLlmModel(llmModel))) {
+            return;
+        }
         try {
             String cleanText = pipeline.postSttChain().apply(text);
             send(new AvatarMessage.Transcript(cleanText));
@@ -322,7 +338,25 @@ public class SpeechSession {
         floorState.onUserActivity();
     }
 
+    /**
+     * Sends {@code message} to the client as an error when it is non-null.
+     *
+     * @return whether the input was rejected
+     */
+    private boolean rejected(@Nullable String message) {
+        if (message == null) {
+            return false;
+        }
+        LOG.log(System.Logger.Level.WARNING, "Rejected client input: {0}", message);
+        send(new AvatarMessage.Error(message));
+        return true;
+    }
+
     public void handleSpeakerIdentify(String name) {
+        // The name goes into a registry every connection shares and into the system prompt.
+        if (rejected(inputLimits.rejectSpeakerName(name))) {
+            return;
+        }
         if (pendingEmbedding != null && speakerRegistry != null) {
             speakerRegistry.register(name, pendingEmbedding);
             send(new AvatarMessage.SpeakerIdentified(name, 1.0));

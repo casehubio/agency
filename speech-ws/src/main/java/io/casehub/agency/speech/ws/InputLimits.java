@@ -1,0 +1,71 @@
+package io.casehub.agency.speech.ws;
+
+import org.jspecify.annotations.Nullable;
+
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * What a client of the avatar WebSocket is allowed to ask for. Every value a client sends that
+ * reaches something costly or shared is checked here first: the LLM model (billing), the sample
+ * rate (native speech-to-text), and a speaker name (an application-wide registry and the system
+ * prompt).
+ *
+ * <p>Each {@code reject...} method returns {@code null} when the value is acceptable, or the
+ * message to send back to the client when it is not. The messages never echo the rejected value.
+ *
+ * @param allowedLlmModels models a client may select; empty means a client may not select one
+ *                         and every turn uses the server's configured model
+ * @param minSampleRate    lowest accepted capture sample rate, in Hz
+ * @param maxSampleRate    highest accepted capture sample rate, in Hz
+ */
+public record InputLimits(Set<String> allowedLlmModels, int minSampleRate, int maxSampleRate) {
+
+    public static final int MAX_SPEAKER_NAME_LENGTH = 64;
+
+    /** No client-selected models; 8 kHz to 48 kHz. */
+    public static final InputLimits DEFAULTS = new InputLimits(Set.of(), 8000, 48000);
+
+    private static final Pattern SPEAKER_NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} .'-]*");
+
+    public InputLimits {
+        allowedLlmModels = Set.copyOf(allowedLlmModels);
+        if (minSampleRate <= 0 || maxSampleRate < minSampleRate) {
+            throw new IllegalArgumentException(
+                    "sample rate range must be positive and ordered: " + minSampleRate + " to " + maxSampleRate);
+        }
+    }
+
+    public @Nullable String rejectSampleRate(int sampleRate) {
+        if (sampleRate < minSampleRate || sampleRate > maxSampleRate) {
+            return "Sample rate must be between " + minSampleRate + " and " + maxSampleRate + " Hz";
+        }
+        return null;
+    }
+
+    /** A {@code null} model means "use the server's model" and is always acceptable. */
+    public @Nullable String rejectLlmModel(@Nullable String llmModel) {
+        if (llmModel == null || allowedLlmModels.contains(llmModel)) {
+            return null;
+        }
+        return allowedLlmModels.isEmpty()
+               ? "This server does not allow the client to choose the LLM model"
+               : "The requested LLM model is not allowed";
+    }
+
+    /**
+     * A speaker name is stored in a registry shared by every connection and is written into the
+     * system prompt, so it is limited to letters, digits, spaces and {@code . ' -}: no line
+     * breaks, no markup, no punctuation that could pass for an instruction.
+     */
+    public @Nullable String rejectSpeakerName(@Nullable String name) {
+        if (name == null
+                || name.length() > MAX_SPEAKER_NAME_LENGTH
+                || !name.equals(name.strip())
+                || !SPEAKER_NAME.matcher(name).matches()) {
+            return "Speaker name must be 1 to " + MAX_SPEAKER_NAME_LENGTH
+                    + " letters, digits, spaces, or . ' - and must start with a letter or digit";
+        }
+        return null;
+    }
+}

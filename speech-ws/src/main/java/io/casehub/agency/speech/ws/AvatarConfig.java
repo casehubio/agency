@@ -34,4 +34,25 @@ public interface AvatarConfig {
 
     @WithDefault("0.6")
     double minPlaybackRate();
+
+    /**
+     * Extra browser origins allowed to open {@code /ws/avatar}, in addition to the host that
+     * serves it. Read by the default {@link SameOriginConnectionGuard}; ignored when the
+     * application supplies its own {@link SpeechConnectionGuard}.
+     */
+    Optional<java.util.Set<String>> allowedOrigins();
+
+    /**
+     * LLM models a client may select with {@code llmModel}. Unset means a client may not select
+     * a model: every turn uses the server's configured one.
+     */
+    Optional<java.util.Set<String>> allowedLlmModels();
+
+    /** Lowest capture sample rate, in Hz, a client may start a voice session with. */
+    @WithDefault("8000")
+    int minSampleRate();
+
+    /** Highest capture sample rate, in Hz, a client may start a voice session with. */
+    @WithDefault("48000")
+    int maxSampleRate();
 }
