@@ -101,20 +101,7 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
     private CompletionStage<Void> tickLegacy(long now) {
         var batch = accumulator.drainIfReady(now);
         if (batch.isEmpty()) {return CompletableFuture.completedFuture(null);}
-        if (compactor != null) {
-            batch = compactor.compact(batch);
-        }
-        var finalBatch = batch;
-        return invokeSummariser(finalBatch, now).handle((v, ex) -> {
-            if (ex != null) {
-                LOG.log(System.Logger.Level.WARNING,
-                        "Summarisation failed, batch size=" + finalBatch.size(), ex);
-                if (onFailure != null) {
-                    onFailure.accept(finalBatch);
-                }
-            }
-            return null;
-        });
+        return process(batch, now, "Summarisation");
     }
 
     @SuppressWarnings("unchecked")
@@ -128,36 +115,40 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
             return CompletableFuture.completedFuture(null);
         }
         var batch = accumulator.drain();
-        if (compactor != null) {
-            batch = compactor.compact(batch);
-        }
-        var finalBatch = batch;
-        return invokeSummariser(finalBatch, now).handle((v, ex) -> {
-            if (ex != null) {
-                LOG.log(System.Logger.Level.WARNING,
-                        "Summarisation failed, batch size=" + finalBatch.size(), ex);
-                if (onFailure != null) {
-                    onFailure.accept(finalBatch);
-                }
-            }
-            return null;
-        });
+        return process(batch, now, "Summarisation");
     }
 
     public synchronized CompletionStage<Void> flush() {
         var batch = accumulator.drain();
         if (batch.isEmpty()) {return CompletableFuture.completedFuture(null);}
-        if (compactor != null) {
-            batch = compactor.compact(batch);
+        return process(batch, System.currentTimeMillis(), "Flush");
+    }
+
+    /**
+     * Compacts and summarises one drained batch. The batch has already left the accumulator,
+     * so a compactor or summariser that throws on this thread is reported as a failed stage:
+     * the drained events reach {@code onFailure} instead of being lost with the exception.
+     */
+    private CompletionStage<Void> process(List<LevelEvent<IN>> drained, long now, String what) {
+        // What onFailure receives: the compacted batch once compaction has succeeded,
+        // otherwise the events exactly as drained.
+        List<LevelEvent<IN>>  batch = drained;
+        CompletionStage<Void> stage;
+        try {
+            if (compactor != null) {
+                batch = compactor.compact(drained);
+            }
+            stage = invokeSummariser(batch, now);
+        } catch (RuntimeException e) {
+            stage = CompletableFuture.failedFuture(e);
         }
-        var  finalBatch = batch;
-        long now        = System.currentTimeMillis();
-        return invokeSummariser(finalBatch, now).handle((v, ex) -> {
+        var failedBatch = batch;
+        return stage.handle((v, ex) -> {
             if (ex != null) {
                 LOG.log(System.Logger.Level.WARNING,
-                        "Flush failed, batch size=" + finalBatch.size(), ex);
+                        what + " failed, batch size=" + failedBatch.size(), ex);
                 if (onFailure != null) {
-                    onFailure.accept(finalBatch);
+                    onFailure.accept(failedBatch);
                 }
             }
             return null;

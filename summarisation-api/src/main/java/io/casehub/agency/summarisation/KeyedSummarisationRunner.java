@@ -101,9 +101,9 @@ public class KeyedSummarisationRunner<K, IN, OUT> implements Tickable {
         @SuppressWarnings("unchecked")
         CompletableFuture<Void>[] futures = groups.stream()
                                                   .map(group -> {
-                                                      var batch = compactor != null ? compactor.compact(group) : group;
-                                                      K   key   = batch.isEmpty() ? null : accumulator.keyExtractor().apply(batch.get(0));
-                                                      return invokeSummariser(batch, key, now)
+                                                      var processed = compactAndSummarise(group, now);
+                                                      var batch     = processed.batch();
+                                                      return processed.stage()
                                                                      .handle((v, ex) -> {
                                                                          if (ex != null) {
                                                                              LOG.log(System.Logger.Level.WARNING,
@@ -126,9 +126,9 @@ public class KeyedSummarisationRunner<K, IN, OUT> implements Tickable {
         @SuppressWarnings("unchecked")
         CompletableFuture<Void>[] futures = groups.stream()
                                                   .map(group -> {
-                                                      var batch = compactor != null ? compactor.compact(group) : group;
-                                                      K   key   = batch.isEmpty() ? null : accumulator.keyExtractor().apply(batch.get(0));
-                                                      return invokeSummariser(batch, key, now)
+                                                      var processed = compactAndSummarise(group, now);
+                                                      var batch     = processed.batch();
+                                                      return processed.stage()
                                                                      .handle((v, ex) -> {
                                                                          if (ex != null) {
                                                                              LOG.log(System.Logger.Level.WARNING,
@@ -143,6 +143,30 @@ public class KeyedSummarisationRunner<K, IN, OUT> implements Tickable {
                                                   .toArray(CompletableFuture[]::new);
         return CompletableFuture.allOf(futures);
     }
+
+    /**
+     * Compacts and summarises one group. A compactor or summariser that throws on this thread
+     * is reported as a failed stage, so the group reaches {@code onFailure} and the other
+     * groups drained in the same tick are still processed.
+     */
+    private Processed<IN> compactAndSummarise(List<LevelEvent<IN>> group, long now) {
+        List<LevelEvent<IN>> batch = group;
+        try {
+            if (compactor != null) {
+                batch = compactor.compact(group);
+            }
+            K key = batch.isEmpty() ? null : accumulator.keyExtractor().apply(batch.get(0));
+            return new Processed<>(batch, invokeSummariser(batch, key, now));
+        } catch (RuntimeException e) {
+            return new Processed<>(batch, CompletableFuture.failedFuture(e));
+        }
+    }
+
+    /**
+     * One group's outcome: the stage, and the batch {@code onFailure} receives if it fails
+     * (compacted once compaction has succeeded, otherwise the group as drained).
+     */
+    private record Processed<IN>(List<LevelEvent<IN>> batch, CompletionStage<Void> stage) {}
 
     @SuppressWarnings("unchecked")
     private CompletionStage<Void> invokeSummariser(List<LevelEvent<IN>> batch, K key, long now) {
