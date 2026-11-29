@@ -150,7 +150,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
             if (judgmentDecision instanceof JudgmentDecision.Rejected rejected) {
                 lastJudgmentFeedback = rejected.feedback();
-                return null;
+                return afterRejection(model, context, iteration, start, allResults, rejected);
             } else if (judgmentDecision instanceof JudgmentDecision.Escalated escalated) {
                 return new ExecutionResult.Escalated(escalated.reason());
             } else {
@@ -177,6 +177,31 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
         }
         // TerminationDecision.Continue: loop continues
         return null;
+    }
+
+    /**
+     * A rejected iteration is retried, but only while the termination condition allows another
+     * iteration; otherwise a judge that keeps rejecting would loop forever. Rejected work is
+     * never reported as completed: when termination says stop, the run fails with the feedback.
+     */
+    private ExecutionResult afterRejection(ExecutionModel<T> model, T context, int iteration,
+                                           Instant start, List<AgentResult> allResults,
+                                           JudgmentDecision.Rejected rejected) {
+        var termCtx = new TerminationContext<>(
+                context, iteration + 1, Duration.between(start, Instant.now()),
+                List.copyOf(allResults));
+        var termDecision = model.termination().evaluate(termCtx);
+        if (termDecision instanceof TerminationDecision.Continue) {
+            return null;
+        }
+        notifyTermination(model, termDecision);
+        if (termDecision instanceof TerminationDecision.Escalate escalate) {
+            return new ExecutionResult.Escalated(escalate.reason());
+        }
+        transition(model, new ExecutionState.Faulted());
+        return new ExecutionResult.Failed(
+                "Judgment rejected the result and no further iteration is allowed: "
+                        + rejected.feedback(), null);
     }
 
     protected List<AgentResult> dispatchAgents(ExecutionModel<T> model,
