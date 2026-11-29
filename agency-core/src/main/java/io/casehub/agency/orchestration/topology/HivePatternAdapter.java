@@ -3,6 +3,7 @@ package io.casehub.agency.orchestration.topology;
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
+import io.casehub.agency.orchestration.execution.ExecutionBackend;
 import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
 import io.casehub.agency.orchestration.pattern.Patterns;
@@ -69,6 +70,7 @@ public class HivePatternAdapter {
                 .agents(coordinator)
                 .terminate(new MaxIterationsTermination<>(1))
                 .task("hive-supervisor-review")
+                .backend(ExecutionBackend.reactive())
                 .execute(outcome)
                 .map(result -> mapToFeedback(agentId, outcome, result))
                 .onFailure().recoverWithItem(
@@ -91,6 +93,7 @@ public class HivePatternAdapter {
                 .debaters(debaters)
                 .maxRounds(3)
                 .task("hive-outcome-debate")
+                .backend(ExecutionBackend.reactive())
                 .execute(outcome)
                 .map(result -> mapToFeedback(agentId, outcome, result))
                 .onFailure().recoverWithItem(
@@ -112,6 +115,7 @@ public class HivePatternAdapter {
         return Patterns.<DecisionOutcome>voting()
                 .evaluators(voters)
                 .task("hive-outcome-vote")
+                .backend(ExecutionBackend.reactive())
                 .execute(outcome)
                 .map(result -> mapToFeedback(agentId, outcome, result))
                 .onFailure().recoverWithItem(
