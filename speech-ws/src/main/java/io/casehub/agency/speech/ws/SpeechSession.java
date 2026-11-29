@@ -149,6 +149,32 @@ public class SpeechSession {
 
     public void setMinPlaybackRate(double rate) { turnExecutor.setMinPlaybackRate(rate); }
 
+    /**
+     * Decodes one client text frame and dispatches it. A frame that cannot be decoded, or that
+     * carries a type only the server may send, is answered with an {@code error} message; it
+     * never propagates, because an exception from a WebSocket callback closes the connection
+     * and with it the conversation.
+     */
+    public void handleClientMessage(String json) {
+        AvatarMessage msg;
+        try {
+            msg = MessageCodec.decodeClient(json);
+        } catch (IllegalArgumentException e) {
+            LOG.log(System.Logger.Level.WARNING, "Rejected client message: {0}", e.getMessage());
+            send(new AvatarMessage.Error("Unrecognised message"));
+            return;
+        }
+        switch (msg) {
+            case AvatarMessage.Start s -> handleStart(s);
+            case AvatarMessage.Stop s -> handleStop();
+            case AvatarMessage.Text t -> handleText(t.text(), t.llmModel(), t.ttsModel());
+            case AvatarMessage.SpeakerIdentify si -> handleSpeakerIdentify(si.name());
+            case AvatarMessage.PlaybackComplete pc -> handlePlaybackComplete(pc.turnSeq());
+            case AvatarMessage.UserActivity ua -> handleUserActivity();
+            default -> { }
+        }
+    }
+
     public void handleStart(AvatarMessage.Start msg) {
         stopPolling();
         if (stream != null) {

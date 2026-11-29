@@ -68,6 +68,42 @@ class SpeechSessionTest {
     }
 
     @Test
+    void malformedClientMessageIsAnsweredWithAnErrorAndTheSessionStaysOpen() {
+        session.handleClientMessage("{not json");
+
+        assertThat(sentTextMessages).hasSize(1);
+        assertThat(sentTextMessages.get(0)).contains("\"type\":\"error\"");
+        assertThat(session.isClosed()).isFalse();
+        session.close();
+    }
+
+    @Test
+    void unknownClientMessageTypeIsAnsweredWithAnError() {
+        session.handleClientMessage("{\"type\":\"teleport\"}");
+
+        assertThat(sentTextMessages).hasSize(1);
+        assertThat(sentTextMessages.get(0)).contains("\"type\":\"error\"");
+        session.close();
+    }
+
+    @Test
+    void serverOnlyMessageTypeFromClientIsAnsweredWithAnError() {
+        session.handleClientMessage("{\"type\":\"transcript\",\"text\":\"spoofed\"}");
+
+        assertThat(sentTextMessages).hasSize(1);
+        assertThat(sentTextMessages.get(0)).contains("\"type\":\"error\"");
+        session.close();
+    }
+
+    @Test
+    void wellFormedClientMessageIsDispatched() {
+        session.handleClientMessage("{\"type\":\"start\",\"sampleRate\":16000}");
+
+        verify(sttService).startStream(any());
+        session.close();
+    }
+
+    @Test
     void startCreatesRecognitionStream() {
         session.handleStart(new AvatarMessage.Start(16000));
         verify(sttService).startStream(any());

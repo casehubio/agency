@@ -252,16 +252,7 @@ public class SpeechWebSocket {
             LOG.log(System.Logger.Level.WARNING, "onText with no active session connId={0}", connection.id());
             return;
         }
-        AvatarMessage msg = MessageCodec.decodeClient(message);
-        switch (msg) {
-            case AvatarMessage.Start s -> session.handleStart(s);
-            case AvatarMessage.Stop s -> session.handleStop();
-            case AvatarMessage.Text t -> session.handleText(t.text(), t.llmModel(), t.ttsModel());
-            case AvatarMessage.SpeakerIdentify si -> session.handleSpeakerIdentify(si.name());
-            case AvatarMessage.PlaybackComplete pc -> session.handlePlaybackComplete(pc.turnSeq());
-            case AvatarMessage.UserActivity ua -> session.handleUserActivity();
-            default -> {}
-        }
+        session.handleClientMessage(message);
     }
 
     @OnBinaryMessage
