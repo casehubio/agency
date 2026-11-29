@@ -14,7 +14,13 @@ proj
 .playwright-mcp/
 tmp/
 casehub-agency-parent.iml
-*.png
+# Debug screenshots land in the repo root; images that belong to the project live in docs/ and speech-demo/
+/*.png
+# Tool output and caches
+node_modules/
+.build/
+*.tgz
+pipeline.state
 org/
 speech-demo/src/main/resources/META-INF/resources/avatar-component.mjs
 speech-demo/src/main/resources/META-INF/resources/vendor
