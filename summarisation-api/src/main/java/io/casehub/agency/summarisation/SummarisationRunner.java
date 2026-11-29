@@ -130,6 +130,31 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
      * the drained events reach {@code onFailure} instead of being lost with the exception.
      */
     private CompletionStage<Void> process(List<LevelEvent<IN>> drained, long now, String what) {
+        var byTenant = splitByTenancy(drained);
+        if (byTenant.size() == 1) {
+            return processOneTenant(drained, now, what);
+        }
+        var stages = byTenant.stream()
+                             .map(batch -> processOneTenant(batch, now, what).toCompletableFuture())
+                             .toArray(CompletableFuture[]::new);
+        return CompletableFuture.allOf(stages);
+    }
+
+    /**
+     * The accumulator is shared by every tenant on the input bus, so one drained batch can mix
+     * tenants. State, compaction and published tenancy are all per tenant, so the batch is
+     * split before any of them is applied. Arrival order is kept within and between tenants.
+     */
+    private List<List<LevelEvent<IN>>> splitByTenancy(List<LevelEvent<IN>> drained) {
+        var byTenant = new java.util.LinkedHashMap<java.util.Optional<String>, List<LevelEvent<IN>>>();
+        for (var event : drained) {
+            byTenant.computeIfAbsent(java.util.Optional.ofNullable(event.tenancyId()),
+                                     k -> new java.util.ArrayList<>()).add(event);
+        }
+        return List.copyOf(byTenant.values());
+    }
+
+    private CompletionStage<Void> processOneTenant(List<LevelEvent<IN>> drained, long now, String what) {
         // What onFailure receives: the compacted batch once compaction has succeeded,
         // otherwise the events exactly as drained.
         List<LevelEvent<IN>>  batch = drained;
