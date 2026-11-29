@@ -10,6 +10,7 @@ import io.casehub.eidos.api.AssembledPrompt;
 import io.casehub.eidos.api.GoalLifecycleState;
 import io.casehub.neocortex.cognition.core.CognitionCore;
 import io.casehub.neocortex.cognition.goal.CognitiveGoalOrchestrator;
+import io.casehub.neocortex.cognition.innerlife.InnerLifeTick;
 import io.casehub.neocortex.cognition.prompt.CognitionPromptRenderer;
 import io.casehub.neocortex.cognition.prompt.CognitionRenderContext;
 import io.casehub.neocortex.cognition.prompt.ProactiveSpeechSupport;
@@ -106,7 +107,8 @@ public class CognitionAvatarAdapter implements AvatarCognition {
         return agentRegistry.findById(agentId, tenantId)
                 .map(desc -> new ProactiveSpeechSupport(core.innerLife(), desc)
                         .evaluateProactive(channelContext))
-                .map(Object::toString)
+                // Only an Initiated tick carries words to speak; Silent and NonVerbal do not.
+                .map(tick -> tick instanceof InnerLifeTick.Initiated initiated ? initiated.content() : null)
                 .orElse(null);
     }
 
