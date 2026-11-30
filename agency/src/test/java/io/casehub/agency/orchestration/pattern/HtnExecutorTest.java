@@ -227,6 +227,43 @@ class HtnExecutorTest {
         assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
     }
 
+    @Test
+    void outputContractViolationFailsExecution() {
+        var agent = successAgent("a1", "wrong-type-string");
+        TaskNode.LeafTask<Object> contractTask = new io.casehub.agency.orchestration.decomposition.PrimitiveTask<>(
+                "s1", Instant.now(), "task with contract", agent, null, null,
+                io.casehub.agency.orchestration.decomposition.OutputContract.type(Integer.class));
+
+        var plan          = DagPlan.singleton(contractTask);
+        var decomposition = fixedPlanDecomposition(plan);
+        var root          = new TaskNode.CompoundTask<>("goal", List.of());
+        var model         = buildModel(decomposition, agent);
+
+        var executor = new HtnExecutor<>(AgentInvoker.defaultInvoker());
+        var result   = executor.execute(root, model, Map.of());
+
+        assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
+    }
+
+    @Test
+    void preconditionFailureStopsDispatch() {
+        var agent = successAgent("a1", "result");
+        TaskNode.LeafTask<Object> precondTask = new io.casehub.agency.orchestration.decomposition.PrimitiveTask<>(
+                "s1", Instant.now(), "task with precondition", agent,
+                (Object state) -> false, null, null);
+
+        var plan          = DagPlan.singleton(precondTask);
+        var decomposition = fixedPlanDecomposition(plan);
+        var root          = new TaskNode.CompoundTask<>("goal", List.of());
+        var model         = buildModel(decomposition, agent);
+
+        var executor = new HtnExecutor<>(AgentInvoker.defaultInvoker());
+        var result   = executor.execute(root, model, Map.of());
+
+        assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
+    }
+
+
     // --- helpers ---
 
     private DecompositionStrategy<Object> fixedPlanDecomposition(

@@ -13,6 +13,8 @@ import io.smallrye.mutiny.Uni;
 public class HtnBuilder<T> extends AbstractPatternBuilder<T, HtnBuilder<T>> {
 
     private TaskNode<T> rootTask;
+    private AgentInvoker<T> invoker;
+
 
     public HtnBuilder() {
         this.task          = "htn";
@@ -30,6 +32,12 @@ public class HtnBuilder<T> extends AbstractPatternBuilder<T, HtnBuilder<T>> {
         this.rootTask = rootTask;
         return this;
     }
+
+    public HtnBuilder<T> invoker(AgentInvoker<T> invoker) {
+        this.invoker = invoker;
+        return this;
+    }
+
 
     @Override
     public HtnBuilder<T> agents(io.casehub.agency.core.AgentRef... agents) {
@@ -52,9 +60,11 @@ public class HtnBuilder<T> extends AbstractPatternBuilder<T, HtnBuilder<T>> {
             candidateSupplier = java.util.List::of;
         }
 
-        var model    = build();
-        var executor = new HtnExecutor<T>(AgentInvoker.defaultInvoker());
+        var model           = build();
+        var resolvedInvoker = this.invoker != null ? this.invoker : AgentInvoker.<T>defaultInvoker();
+        var executor        = new HtnExecutor<T>(resolvedInvoker);
 
-        return Uni.createFrom().item(() -> executor.execute(rootTask, model, initialContext));}
+        return Uni.createFrom().item(() -> executor.execute(rootTask, model, initialContext));
+    }
 
 }

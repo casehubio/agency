@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 
-import static io.casehub.agency.orchestration.decomposition.Tasks.*;
+import static io.casehub.agency.orchestration.decomposition.Tasks.compound;
+import static io.casehub.agency.orchestration.decomposition.Tasks.decompose;
+import static io.casehub.agency.orchestration.decomposition.Tasks.primitive;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -134,4 +136,28 @@ class ForwardReasoningDecompositionTest {
         assertThat(plan.topologicalSort()).hasSize(3);
         assertThat(plan.topologicalSort().get(2).task().executor().name()).isEqualTo("guarded");
     }
+
+    @Test
+    void nonSequenceStrategyReceivesAgentsFromContext() {
+        var capturedCtx = new java.util.concurrent.atomic.AtomicReference<io.casehub.engine.plan.DecompositionContext<MutableState>>();
+        io.casehub.engine.plan.DecompositionStrategy<MutableState> capturingStrategy = (task, ctx) -> {
+            capturedCtx.set(ctx);
+            return io.casehub.engine.plan.DagPlan.singleton(primitive(agent("leaf")));
+        };
+
+        var agents = java.util.List.of(
+                new io.casehub.agency.core.RoutingCandidate(agent("agent1"), null),
+                new io.casehub.agency.core.RoutingCandidate(agent("agent2"), null));
+        var originalCtx = new AgenticDecompositionContext<>(new MutableState(), agents, 0);
+
+        var method = new io.casehub.engine.plan.DecompositionMethod<>(s -> true, capturingStrategy);
+        var tree   = new TaskNode.CompoundTask<MutableState>("goal", java.util.List.of(method));
+
+        new ForwardReasoningDecomposition<>(COPIER).decompose(tree, originalCtx);
+
+        assertThat(capturedCtx.get()).isInstanceOf(AgenticDecompositionContext.class);
+        var agenticCtx = (AgenticDecompositionContext<MutableState>) capturedCtx.get();
+        assertThat(agenticCtx.agents()).hasSize(2);
+    }
+
 }

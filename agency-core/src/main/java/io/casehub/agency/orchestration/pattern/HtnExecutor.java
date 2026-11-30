@@ -57,7 +57,8 @@ public class HtnExecutor<T> {
         var collector = new ResultCollector();
         var localModel = buildLocalModel(baseModel, candidates, replanPolicy != null, collector);
 
-        var driver = new OrchestratedDriver<T>(invoker);
+        var wrappedInvoker = contractCheckingInvoker(sortedNodes);
+        var driver = new OrchestratedDriver<T>(wrappedInvoker);
         var result = driver.execute(localModel, context).await().indefinitely();
 
         if (!(result instanceof ExecutionResult.Failed failed)) {
@@ -158,6 +159,46 @@ public class HtnExecutor<T> {
 
         return new ReplanContext<>(completed, failedStep, plan, replanCount);
     }
+
+    private AgentInvoker<T> contractCheckingInvoker(
+            List<DagNode<TaskNode.LeafTask<T>>> sortedNodes) {
+        var index = new java.util.concurrent.atomic.AtomicInteger(0);
+        return (agent, state) -> {
+            int i = index.getAndIncrement();
+            if (i < sortedNodes.size()) {
+                var task = sortedNodes.get(i).task();
+                if (task instanceof io.casehub.agency.orchestration.decomposition.PrimitiveTask<T> pt
+                    && pt.precondition() != null && !pt.precondition().test(state)) {
+                    return io.smallrye.mutiny.Uni.createFrom().item(new AgentResult(agent,
+                                                                                    "Precondition not met for '" + task.id() + "'",
+                                                                                    java.time.Duration.ZERO, AgentResult.AgentResultStatus.FAILURE));
+                }
+            }
+            return invoker.invoke(agent, state).onItem().transform(result -> {
+                if (i < sortedNodes.size() && result.status() == AgentResult.AgentResultStatus.SUCCESS) {
+                    var contract = extractOutputContract(sortedNodes.get(i).task());
+                    if (contract != null && !contract.validate(result.output())) {
+                        return new AgentResult(result.agent(),
+                                               "Output contract violated for '" + sortedNodes.get(i).task().id() + "'",
+                                               result.duration(), AgentResult.AgentResultStatus.FAILURE);
+                    }
+                }
+                return result;
+            });
+        };
+    }
+
+    private static <T> io.casehub.agency.orchestration.decomposition.OutputContract extractOutputContract(
+            TaskNode.LeafTask<T> task) {
+        if (task instanceof io.casehub.agency.orchestration.decomposition.PrimitiveTask<T> pt) {
+            return pt.outputContract();
+        }
+        if (task instanceof io.casehub.agency.orchestration.decomposition.PlannedTask<T> pl) {
+            return pl.outputContract();
+        }
+        return null;
+    }
+
 
     static class ResultCollector implements ExecutionEventListener {
         final List<AgentResult> results = new ArrayList<>();

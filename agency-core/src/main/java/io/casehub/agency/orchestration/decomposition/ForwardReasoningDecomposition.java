@@ -31,11 +31,12 @@ public class ForwardReasoningDecomposition<T> implements DecompositionStrategy<T
     public DagPlan<TaskNode.LeafTask<T>> decompose(TaskNode<T> task, DecompositionContext<T> ctx) {
         T                          projected = stateCopier.apply(ctx.state());
         List<TaskNode.LeafTask<T>> result    = new ArrayList<>();
-        expand(task, projected, result);
+        expand(task, projected, result, ctx);
         return DagPlan.sequence(result);
     }
 
-    private void expand(TaskNode<T> node, T state, List<TaskNode.LeafTask<T>> result) {
+    private void expand(TaskNode<T> node, T state, List<TaskNode.LeafTask<T>> result,
+                        DecompositionContext<T> ctx) {
         if (node instanceof TaskNode.LeafTask<T> leaf) {
             result.add(leaf);
             if (leaf instanceof PrimitiveTask<T> pt && pt.effect() != null) {
@@ -46,7 +47,7 @@ public class ForwardReasoningDecomposition<T> implements DecompositionStrategy<T
         var ct = (TaskNode.CompoundTask<T>) node;
         for (var method : ct.methods()) {
             if (method.guard().test(state)) {
-                expandMethod(method, ct, state, result);
+                expandMethod(method, ct, state, result, ctx);
                 return;
             }
         }
@@ -54,14 +55,18 @@ public class ForwardReasoningDecomposition<T> implements DecompositionStrategy<T
     }
 
     private void expandMethod(DecompositionMethod<T> method, TaskNode.CompoundTask<T> ct,
-                              T state, List<TaskNode.LeafTask<T>> result) {
+                              T state, List<TaskNode.LeafTask<T>> result,
+                              DecompositionContext<T> ctx) {
         if (method.strategy() instanceof SequenceStrategy<T> seq) {
             for (var child : seq.children()) {
-                expand(child, state, result);
+                expand(child, state, result, ctx);
             }
         } else {
-            var ctx = new AgenticDecompositionContext<>(state, List.of(), 0);
-            var plan = method.strategy().decompose(ct, ctx);
+            var delegateCtx = ctx instanceof AgenticDecompositionContext<T> ac
+                              ? new AgenticDecompositionContext<>(state, ac.agents(), ac.depth(),
+                                                                  null, null, null, null, null, ac.planningConstraints())
+                              : new AgenticDecompositionContext<>(state, List.of(), 0);
+            var plan = method.strategy().decompose(ct, delegateCtx);
             for (var dagNode : plan.topologicalSort()) {
                 result.add(dagNode.task());
                 if (dagNode.task() instanceof PrimitiveTask<T> pt && pt.effect() != null) {
