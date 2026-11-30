@@ -33,7 +33,7 @@ class AgentInvokerTest {
         var invoker = AgentInvoker.defaultInvoker();
         var result  = invoker.invoke(agent, "state").await().indefinitely();
 
-        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.FAILURE);
+        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.UNSUPPORTED);
     }
 
     @Test
@@ -66,7 +66,7 @@ class AgentInvokerTest {
         var invoker = AgentInvoker.defaultInvoker();
         var result  = invoker.invoke(agent, "state").await().indefinitely();
 
-        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.FAILURE);
+        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.UNSUPPORTED);
         assertThat(result.output().toString()).contains("ChannelAgent");
     }
 
@@ -76,7 +76,7 @@ class AgentInvokerTest {
         var invoker = AgentInvoker.defaultInvoker();
         var result  = invoker.invoke(agent, "state").await().indefinitely();
 
-        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.FAILURE);
+        assertThat(result.status()).isEqualTo(AgentResult.AgentResultStatus.UNSUPPORTED);
         assertThat(result.output().toString()).contains("HumanAgent");
     }
 

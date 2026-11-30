@@ -73,6 +73,7 @@ class AgentResultTest {
                 AgentResult.AgentResultStatus.SUCCESS,
                 AgentResult.AgentResultStatus.FAILURE,
                 AgentResult.AgentResultStatus.TIMEOUT,
-                AgentResult.AgentResultStatus.DECLINED);
+                AgentResult.AgentResultStatus.DECLINED,
+                AgentResult.AgentResultStatus.UNSUPPORTED);
     }
 }

@@ -8,7 +8,7 @@ public record AgentResult(
         Duration duration,
         AgentResultStatus status
 ) {
-    public enum AgentResultStatus { SUCCESS, FAILURE, TIMEOUT, DECLINED }
+    public enum AgentResultStatus {SUCCESS, FAILURE, TIMEOUT, DECLINED, UNSUPPORTED}
 
     public static AgentResult success(AgentRef agent, Object output) {
         return new AgentResult(agent, output, Duration.ZERO, AgentResultStatus.SUCCESS);

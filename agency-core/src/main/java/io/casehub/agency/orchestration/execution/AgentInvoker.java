@@ -16,9 +16,7 @@ public interface AgentInvoker<T> {
         var primary = this;
         return (agent, state) -> primary.invoke(agent, state)
                                         .onItem().transformToUni(result -> {
-                    if (result.status() == AgentResult.AgentResultStatus.FAILURE
-                        && result.output() instanceof String msg
-                        && msg.startsWith("Unsupported AgentRef")) {
+                    if (result.status() == AgentResult.AgentResultStatus.UNSUPPORTED) {
                         return fallback.invoke(agent, state);
                     }
                     return Uni.createFrom().item(result);
@@ -35,12 +33,15 @@ public interface AgentInvoker<T> {
                     yield new AgentResult(agent, result.output(), elapsed, result.status());
                 }
                 case AgentRef.ComposedAgent composed -> invokeComposed(agent, composed, state, start);
-                case AgentRef.ChannelAgent ignored -> AgentResult.failure(agent,
-                                                                          "Unsupported AgentRef variant: ChannelAgent requires an AgentProvider");
-                case AgentRef.WorkerAgent ignored -> AgentResult.failure(agent,
-                                                                         "Unsupported AgentRef variant: WorkerAgent requires engine runtime");
-                case AgentRef.HumanAgent ignored -> AgentResult.failure(agent,
-                                                                        "Unsupported AgentRef variant: HumanAgent requires work-api");
+                case AgentRef.ChannelAgent ignored -> new AgentResult(agent,
+                        "ChannelAgent requires an AgentProvider",
+                        Duration.ZERO, AgentResult.AgentResultStatus.UNSUPPORTED);
+                case AgentRef.WorkerAgent ignored -> new AgentResult(agent,
+                        "WorkerAgent requires engine runtime",
+                        Duration.ZERO, AgentResult.AgentResultStatus.UNSUPPORTED);
+                case AgentRef.HumanAgent ignored -> new AgentResult(agent,
+                        "HumanAgent requires work-api",
+                        Duration.ZERO, AgentResult.AgentResultStatus.UNSUPPORTED);
             };
         });
     }
