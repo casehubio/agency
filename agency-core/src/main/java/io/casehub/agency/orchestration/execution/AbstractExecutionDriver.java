@@ -180,7 +180,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
     protected List<AgentResult> dispatchAgents(ExecutionModel<T> model,
                                                List<AgentRef> agents,
                                                T context, RunContext run) {
-        var results = new ArrayList<AgentResult>();
+        var activated = new ArrayList<AgentRef>();
         for (var agent : agents) {
             notifyAgentDispatched(model, agent, run);
 
@@ -190,25 +190,61 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                     null, context, agent, activationCount,
                     Optional.ofNullable(run.lastAggregationResult), consecutiveIdleCount);
 
-            var activated = model.activation().shouldActivate(activationCtx);
+            var shouldActivate = model.activation().shouldActivate(activationCtx);
+            notifyActivation(model, agent, shouldActivate, run);
 
-            notifyActivation(model, agent, activated, run);
-
-            if (!activated) {
+            if (!shouldActivate) {
                 run.consecutiveIdleCounts.put(agent, consecutiveIdleCount + 1);
                 continue;
             }
 
             run.consecutiveIdleCounts.put(agent, 0);
             run.activationCounts.put(agent, activationCount + 1);
+            activated.add(agent);
+        }
 
-            var result = invokeAgent(model, agent, context, run);
-            results.add(result);
+        if (isConcurrentPattern(model.patternType())) {
+            return dispatchConcurrently(model, activated, context, run);
+        }
+        return dispatchSequentially(model, activated, context, run);
+    }
 
+    private boolean isConcurrentPattern(PatternType type) {
+        return type != null && (type == PatternType.PARALLEL || type == PatternType.VOTING || type == PatternType.SWARM);
+    }
+
+    private List<AgentResult> dispatchConcurrently(ExecutionModel<T> model,
+                                                   List<AgentRef> agents,
+                                                   T context, RunContext run) {
+        var unis = agents.stream()
+                         .map(agent -> Uni.createFrom().item(() -> invokeAgent(model, agent, context, run))
+                                          .runSubscriptionOn(Runnable::run))
+                         .toList();
+        var futures = unis.stream()
+                          .map(uni -> java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                                                                                                 uni.await().indefinitely()))
+                          .toList();
+        var results = futures.stream()
+                             .map(java.util.concurrent.CompletableFuture::join)
+                             .toList();
+        for (var result : results) {
             notifyAgentResult(model, result, run);
         }
         return results;
     }
+
+    private List<AgentResult> dispatchSequentially(ExecutionModel<T> model,
+                                                   List<AgentRef> agents,
+                                                   T context, RunContext run) {
+        var results = new ArrayList<AgentResult>();
+        for (var agent : agents) {
+            var result = invokeAgent(model, agent, context, run);
+            results.add(result);
+            notifyAgentResult(model, result, run);
+        }
+        return results;
+    }
+
 
     protected AgentResult invokeAgent(ExecutionModel<T> model, AgentRef agent, T context, RunContext run) {
         transition(model, new ExecutionState.WaitingForAgent(agent), run);
