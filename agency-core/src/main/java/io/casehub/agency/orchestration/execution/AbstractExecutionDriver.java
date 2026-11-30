@@ -248,21 +248,26 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
     private List<AgentResult> dispatchConcurrently(ExecutionModel<T> model,
                                                    List<AgentRef> agents,
                                                    T context, RunContext run) {
-        var unis = agents.stream()
-                         .map(agent -> Uni.createFrom().item(() -> invokeAgent(model, agent, context, run))
-                                          .runSubscriptionOn(Runnable::run))
-                         .toList();
-        var futures = unis.stream()
-                          .map(uni -> java.util.concurrent.CompletableFuture.supplyAsync(() ->
-                                                                                                 uni.await().indefinitely()))
-                          .toList();
-        var results = futures.stream()
-                             .map(java.util.concurrent.CompletableFuture::join)
-                             .toList();
-        for (var result : results) {
-            notifyAgentResult(model, result, run);
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var futures = agents.stream()
+                                .map(agent -> executor.submit(() -> invokeAgent(model, agent, context, run)))
+                                .toList();
+            var results = new ArrayList<AgentResult>(futures.size());
+            for (var future : futures) {
+                try {
+                    results.add(future.get());
+                } catch (java.util.concurrent.ExecutionException e) {
+                    throw new RuntimeException(e.getCause());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                }
+            }
+            for (var result : results) {
+                notifyAgentResult(model, result, run);
+            }
+            return results;
         }
-        return results;
     }
 
     private List<AgentResult> dispatchSequentially(ExecutionModel<T> model,
