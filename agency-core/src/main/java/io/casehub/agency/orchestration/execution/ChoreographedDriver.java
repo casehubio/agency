@@ -2,26 +2,12 @@ package io.casehub.agency.orchestration.execution;
 
 import org.jspecify.annotations.Nullable;
 
-/**
- * Event-driven execution driver with two modes of operation:
- *
- * <p><b>Legacy mode</b> (no EventSource): loops continuously like {@link OrchestratedDriver},
- * with cosmetic {@link ExecutionState.WaitingForEvent} transitions. Backward compatible.
- *
- * <p><b>Event-driven mode</b> (EventSource provided): dormant between iterations.
- * External events (channel messages, work item completions, timer ticks) wake the driver
- * via the event queue. An {@link EventConcurrencyPolicy} controls how queued events are
- * consumed between iterations — serialize (default), coalesce, or coalesce-by-source.
- *
- * <p>The internal loop blocks on a virtual thread. No reactive Uni chains — blocking is
- * free on virtual threads.
- */
 public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
 
-    private final @Nullable EventSource                                           eventSource;
-    private final           EventConcurrencyPolicy                                policy;
-    private final           java.util.concurrent.LinkedBlockingQueue<DriverEvent> eventQueue =
-            new java.util.concurrent.LinkedBlockingQueue<>();
+    private static final System.Logger LOG = System.getLogger(ChoreographedDriver.class.getName());
+
+    private final @Nullable EventSource            eventSource;
+    private final           EventConcurrencyPolicy policy;
 
     public ChoreographedDriver() {
         super();
@@ -46,17 +32,25 @@ public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
     }
 
     public void signal(DriverEvent event) {
-        eventQueue.add(event);
+        var run = getActiveRun();
+        if (run != null) {
+            run.eventQueue.add(event);
+        } else {
+            LOG.log(System.Logger.Level.DEBUG, "signal() discarded — no active execution");
+        }
     }
 
     public void signal(String source) {
-        eventQueue.add(DriverEvent.signal(source));
+        signal(DriverEvent.signal(source));
     }
 
     @Override
     public void cancel() {
-        eventQueue.add(DriverEvent.signal("cancelled"));
         super.cancel();
+        var run = getActiveRun();
+        if (run != null) {
+            run.eventQueue.add(DriverEvent.signal("cancelled"));
+        }
     }
 
     @Override
@@ -64,7 +58,7 @@ public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
         EventSource.Cancellation subscription = null;
         try {
             if (eventSource != null) {
-                subscription = eventSource.subscribe(eventQueue::add);
+                subscription = eventSource.subscribe(run.eventQueue::add);
             }
 
             var start      = java.time.Instant.now();
@@ -74,9 +68,7 @@ public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
             while (!isCancelled(run)) {
                 transition(model, new ExecutionState.WaitingForEvent(), run);
 
-                if (eventSource != null) {
-                    policy.awaitEvents(eventQueue);
-                }
+                policy.awaitEvents(run.eventQueue);
 
                 if (isCancelled(run)) {break;}
 

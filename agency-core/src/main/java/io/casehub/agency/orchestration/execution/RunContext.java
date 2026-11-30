@@ -20,6 +20,8 @@ class RunContext {
     volatile boolean cancelled;
     final AtomicReference<ExecutionState> currentState =
         new AtomicReference<>(new ExecutionState.Idle());
+    final java.util.concurrent.LinkedBlockingQueue<DriverEvent> eventQueue = new java.util.concurrent.LinkedBlockingQueue<>();
+
     private final @Nullable RunContext parent;
 
     RunContext() {

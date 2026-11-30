@@ -40,7 +40,7 @@ class ChoreographedDriverTest {
     }
 
     @Test
-    void executesReactivelyOnEvents() {
+    void noEventSourceBlocksUntilSignalled() {
         var callCount = new AtomicInteger(0);
         var agent = AgentRef.external((Object input) -> {
             callCount.incrementAndGet();
@@ -48,8 +48,19 @@ class ChoreographedDriverTest {
         });
 
         var driver = new ChoreographedDriver<String>();
-        var result = driver.execute(model(3, agent), "state").await().indefinitely();
+        var future = CompletableFuture.supplyAsync(() ->
+                                                           driver.execute(model(3, agent), "state").await().atMost(Duration.ofSeconds(5)));
 
+        try {Thread.sleep(100);} catch (InterruptedException ignored) {}
+        assertThat(callCount.get()).as("should block before first signal").isLessThanOrEqualTo(0);
+
+        driver.signal("wake-1");
+        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+        driver.signal("wake-2");
+        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+        driver.signal("wake-3");
+
+        var result = future.join();
         assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
         assertThat(callCount.get()).isEqualTo(3);
     }

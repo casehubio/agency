@@ -75,6 +75,11 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
         // A new execute() call replaces it via onRunStarted().
     }
 
+    RunContext getActiveRun() {
+        return activeRun;
+    }
+
+
     protected abstract ExecutionResult runLoop(ExecutionModel<T> model, T context, RunContext run);
 
     protected ExecutionResult executeIteration(ExecutionModel<T> model, T context,
