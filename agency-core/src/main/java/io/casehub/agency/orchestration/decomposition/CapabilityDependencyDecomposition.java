@@ -1,5 +1,6 @@
 package io.casehub.agency.orchestration.decomposition;
 
+import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.eidos.api.AgentCapability;
 import io.casehub.engine.plan.DagNode;
@@ -53,8 +54,12 @@ public class CapabilityDependencyDecomposition<T> implements DecompositionStrate
     unsatisfied.removeAll(ctx.availableTypes());
 
     if (unsatisfied.isEmpty()) {
-      throw new IllegalStateException(
-          "All goal types already satisfied — no decomposition needed for '" + taskName + "'");
+      var noop = new PlannedTask<T>(UUID.randomUUID().toString(), Instant.now(),
+              "goals-already-satisfied",
+              AgentRef.external(s -> java.util.concurrent.CompletableFuture.completedFuture(
+                      io.casehub.agency.core.AgentResult.success(null, s))),
+              "All goal types already satisfied — no actions needed");
+      return DagPlan.singleton(noop);
     }
 
     Map<String, CapabilityAction> typeProducers = new java.util.HashMap<>();
@@ -107,7 +112,7 @@ public class CapabilityDependencyDecomposition<T> implements DecompositionStrate
   private static @Nullable CapabilityAction findProducer(String type, List<CapabilityAction> actions) {
     CapabilityAction best = null;
     for (var action : actions) {
-      if (action.effects.contains(type)) {
+      if (action.effects.contains(type) && !action.preconditions.contains(type)) {
         if (best == null) {
           best = action;
         } else if (action.capability.qualityHint() != null
@@ -150,7 +155,11 @@ public class CapabilityDependencyDecomposition<T> implements DecompositionStrate
       dagNodes.add(new DagNode<>(id, leafTask, deps, JoinType.ALL_OF));
     }
 
-    return DagPlan.fromNodes(dagNodes);
+    try {
+      return DagPlan.fromNodes(dagNodes);
+    } catch (IllegalArgumentException e) {
+      throw new NoMethodMatchedException("cycle detected in capability dependency graph");
+    }
   }
 
   private record CapabilityAction(RoutingCandidate candidate, AgentCapability capability,

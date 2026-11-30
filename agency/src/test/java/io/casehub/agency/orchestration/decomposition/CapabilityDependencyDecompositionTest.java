@@ -134,15 +134,17 @@ class CapabilityDependencyDecompositionTest {
   }
 
   @Test
-  void goalAlreadySatisfiedThrows() {
+  void goalAlreadySatisfiedReturnsEmptyPlan() {
     var agent = candidate("agent",
-        capability("produce", List.of("a"), List.of("b")));
-    var ctx = goapCtx(List.of(agent), Set.of("already-here"), Set.of("already-here"));
+                          capability("produce", List.of("a"), List.of("b")));
+    var ctx      = goapCtx(List.of(agent), Set.of("already-here"), Set.of("already-here"));
     var compound = new TaskNode.CompoundTask<String>(java.util.UUID.randomUUID().toString(), "trivial", List.of());
 
-    assertThatThrownBy(() -> goap.decompose(compound, ctx))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("already satisfied");
+    var plan = goap.decompose(compound, ctx);
+
+    assertThat(plan.nodes()).hasSize(1);
+    var task = (PlannedTask<?>) plan.topologicalSort().get(0).task();
+    assertThat(task.description()).isEqualTo("goals-already-satisfied");
   }
 
   @Test
@@ -202,6 +204,18 @@ class CapabilityDependencyDecompositionTest {
   void idIsGoap() {
     assertThat(goap.id()).isEqualTo("capability-dependency");
   }
+
+  @Test
+  void selfSatisfyingPreconditionIsRejected() {
+    var selfSatisfying = candidate("self-agent",
+                                   capability("self-produce", List.of("type-x"), List.of("type-x")));
+    var ctx      = goapCtx(List.of(selfSatisfying), Set.of("type-x"), Set.of());
+    var compound = new TaskNode.CompoundTask<String>(java.util.UUID.randomUUID().toString(), "goal", List.of());
+
+    assertThatThrownBy(() -> goap.decompose(compound, ctx))
+            .isInstanceOf(NoMethodMatchedException.class);
+  }
+
 
   // --- helpers ---
 
