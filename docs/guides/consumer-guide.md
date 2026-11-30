@@ -342,8 +342,8 @@ Compositional agentic orchestration framework -- ten sub-packages implementing f
 | `RoutingDecision` | sealed interface | Three outcomes: `Selected(agents, reason)`, `Unresolvable(reason)`, `Escalate(reason)` |
 | `Routing` | final class | Factory: `firstMatch(Predicate)`, `roundRobin()`, `sequential()`, `llmSelected(AgentProvider)` |
 | `FirstMatchRouting<T>` | class | Selects first candidate matching a predicate |
-| `RoundRobinRouting<T>` | class | Cycles through candidates via `AtomicInteger` index |
-| `SequentialRouting<T>` | class | Advances in order; returns `Unresolvable` when exhausted |
+| `RoundRobinRouting<T>` | class | Stateless — cycles through candidates using `RoutingContext.iteration()` modulo candidate count |
+| `SequentialRouting<T>` | class | Stateless — advances in order using `RoutingContext.iteration()`; returns `Unresolvable` when exhausted |
 | `LlmSelectedRouting<T>` | class | LLM-driven agent selection via JSON prompt/response. Handles "done" response. |
 | `StageGate` | interface | Stage binding control: `allStagedBindings()`, `activeStagedBindings()` |
 | `StageAwareCandidateSupplier` | class | Filters routing candidates by active staged bindings via a `StageGate`. Implements `Supplier<List<RoutingCandidate>>`. |

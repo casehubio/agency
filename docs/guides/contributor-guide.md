@@ -60,19 +60,23 @@ Tests for agency-core live in `agency-core/src/test/java`, mirroring the source 
 
 `AbstractExecutionDriver<T>` is the base class for both `OrchestratedDriver` and `ChoreographedDriver`. It implements a five-phase iteration loop:
 
-1. **Route** -- invoke `RoutingStrategy.route()` with current candidates and state
+1. **Route** -- invoke `RoutingStrategy.route()` with current candidates and state; `RoutingContext` carries the iteration count so strategies can be stateless
 2. **Activate** -- evaluate `ActivationRule.shouldActivate()` for each selected agent
-3. **Dispatch** -- invoke agents via `AgentInvoker` (handles ExternalAgent, ComposedAgent natively; ChannelAgent/WorkerAgent/HumanAgent require custom invokers)
+3. **Dispatch** -- invoke agents via `AgentInvoker`; `ComposedAgent` is intercepted by the driver to propagate the invoker and cancel chain; PARALLEL/VOTING/SWARM patterns dispatch concurrently via virtual threads
 4. **Aggregate** -- run `AggregationStrategy.aggregate()` on collected results
 5. **Terminate** -- evaluate `TerminationCondition.evaluate()` to decide Continue/Complete/Failed/Escalate
 
-Key internal state:
-- `AtomicReference<ExecutionState>` -- sealed 7-state machine (Idle -> Running -> WaitingForAgent -> ... -> Complete/Faulted/Cancelled)
-- `Map<AgentRef, Integer> activationWeights` -- per-agent activation tracking
-- `Map<AgentRef, Integer> consecutiveIdleCounts` -- idle detection for activation context
-- `volatile boolean cancelled` -- cooperative cancellation
+**Per-run state isolation.** All mutable execution state lives in `RunContext`, created fresh per `execute()` call. The driver itself holds only the immutable `AgentInvoker` and a volatile reference to the active `RunContext`. This means an `ExecutionModel` can be executed concurrently, sequentially, and as a nested `ComposedAgent` without state leakage between runs.
 
-`OrchestratedDriver` runs the loop imperatively (while loop, transitions to Running each iteration). `ChoreographedDriver` runs it reactively (transitions to WaitingForEvent between iterations).
+`RunContext` holds:
+- `AtomicReference<ExecutionState>` -- sealed 7-state machine (Idle -> Running -> WaitingForAgent -> ... -> Complete/Faulted/Cancelled)
+- `Map<AgentRef, Integer> activationCounts` / `consecutiveIdleCounts` -- per-agent activation tracking
+- `volatile boolean cancelled` -- cooperative cancellation; `isCancelled()` checks the parent chain for nested `ComposedAgent` cancel propagation
+- `LinkedBlockingQueue<DriverEvent> eventQueue` -- per-run event queue for `ChoreographedDriver`
+
+**Routing strategies are stateless.** `SequentialRouting` and `RoundRobinRouting` derive their position from `RoutingContext.iteration()`, not instance fields. Custom strategies should follow the same pattern.
+
+`OrchestratedDriver` runs the loop imperatively (while loop, transitions to Running each iteration). `ChoreographedDriver` runs it reactively (transitions to WaitingForEvent between iterations; blocks on `eventQueue` when no `EventSource` is configured).
 
 ### Pattern Builder Architecture
 
