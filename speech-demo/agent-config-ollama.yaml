@@ -1,6 +1,6 @@
 providers:
   - vendor: ollama
-    default-model: qwen3.5:4b
+    default-model: qwen3.5:1.5b
 defaults:
   backend: ollama
 pools:
