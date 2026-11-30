@@ -403,4 +403,29 @@ class AbstractExecutionDriverTest {
                                                           assertThat(s).isInstanceOf(ExecutionState.Complete.class));
         }
     }
+
+    @Nested
+    class VotingResult {
+
+        @Test
+        void votingReturnsAggregationWinnerNotRawResults() {
+            var agentA = AgentRef.external((Object input) ->
+                                                   CompletableFuture.completedFuture(AgentResult.success(null, "answer-A")));
+            var agentB = AgentRef.external((Object input) ->
+                                                   CompletableFuture.completedFuture(AgentResult.success(null, "answer-A")));
+            var agentC = AgentRef.external((Object input) ->
+                                                   CompletableFuture.completedFuture(AgentResult.success(null, "answer-B")));
+
+            var model = new io.casehub.agency.orchestration.pattern.VotingBuilder<String>()
+                                .evaluators(agentA, agentB, agentC)
+                                .build();
+
+            var result = new OrchestratedDriver<String>()
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+            var completed = (ExecutionResult.Completed) result;
+            assertThat(completed.result()).isEqualTo("answer-A");
+        }
+    }
 }

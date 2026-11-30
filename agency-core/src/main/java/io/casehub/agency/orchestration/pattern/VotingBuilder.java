@@ -19,9 +19,19 @@ public class VotingBuilder<T> extends AbstractPatternBuilder<T, VotingBuilder<T>
         this.decomposition = new IdentityDecomposition<>();
         this.activation = new OnExplicitDispatch<>();
         this.aggregation = new MajorityVote<>();
-        this.termination = ctx -> ctx.iterationCount() >= 1
-                ? new TerminationDecision.Complete(ctx.results())
-                : TerminationDecision.Continue.INSTANCE;
+        this.termination = ctx -> {
+            if (ctx.iterationCount() >= 1) {
+                var agg = ctx.aggregationResult();
+                if (agg.isPresent() && agg.get() instanceof io.casehub.agency.orchestration.aggregation.AggregationResult.Resolved resolved) {
+                    return new TerminationDecision.Complete(resolved.value());
+                }
+                if (agg.isPresent() && agg.get() instanceof io.casehub.agency.orchestration.aggregation.AggregationResult.Deadlocked deadlocked) {
+                    return new TerminationDecision.Failed(deadlocked.reason());
+                }
+                return new TerminationDecision.Complete(ctx.results());
+            }
+            return TerminationDecision.Continue.INSTANCE;
+        };
     }
 
     public VotingBuilder<T> evaluators(AgentRef... agents) {

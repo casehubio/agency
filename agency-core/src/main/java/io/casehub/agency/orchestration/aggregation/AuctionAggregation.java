@@ -18,7 +18,10 @@ public class AuctionAggregation implements AggregationStrategy<AuctionState> {
     @Override
     public AggregationResult aggregate(List<AgentResult> results,
                                        AggregationContext<AuctionState> context) {
-        AuctionState state = context.state();
+        AuctionState state = context.previousState()
+                .filter(AuctionState.class::isInstance)
+                .map(AuctionState.class::cast)
+                .orElse(context.state());
         int round = state.currentRound() + 1;
 
         List<Bid> roundBids = new ArrayList<>();
@@ -59,7 +62,7 @@ public class AuctionAggregation implements AggregationStrategy<AuctionState> {
         Bid newHigh = validBids.getFirst();
         var nextState = new AuctionState(state.type(), state.reservePrice(),
                 allBids, newHigh, round);
-        return new AggregationResult.Partial(nextState, roundBids.size());
+        return new AggregationResult.Partial(nextState, roundBids.size(), nextState);
     }
 
     private AggregationResult aggregateDutch(AuctionState state, List<Bid> roundBids, int round) {
@@ -76,6 +79,6 @@ public class AuctionAggregation implements AggregationStrategy<AuctionState> {
 
         var nextState = new AuctionState(state.type(), state.reservePrice(),
                 allBids, null, round);
-        return new AggregationResult.Partial(nextState, 0);
+        return new AggregationResult.Partial(nextState, 0, nextState);
     }
 }

@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-class RunContext {
+public class RunContext {
 
     final Map<AgentRef, Integer> activationCounts = new HashMap<>();
     final Map<AgentRef, Integer> consecutiveIdleCounts = new HashMap<>();
@@ -34,5 +34,13 @@ class RunContext {
 
     boolean isCancelled() {
         return cancelled || (parent != null && parent.isCancelled());
+    }
+
+    public void restoreState(int iterationCount,
+                             java.util.Map<AgentRef, Integer> activationCounts,
+                             java.util.Map<AgentRef, Integer> consecutiveIdleCounts) {
+        this.iterationCount = iterationCount;
+        this.activationCounts.putAll(activationCounts);
+        this.consecutiveIdleCounts.putAll(consecutiveIdleCounts);
     }
 }

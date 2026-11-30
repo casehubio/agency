@@ -96,7 +96,9 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             var results = dispatchAgents(model, selected.agents(), context, run);
             allResults.addAll(results);
 
-            var aggCtx     = new AggregationContext<>(context);
+            var prevState = run.lastAggregationResult instanceof AggregationResult.Partial partial
+                    ? Optional.of(partial.nextState()) : Optional.<Object>empty();
+            var aggCtx     = new AggregationContext<>(context, prevState);
             var aggregated = model.aggregation().aggregate(results, aggCtx);
 
             run.lastAggregationResult = aggregated;
@@ -105,7 +107,9 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             var results = dispatchAgents(model, assignment.agents(), context, run);
             allResults.addAll(results);
 
-            var aggCtx     = new AggregationContext<>(context);
+            var prevState = run.lastAggregationResult instanceof AggregationResult.Partial partial
+                    ? Optional.of(partial.nextState()) : Optional.<Object>empty();
+            var aggCtx     = new AggregationContext<>(context, prevState);
             var aggregated = model.aggregation().aggregate(results, aggCtx);
 
             run.lastAggregationResult = aggregated;
@@ -143,7 +147,8 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
         var elapsed = Duration.between(start, Instant.now());
         var termCtx = new TerminationContext<>(
-                context, iteration + 1, elapsed, List.copyOf(allResults));
+                context, iteration + 1, elapsed, List.copyOf(allResults),
+                Optional.ofNullable(run.lastAggregationResult));
         var termDecision = model.termination().evaluate(termCtx);
 
         notifyTermination(model, termDecision, run);
@@ -166,7 +171,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                                            JudgmentDecision.Rejected rejected, RunContext run) {
         var termCtx = new TerminationContext<>(
                 context, iteration + 1, Duration.between(start, Instant.now()),
-                List.copyOf(allResults));
+                List.copyOf(allResults), Optional.ofNullable(run.lastAggregationResult));
         var termDecision = model.termination().evaluate(termCtx);
         notifyTermination(model, termDecision, run);
         if (termDecision instanceof TerminationDecision.Continue) {

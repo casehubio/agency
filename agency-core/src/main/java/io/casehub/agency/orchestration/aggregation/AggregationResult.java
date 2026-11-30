@@ -5,6 +5,8 @@ public sealed interface AggregationResult
                 AggregationResult.Deadlocked {
 
     record Resolved(Object value) implements AggregationResult {}
-    record Partial(Object collected, int remaining) implements AggregationResult {}
+    record Partial(Object collected, int remaining, Object nextState) implements AggregationResult {
+        public Partial(Object collected, int remaining) { this(collected, remaining, collected); }
+    }
     record Deadlocked(String reason) implements AggregationResult {}
 }

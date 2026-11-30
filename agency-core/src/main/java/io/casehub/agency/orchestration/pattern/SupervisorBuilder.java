@@ -24,7 +24,16 @@ public class SupervisorBuilder<T> extends AbstractPatternBuilder<T, SupervisorBu
         this.decomposition = new IdentityDecomposition<>();
         this.activation = new OnExplicitDispatch<>();
         this.aggregation = new PassThrough<>();
-        this.termination = new MaxIterationsTermination<>(10);
+        this.termination = ctx -> {
+            if (ctx.iterationCount() >= 10) {
+                var agg = ctx.aggregationResult();
+                if (agg.isPresent() && agg.get() instanceof io.casehub.agency.orchestration.aggregation.AggregationResult.Resolved resolved) {
+                    return new io.casehub.agency.orchestration.termination.TerminationDecision.Complete(resolved.value());
+                }
+                return new io.casehub.agency.orchestration.termination.TerminationDecision.Complete("Max iterations reached (10)");
+            }
+            return io.casehub.agency.orchestration.termination.TerminationDecision.Continue.INSTANCE;
+        };
     }
 
     public SupervisorBuilder(AgentProvider agentProvider) {

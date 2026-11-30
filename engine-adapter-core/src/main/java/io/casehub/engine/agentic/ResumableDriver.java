@@ -41,23 +41,23 @@ public class ResumableDriver<T> extends OrchestratedDriver<T> {
   }
 
     @Override
-    protected ExecutionResult runLoop(ExecutionModel<T> model, T context) {
+    protected ExecutionResult runLoop(ExecutionModel<T> model, T context, io.casehub.agency.orchestration.execution.RunContext run) {
         var start      = Instant.now();
         var allResults = restoreResults(model);
         int iteration  = checkpoint.completedIterations();
 
-        restoreDriverState(model);
+        restoreDriverState(model, run);
 
-        while (!isCancelled()) {
-            transition(model, new ExecutionState.Running(iteration));
-            var result = executeIteration(model, context, iteration, start, allResults);
+        while (!isCancelled(run)) {
+            transition(model, new ExecutionState.Running(iteration), run);
+            var result = executeIteration(model, context, iteration, start, allResults, run);
             if (result != null) {
                 return result;
             }
             iteration++;
         }
 
-        transition(model, new ExecutionState.Cancelled());
+        transition(model, new ExecutionState.Cancelled(), run);
         return new ExecutionResult.Cancelled();
     }
 
@@ -77,38 +77,39 @@ public class ResumableDriver<T> extends OrchestratedDriver<T> {
     return restored;
   }
 
-  @SuppressWarnings("unchecked")
-  private void restoreDriverState(ExecutionModel<T> model) {
-    iterationCount = checkpoint.completedIterations();
+    @SuppressWarnings("unchecked")
+    private void restoreDriverState(ExecutionModel<T> model, io.casehub.agency.orchestration.execution.RunContext run) {
+        var candidates = model.candidateSupplier().get();
+        var nameToRef  = new HashMap<String, AgentRef>();
+        for (var c : candidates) {
+            nameToRef.put(c.ref().name(), c.ref());
+        }
 
-    var candidates = model.candidateSupplier().get();
-    var nameToRef = new HashMap<String, AgentRef>();
-    for (var c : candidates) {
-      nameToRef.put(c.ref().name(), c.ref());
-    }
+        var restoredActivations = new HashMap<AgentRef, Integer>();
+        var restoredIdle        = new HashMap<AgentRef, Integer>();
 
-    var driverState = checkpoint.driverState();
-    if (driverState.containsKey("activationCounts")) {
-      var counts = (Map<String, Integer>) driverState.get("activationCounts");
-      counts.forEach(
-          (name, count) -> {
-            var ref = nameToRef.get(name);
-            if (ref != null) {
-              activationCounts.put(ref, count);
-            }
-          });
+        var driverState = checkpoint.driverState();
+        if (driverState.containsKey("activationCounts")) {
+            var counts = (Map<String, Integer>) driverState.get("activationCounts");
+            counts.forEach((name, count) -> {
+                var ref = nameToRef.get(name);
+                if (ref != null) {
+                    restoredActivations.put(ref, count);
+                }
+            });
+        }
+        if (driverState.containsKey("consecutiveIdleCounts")) {
+            var counts = (Map<String, Integer>) driverState.get("consecutiveIdleCounts");
+            counts.forEach((name, count) -> {
+                var ref = nameToRef.get(name);
+                if (ref != null) {
+                    restoredIdle.put(ref, count);
+                }
+            });
+        }
+
+        run.restoreState(checkpoint.completedIterations(), restoredActivations, restoredIdle);
     }
-    if (driverState.containsKey("consecutiveIdleCounts")) {
-      var counts = (Map<String, Integer>) driverState.get("consecutiveIdleCounts");
-      counts.forEach(
-          (name, count) -> {
-            var ref = nameToRef.get(name);
-            if (ref != null) {
-              consecutiveIdleCounts.put(ref, count);
-            }
-          });
-    }
-  }
 
   private static AgentRef placeholderRef(String agentId) {
     return AgentRef.external(
