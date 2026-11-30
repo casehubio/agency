@@ -1,13 +1,13 @@
 package io.casehub.agency.orchestration.pattern;
 
 import io.casehub.agency.core.AgentRef;
+import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
 import io.casehub.agency.orchestration.aggregation.PassThrough;
 import io.casehub.agency.orchestration.decomposition.IdentityDecomposition;
 import io.casehub.agency.orchestration.routing.SequentialRouting;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
-import io.smallrye.mutiny.Uni;
 
 public class SequenceBuilder<T> extends AbstractPatternBuilder<T, SequenceBuilder<T>> {
 
@@ -26,13 +26,7 @@ public class SequenceBuilder<T> extends AbstractPatternBuilder<T, SequenceBuilde
         this.agentCount = agents.length;
         int count = this.agentCount;
         this.routing = new SequentialRouting<>();
-        this.termination = ctx -> {
-            if (ctx.iterationCount() >= count) {
-                return new TerminationDecision.Complete(ctx.results().isEmpty() ? null :
-                        ctx.results().get(ctx.results().size() - 1).output());
-            }
-            return TerminationDecision.Continue.INSTANCE;
-        };
+        this.termination = sequenceTermination(count);
         return (SequenceBuilder<T>) super.agents(agents);
     }
 
@@ -41,13 +35,23 @@ public class SequenceBuilder<T> extends AbstractPatternBuilder<T, SequenceBuilde
         this.agentCount = candidates.length;
         int count = this.agentCount;
         this.routing = new SequentialRouting<>();
-        this.termination = ctx -> {
+        this.termination = sequenceTermination(count);
+        return (SequenceBuilder<T>) super.agents(candidates);
+    }
+
+    private static <T> io.casehub.agency.orchestration.termination.TerminationCondition<T> sequenceTermination(int count) {
+        return ctx -> {
+            if (!ctx.results().isEmpty()) {
+                var lastResult = ctx.results().get(ctx.results().size() - 1);
+                if (lastResult.status() == AgentResult.AgentResultStatus.FAILURE) {
+                    return new TerminationDecision.Failed("Sequence step failed: " + lastResult.output());
+                }
+            }
             if (ctx.iterationCount() >= count) {
                 return new TerminationDecision.Complete(ctx.results().isEmpty() ? null :
-                        ctx.results().get(ctx.results().size() - 1).output());
+                                                        ctx.results().get(ctx.results().size() - 1).output());
             }
             return TerminationDecision.Continue.INSTANCE;
         };
-        return (SequenceBuilder<T>) super.agents(candidates);
     }
 }

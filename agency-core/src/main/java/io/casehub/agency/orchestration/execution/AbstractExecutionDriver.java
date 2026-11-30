@@ -96,6 +96,9 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             var results = dispatchAgents(model, selected.agents(), context, run);
             allResults.addAll(results);
 
+            var failureResult = handleAgentFailures(model, results, run);
+            if (failureResult != null) return failureResult;
+
             var prevState = run.lastAggregationResult instanceof AggregationResult.Partial partial
                     ? Optional.of(partial.nextState()) : Optional.<Object>empty();
             var aggCtx     = new AggregationContext<>(context, prevState);
@@ -103,10 +106,17 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
             run.lastAggregationResult = aggregated;
             notifyAggregation(model, aggregated, run);
+
+            if (aggregated instanceof AggregationResult.Deadlocked deadlocked) {
+                return handleDeadlock(model, deadlocked, run);
+            }
         } else if (decision instanceof RoutingDecision.SwarmAssignment assignment) {
             var results = dispatchAgents(model, assignment.agents(), context, run);
             allResults.addAll(results);
 
+            var swarmFailureResult = handleAgentFailures(model, results, run);
+            if (swarmFailureResult != null) return swarmFailureResult;
+
             var prevState = run.lastAggregationResult instanceof AggregationResult.Partial partial
                     ? Optional.of(partial.nextState()) : Optional.<Object>empty();
             var aggCtx     = new AggregationContext<>(context, prevState);
@@ -114,9 +124,17 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
             run.lastAggregationResult = aggregated;
             notifyAggregation(model, aggregated, run);
+
+            if (aggregated instanceof AggregationResult.Deadlocked deadlocked) {
+                return handleDeadlock(model, deadlocked, run);
+            }
         } else if (decision instanceof RoutingDecision.Unresolvable unresolvable) {
             var action = model.failurePolicy().onRoutingFailure();
-            if (action == FailurePolicy.RoutingFailureAction.FAIL) {
+            if (action == FailurePolicy.RoutingFailureAction.RETRY_BROADER) {
+                LOG.log(System.Logger.Level.WARNING, "RETRY_BROADER not yet implemented, treating as FAIL");
+            }
+            if (action == FailurePolicy.RoutingFailureAction.FAIL
+                    || action == FailurePolicy.RoutingFailureAction.RETRY_BROADER) {
                 transition(model, new ExecutionState.Faulted(), run);
                 return new ExecutionResult.Failed(unresolvable.reason(), null);
             } else if (action == FailurePolicy.RoutingFailureAction.ESCALATE) {
@@ -261,19 +279,94 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
 
     protected AgentResult invokeAgent(ExecutionModel<T> model, AgentRef agent, T context, RunContext run) {
-        transition(model, new ExecutionState.WaitingForAgent(agent), run);
-        var start = Instant.now();
-        try {
-            var result  = invoker.invoke(agent, context).await().indefinitely();
-            var elapsed = Duration.between(start, Instant.now());
-            return new AgentResult(result.agent(), result.output(), elapsed, result.status());
-        } catch (Exception e) {
-            var elapsed = Duration.between(start, Instant.now());
-            LOG.log(System.Logger.Level.WARNING, "Agent invocation failed", e);
-            notifyFailure(model, agent, e, run);
-            return new AgentResult(agent, e.getMessage(), elapsed, AgentResult.AgentResultStatus.FAILURE);
+        var retryPolicy = model.failurePolicy().agentRetry();
+        int maxRetries  = retryPolicy != null ? retryPolicy.maxRetries() : 0;
+
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            transition(model, new ExecutionState.WaitingForAgent(agent), run);
+            var start = Instant.now();
+            try {
+                var result  = invoker.invoke(agent, context).await().indefinitely();
+                var elapsed = Duration.between(start, Instant.now());
+                return new AgentResult(result.agent(), result.output(), elapsed, result.status());
+            } catch (Exception e) {
+                var elapsed = Duration.between(start, Instant.now());
+                if (attempt < maxRetries) {
+                    LOG.log(System.Logger.Level.INFO,
+                            "Agent invocation failed, retrying (attempt " + (attempt + 1) + "/" + maxRetries + ")", e);
+                    applyBackoff(retryPolicy, attempt);
+                    continue;
+                }
+                LOG.log(System.Logger.Level.WARNING,
+                        "Agent invocation failed after " + (attempt + 1) + " attempts", e);
+                notifyFailure(model, agent, e, run);
+                return new AgentResult(agent, e.getMessage(), elapsed, AgentResult.AgentResultStatus.FAILURE);
+            }
         }
+        throw new IllegalStateException("unreachable");
     }
+
+    private void applyBackoff(FailurePolicy.AgentRetryPolicy policy, int attempt) {
+        if (policy.backoff() == null || policy.backoff().isZero()) {return;}
+        long backoffMs = policy.backoff().toMillis();
+        if (policy.backoffStrategy() == FailurePolicy.BackoffStrategy.EXPONENTIAL) {
+            backoffMs = backoffMs * (1L << attempt);
+        } else if (policy.backoffStrategy() == FailurePolicy.BackoffStrategy.EXPONENTIAL_WITH_JITTER) {
+            backoffMs = backoffMs * (1L << attempt);
+            backoffMs += (long) (Math.random() * backoffMs * 0.1);
+        }
+        try {Thread.sleep(backoffMs);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+    }
+
+    private ExecutionResult handleDeadlock(ExecutionModel<T> model,
+                                           AggregationResult.Deadlocked deadlocked,
+                                           RunContext run) {
+        var action = model.failurePolicy().onDeadlock();
+        return switch (action) {
+            case FAIL -> {
+                transition(model, new ExecutionState.Faulted(), run);
+                yield new ExecutionResult.Failed(deadlocked.reason(), null);
+            }
+            case ESCALATE -> {
+                transition(model, new ExecutionState.Complete(), run);
+                yield new ExecutionResult.Escalated(deadlocked.reason());
+            }
+            case RETRY_DIFFERENT -> {
+                LOG.log(System.Logger.Level.WARNING, "RETRY_DIFFERENT not yet implemented, treating as FAIL");
+                transition(model, new ExecutionState.Faulted(), run);
+                yield new ExecutionResult.Failed(deadlocked.reason(), null);
+            }
+        };
+    }
+
+    private ExecutionResult handleAgentFailures(ExecutionModel<T> model,
+                                                List<AgentResult> results,
+                                                RunContext run) {
+        var failures = results.stream()
+                              .filter(r -> r.status() == AgentResult.AgentResultStatus.FAILURE)
+                              .toList();
+        if (failures.isEmpty()) {return null;}
+
+        var retryPolicy = model.failurePolicy().agentRetry();
+        var onExhausted = retryPolicy != null ? retryPolicy.onExhausted() : FailurePolicy.AgentFailureAction.FAIL;
+
+        return switch (onExhausted) {
+            case FAIL -> {
+                transition(model, new ExecutionState.Faulted(), run);
+                yield new ExecutionResult.Failed(
+                        "Agent(s) failed: " + failures.stream()
+                                                      .map(f -> f.agent().name() + ": " + f.output())
+                                                      .collect(java.util.stream.Collectors.joining("; ")),
+                        null);
+            }
+            case ESCALATE -> {
+                transition(model, new ExecutionState.Complete(), run);
+                yield new ExecutionResult.Escalated("Agent(s) failed after retry exhaustion");
+            }
+            case SKIP -> null;
+        };
+    }
+
 
     protected void transition(ExecutionModel<T> model, ExecutionState newState, RunContext run) {
         var old = run.currentState.getAndSet(newState);

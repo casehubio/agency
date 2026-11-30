@@ -451,4 +451,102 @@ class AbstractExecutionDriverTest {
             assertThat(((ExecutionResult.Completed) result).result()).isEqualTo("task complete");
         }
     }
+
+    @Nested
+    class AgentRetry {
+
+        @Test
+        void retriesFailedAgentUpToMaxRetries() {
+            var invocationCount = new java.util.concurrent.atomic.AtomicInteger(0);
+            AgentInvoker<String> failThenSucceed = (agent, state) -> {
+                int attempt = invocationCount.incrementAndGet();
+                if (attempt <= 2) {
+                    throw new RuntimeException("transient failure");
+                }
+                return Uni.createFrom().item(AgentResult.success(agent, "recovered"));
+            };
+
+            var agent = AgentRef.external((Object input) ->
+                                                  CompletableFuture.completedFuture(AgentResult.success(null, "unused")));
+            var candidate = new RoutingCandidate(agent, null);
+
+            var retryPolicy = new FailurePolicy(
+                    FailurePolicy.RoutingFailureAction.FAIL,
+                    FailurePolicy.AggregationFailureAction.FAIL,
+                    new FailurePolicy.AgentRetryPolicy(3, Duration.ofMillis(1),
+                                                       FailurePolicy.BackoffStrategy.FIXED,
+                                                       FailurePolicy.AgentFailureAction.FAIL));
+
+            var model = new ExecutionModel<String>(
+                    new FirstMatchRouting<>(c -> true),
+                    new IdentityDecomposition<>(),
+                    new OnExplicitDispatch<>(),
+                    new PassThrough<>(),
+                    new MaxIterationsTermination<>(1),
+                    () -> List.of(candidate),
+                    retryPolicy,
+                    List.of(), "test");
+
+            var result = new OrchestratedDriver<>(failThenSucceed)
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+            assertThat(invocationCount.get()).isEqualTo(3);
+        }
+
+        @Test
+        void exhaustedRetriesAppliesOnExhaustedFail() {
+            AgentInvoker<String> alwaysFail = (agent, state) -> {
+                throw new RuntimeException("permanent failure");
+            };
+
+            var agent = AgentRef.external((Object input) ->
+                                                  CompletableFuture.completedFuture(AgentResult.success(null, "unused")));
+            var candidate = new RoutingCandidate(agent, null);
+
+            var retryPolicy = new FailurePolicy(
+                    FailurePolicy.RoutingFailureAction.FAIL,
+                    FailurePolicy.AggregationFailureAction.FAIL,
+                    new FailurePolicy.AgentRetryPolicy(2, Duration.ofMillis(1),
+                                                       FailurePolicy.BackoffStrategy.FIXED,
+                                                       FailurePolicy.AgentFailureAction.FAIL));
+
+            var model = new ExecutionModel<String>(
+                    new FirstMatchRouting<>(c -> true),
+                    new IdentityDecomposition<>(),
+                    new OnExplicitDispatch<>(),
+                    new PassThrough<>(),
+                    new MaxIterationsTermination<>(1),
+                    () -> List.of(candidate),
+                    retryPolicy,
+                    List.of(), "test");
+
+            var result = new OrchestratedDriver<>(alwaysFail)
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
+        }
+    }
+
+    @Nested
+    class AggregationDeadlock {
+
+        @Test
+        void deadlockedAggregationWithEscalatePolicy() {
+            var agent1 = AgentRef.external((Object input) ->
+                                                   CompletableFuture.completedFuture(AgentResult.success(null, "A")));
+            var agent2 = AgentRef.external((Object input) ->
+                                                   CompletableFuture.completedFuture(AgentResult.success(null, "B")));
+
+            var model = new io.casehub.agency.orchestration.pattern.VotingBuilder<String>()
+                                .evaluators(agent1, agent2)
+                                .onDeadlock(FailurePolicy.AggregationFailureAction.ESCALATE)
+                                .build();
+
+            var result = new OrchestratedDriver<String>()
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Escalated.class);
+        }
+    }
 }
