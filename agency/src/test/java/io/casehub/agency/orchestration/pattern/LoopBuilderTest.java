@@ -47,4 +47,25 @@ class LoopBuilderTest {
         assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
         assertThat(count.get()).isEqualTo(2);
     }
+
+    @Test
+    void exitConditionThenMaxIterationsPreservesBoth() {
+        var count = new AtomicInteger(0);
+        var agent = AgentRef.external((Object i) -> {
+            count.incrementAndGet();
+            return CompletableFuture.completedFuture(AgentResult.success(null, "loop"));
+        });
+
+        // exitCondition first, then maxIterations — exitCondition must survive
+        var result = loop()
+                             .agents(agent)
+                             .exitCondition((Object s) -> count.get() >= 2)
+                             .maxIterations(100)
+                             .execute("state").await().indefinitely();
+
+        assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+        // If exitCondition was dropped, it would run all 100 iterations
+        assertThat(count.get()).isEqualTo(2);
+    }
+
 }

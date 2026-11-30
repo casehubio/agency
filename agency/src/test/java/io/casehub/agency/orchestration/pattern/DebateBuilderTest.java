@@ -5,11 +5,14 @@ import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.termination.JudgeConvergence;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
+import io.casehub.agency.orchestration.termination.TerminationCondition;
+import io.casehub.agency.orchestration.termination.TerminationDecision;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.casehub.agency.orchestration.pattern.Patterns.debate;
@@ -79,18 +82,39 @@ class DebateBuilderTest {
     }
 
     @Test
-    void maxRoundsAfterConvergenceClearsFlag() {
+    void judgeWithMaxRoundsWithoutConvergenceUsesJudgeConvergence() {
         var debater = AgentRef.external((Object in) ->
-                CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
+                                                CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
         var judge = AgentRef.external((List<AgentResult> r) ->
-                CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
-        // Should not throw — maxRounds clears convergenceExplicitlySet
+                                              CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
         var model = Patterns.debate()
-                .debaters(debater)
-                .convergence(new MaxIterationsTermination<>(5))
-                .maxRounds(10)
-                .judge(judge)
-                .build();
+                            .debaters(debater)
+                            .maxRounds(10)
+                            .judge(judge)
+                            .build();
         assertThat(model.termination()).isInstanceOf(JudgeConvergence.class);
     }
+
+    @Test
+    void convergenceThenMaxRoundsPreservesBoth() {
+        var convergenceEvaluated = new AtomicBoolean(false);
+        var debater = AgentRef.external((Object in) ->
+                                                CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
+
+        TerminationCondition<Object> convergence = ctx -> {
+            convergenceEvaluated.set(true);
+            return TerminationDecision.Continue.INSTANCE;
+        };
+
+        // convergence first, then maxRounds — convergence must survive
+        var result = Patterns.<Object>debate()
+                             .debaters(debater)
+                             .convergence(convergence)
+                             .maxRounds(2)
+                             .execute("ctx").await().indefinitely();
+
+        assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+        assertThat(convergenceEvaluated.get()).isTrue();
+    }
+
 }

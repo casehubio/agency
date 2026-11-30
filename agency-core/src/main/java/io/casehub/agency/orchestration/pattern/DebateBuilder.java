@@ -12,18 +12,18 @@ import io.casehub.agency.orchestration.termination.TerminationCondition;
 
 public class DebateBuilder<T> extends AbstractPatternBuilder<T, DebateBuilder<T>> {
 
-    private int maxRounds = 5;
-    private AgentRef judge;
-    private boolean convergenceExplicitlySet;
+    private int                     maxRounds = 5;
+    private AgentRef                judge;
+    private TerminationCondition<T> convergenceCondition;
 
     public DebateBuilder() {
-        this.task = "debate";
-        this.patternType = io.casehub.agency.orchestration.execution.PatternType.DEBATE;
-        this.routing = new RoundRobinRouting<>();
+        this.task          = "debate";
+        this.patternType   = io.casehub.agency.orchestration.execution.PatternType.DEBATE;
+        this.routing       = new RoundRobinRouting<>();
         this.decomposition = new IdentityDecomposition<>();
-        this.activation = new OnExplicitDispatch<>();
-        this.aggregation = new CollectAll<>();
-        this.termination = new MaxIterationsTermination<>(maxRounds);
+        this.activation    = new OnExplicitDispatch<>();
+        this.aggregation   = new CollectAll<>();
+        this.termination   = new MaxIterationsTermination<>(maxRounds);
     }
 
     public DebateBuilder<T> debaters(AgentRef... agents) {
@@ -37,27 +37,28 @@ public class DebateBuilder<T> extends AbstractPatternBuilder<T, DebateBuilder<T>
 
     public DebateBuilder<T> maxRounds(int rounds) {
         this.maxRounds = rounds;
-        this.termination = new MaxIterationsTermination<>(rounds);
-        this.convergenceExplicitlySet = false;
         return this;
     }
 
     public DebateBuilder<T> convergence(TerminationCondition<T> convergence) {
-        this.termination = convergence;
-        this.convergenceExplicitlySet = true;
+        this.convergenceCondition = convergence;
         return this;
     }
 
     @Override
     public ExecutionModel<T> build() {
-        if (judge != null && convergenceExplicitlySet) {
+        if (judge != null && convergenceCondition != null) {
             throw new IllegalStateException(
                     "judge() and convergence() are mutually exclusive — "
-                            + "judge() creates its own JudgeConvergence termination");
+                    + "judge() creates its own JudgeConvergence termination");
         }
 
         if (judge != null) {
             this.termination = new JudgeConvergence<>(judge, maxRounds);
+        } else if (convergenceCondition != null) {
+            this.termination = convergenceCondition.or(new MaxIterationsTermination<>(maxRounds));
+        } else {
+            this.termination = new MaxIterationsTermination<>(maxRounds);
         }
 
         return super.build();
