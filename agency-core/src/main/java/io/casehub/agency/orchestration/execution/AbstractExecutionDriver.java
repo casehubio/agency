@@ -284,6 +284,10 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
 
     protected AgentResult invokeAgent(ExecutionModel<T> model, AgentRef agent, T context, RunContext run) {
+        if (agent instanceof AgentRef.ComposedAgent composed) {
+            return invokeComposedAgent(composed, context, run);
+        }
+
         var retryPolicy = model.failurePolicy().agentRetry();
         int maxRetries  = retryPolicy != null ? retryPolicy.maxRetries() : 0;
 
@@ -309,6 +313,32 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             }
         }
         throw new IllegalStateException("unreachable");
+    }
+
+    @SuppressWarnings("unchecked")
+    private AgentResult invokeComposedAgent(AgentRef.ComposedAgent composed, T context, RunContext parentRun) {
+        var model = (ExecutionModel<Object>) (ExecutionModel<?>) composed.model();
+        var start = Instant.now();
+
+        ExecutionResult executionResult;
+        if (model.backend() != null) {
+            executionResult = model.backend().execute(model, context).await().indefinitely();
+        } else {
+            var nestedDriver = new OrchestratedDriver<>((AgentInvoker<Object>) invoker, parentRun);
+            executionResult = nestedDriver.execute(model, context).await().indefinitely();
+        }
+
+        var elapsed = Duration.between(start, Instant.now());
+        return switch (executionResult) {
+            case ExecutionResult.Completed c -> new AgentResult(composed, c.result(), elapsed,
+                                                                AgentResult.AgentResultStatus.SUCCESS);
+            case ExecutionResult.Failed f -> new AgentResult(composed, f.reason(), elapsed,
+                                                             AgentResult.AgentResultStatus.FAILURE);
+            case ExecutionResult.Escalated e -> new AgentResult(composed, "Escalated: " + e.reason(),
+                                                                elapsed, AgentResult.AgentResultStatus.FAILURE);
+            case ExecutionResult.Cancelled ignored -> new AgentResult(composed, "Cancelled", elapsed,
+                                                                      AgentResult.AgentResultStatus.FAILURE);
+        };
     }
 
     private void applyBackoff(FailurePolicy.AgentRetryPolicy policy, int attempt) {

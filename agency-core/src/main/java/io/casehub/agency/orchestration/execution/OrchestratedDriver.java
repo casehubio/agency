@@ -7,12 +7,26 @@ import java.util.ArrayList;
 
 public class OrchestratedDriver<T> extends AbstractExecutionDriver<T> {
 
+    private final @org.jspecify.annotations.Nullable RunContext parentRun;
+
     public OrchestratedDriver() {
         super();
+        this.parentRun = null;
     }
 
     public OrchestratedDriver(AgentInvoker<T> invoker) {
         super(invoker);
+        this.parentRun = null;
+    }
+
+    OrchestratedDriver(AgentInvoker<T> invoker, RunContext parentRun) {
+        super(invoker);
+        this.parentRun = parentRun;
+    }
+
+    @Override
+    RunContext createRunContext() {
+        return parentRun != null ? new RunContext(parentRun) : new RunContext();
     }
 
     @Override
