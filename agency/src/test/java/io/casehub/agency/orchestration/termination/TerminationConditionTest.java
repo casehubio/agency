@@ -38,16 +38,15 @@ class TerminationConditionTest {
     }
 
     @Test
-    void orCompleteAndEscalateReturnsEscalate() {
+    void orCompleteAndEscalateReturnsCompleteViaShortCircuit() {
         var combined = returning(new TerminationDecision.Complete("a"))
             .or(returning(new TerminationDecision.Escalate("urgent")));
         var result = combined.evaluate(CTX);
-        assertThat(result).isInstanceOf(TerminationDecision.Escalate.class);
-        assertThat(((TerminationDecision.Escalate) result).reason()).isEqualTo("urgent");
+        assertThat(result).isInstanceOf(TerminationDecision.Complete.class);
     }
 
     @Test
-    void orFailedAndCompleteReturnsFailed() {
+    void orFailedAndCompleteReturnsFailedViaShortCircuit() {
         var combined = returning(new TerminationDecision.Failed("broken"))
             .or(returning(new TerminationDecision.Complete("ok")));
         assertThat(combined.evaluate(CTX)).isInstanceOf(TerminationDecision.Failed.class);
@@ -88,5 +87,22 @@ class TerminationConditionTest {
         var combined = returning(new TerminationDecision.Complete("ok"))
             .and(returning(new TerminationDecision.Failed("broken")));
         assertThat(combined.evaluate(CTX)).isInstanceOf(TerminationDecision.Failed.class);
+    }
+
+    @Test
+    void orShortCircuitsWhenFirstIsTerminal() {
+        var secondEvaluated = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        TerminationCondition<String> first = ctx -> new TerminationDecision.Complete("done");
+        TerminationCondition<String> second = ctx -> {
+            secondEvaluated.set(true);
+            return TerminationDecision.Continue.INSTANCE;
+        };
+
+        var combined = first.or(second);
+        var result   = combined.evaluate(CTX);
+
+        assertThat(result).isInstanceOf(TerminationDecision.Complete.class);
+        assertThat(secondEvaluated.get()).isFalse();
     }
 }

@@ -6,14 +6,10 @@ public interface TerminationCondition<T> {
     default TerminationCondition<T> or(TerminationCondition<T> other) {
         return ctx -> {
             var first = this.evaluate(ctx);
-            if (first instanceof TerminationDecision.Continue) {
-                return other.evaluate(ctx);
-            }
-            var second = other.evaluate(ctx);
-            if (second instanceof TerminationDecision.Continue) {
+            if (!(first instanceof TerminationDecision.Continue)) {
                 return first;
             }
-            return higherPriority(first, second);
+            return other.evaluate(ctx);
         };
     }
 
