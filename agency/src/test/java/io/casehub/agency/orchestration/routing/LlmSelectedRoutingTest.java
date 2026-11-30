@@ -104,7 +104,7 @@ class LlmSelectedRoutingTest {
         }
 
         @Test
-        void returnsUnresolvableWhenLlmReturnsDone() {
+        void returnsDoneWhenLlmReturnsDone() {
             var reviewer = candidate("reviewer", "Reviews code");
             agentReturns("{\"agent\": \"done\", \"reason\": \"Task complete\"}");
 
@@ -112,9 +112,8 @@ class LlmSelectedRoutingTest {
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             var decision = routing.route(ctx);
 
-            assertThat(decision).isInstanceOf(RoutingDecision.Unresolvable.class);
-            assertThat(((RoutingDecision.Unresolvable) decision).reason())
-                    .containsIgnoringCase("complete");
+            assertThat(decision).isInstanceOf(RoutingDecision.Done.class);
+            assertThat(((RoutingDecision.Done) decision).result()).isEqualTo("Task complete");
         }
 
         @Test

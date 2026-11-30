@@ -14,7 +14,9 @@ public interface ContentSummariser<T, R> {
         return (batch, prev) -> {
             var items = batch.stream().map(LevelEvent::payload).toList();
             return summarise(items, prev)
-                .thenApply(out -> new StatefulSummariser.SummariseResult<>(List.of(out), out));
+                           .thenApply(out -> out != null
+                                             ? new StatefulSummariser.SummariseResult<>(List.of(out), out)
+                                             : new StatefulSummariser.SummariseResult<>(List.of(), null));
         };
     }
 }

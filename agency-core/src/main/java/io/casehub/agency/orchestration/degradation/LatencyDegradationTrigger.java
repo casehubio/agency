@@ -59,8 +59,8 @@ public class LatencyDegradationTrigger implements StatefulDegradationTrigger, Co
                     breaches.addLast(outcome.timestamp());
                     pruneExpired();
                     if (breaches.size() >= breachCount) {
+                        openedAt = Instant.now();
                         if (localState.compareAndSet(CircuitBreakerState.CLOSED, CircuitBreakerState.OPEN)) {
-                            openedAt = Instant.now();
                             emitTransition(CircuitBreakerState.CLOSED, CircuitBreakerState.OPEN);
                         }
                     }
@@ -69,8 +69,8 @@ public class LatencyDegradationTrigger implements StatefulDegradationTrigger, Co
             case OPEN -> {}
             case HALF_OPEN -> {
                 if (breach) {
+                    openedAt = Instant.now();
                     if (localState.compareAndSet(CircuitBreakerState.HALF_OPEN, CircuitBreakerState.OPEN)) {
-                        openedAt = Instant.now();
                         probeSuccessCount.set(0);
                         emitTransition(CircuitBreakerState.HALF_OPEN, CircuitBreakerState.OPEN);
                     }

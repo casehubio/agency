@@ -10,7 +10,5 @@ import java.util.concurrent.CompletionStage;
 public class NoOpHeuristicSummariser<T, R> implements ContentSummariser<T, R> {
 
     @Override
-    public CompletionStage<R> summarise(List<T> items, @Nullable R previous) {
-        return CompletableFuture.completedFuture(previous);
-    }
+    public CompletionStage<R> summarise(List<T> items, @Nullable R previous) {return CompletableFuture.completedFuture(null);}
 }

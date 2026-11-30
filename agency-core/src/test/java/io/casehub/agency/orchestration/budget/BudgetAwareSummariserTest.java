@@ -44,7 +44,7 @@ class BudgetAwareSummariserTest {
     }
 
     @Test
-    void summarise_returnsPreviousWhenDenied() throws Exception {
+    void summarise_returnsNullWhenDenied() throws Exception {
         var delegate = new StubSummariser();
         var p = pool(1);
         var view = p.createView("agent-1", BudgetPriority.NORMAL);
@@ -52,7 +52,7 @@ class BudgetAwareSummariserTest {
 
         summariser.summarise(List.of("first"), null).toCompletableFuture().get();
         var result = summariser.summarise(List.of("second"), "prev").toCompletableFuture().get();
-        assertThat(result).isEqualTo("prev");
+        assertThat(result).isNull();
         assertThat(delegate.callCount).isEqualTo(1);
     }
 
@@ -82,7 +82,7 @@ class BudgetAwareSummariserTest {
         var result = summariser.summarise(List.of("d"), "fallback").toCompletableFuture().get();
 
         assertThat(delegate.callCount).isEqualTo(3);
-        assertThat(result).isEqualTo("fallback");
+        assertThat(result).isNull();
         assertThat(view.callsUsed()).isEqualTo(3);
     }
 

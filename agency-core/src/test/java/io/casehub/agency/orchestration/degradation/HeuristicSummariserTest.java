@@ -20,10 +20,10 @@ class HeuristicSummariserTest {
             input -> CompletableFuture.completedFuture(null));
 
     @Test
-    void noOp_returnsPrevious() throws Exception {
+    void noOp_returnsNull() throws Exception {
         var summariser = new NoOpHeuristicSummariser<String, String>();
         var result = summariser.summarise(List.of("input"), "previous-value").toCompletableFuture().get();
-        assertThat(result).isEqualTo("previous-value");
+        assertThat(result).isNull();
     }
 
     @Test

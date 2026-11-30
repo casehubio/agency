@@ -47,7 +47,7 @@ public class BudgetAwareSummariser<T, R> implements ContentSummariser<T, R> {
                     UUID.randomUUID().toString(),
                     view.agentId(), view.topologyId(), view.priority(),
                     denied.pressure(), false, Instant.now()));
-            return CompletableFuture.completedFuture(previous);
+            return CompletableFuture.completedFuture(null);
         }
 
         var granted = (BudgetGrant.Granted) grant;

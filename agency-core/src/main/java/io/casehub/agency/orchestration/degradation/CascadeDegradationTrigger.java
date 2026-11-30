@@ -8,6 +8,11 @@ public class CascadeDegradationTrigger implements DegradationTrigger {
         activated = true;
     }
 
+    public void deactivate() {
+        activated = false;
+    }
+
+
     @Override
     public boolean shouldDegrade() {
         return activated;

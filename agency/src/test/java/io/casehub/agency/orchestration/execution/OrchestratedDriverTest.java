@@ -325,8 +325,8 @@ class OrchestratedDriverTest {
             var driver = new OrchestratedDriver<String>();
             var result = driver.execute(model, "ctx").await().indefinitely();
 
-            // Agent failure is captured as a result, not an exception
-            assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+            // Agent failure after retry exhaustion triggers FailurePolicy.onExhausted (default: FAIL)
+            assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
             assertThat(failureEvents).hasSize(1);
             assertThat(failureEvents.get(0)).contains("agent crashed");
         }

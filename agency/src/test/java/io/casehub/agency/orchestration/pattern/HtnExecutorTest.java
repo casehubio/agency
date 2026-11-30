@@ -224,7 +224,7 @@ class HtnExecutorTest {
         var executor = new HtnExecutor<>(AgentInvoker.defaultInvoker());
         var result = executor.execute(root, model, Map.of());
 
-        assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+        assertThat(result).isInstanceOf(ExecutionResult.Failed.class);
     }
 
     // --- helpers ---

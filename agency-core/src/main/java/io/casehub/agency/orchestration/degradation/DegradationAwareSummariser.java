@@ -48,8 +48,8 @@ public class DegradationAwareSummariser<T, R> implements ContentSummariser<T, R>
     @Override
     public CompletionStage<R> summarise(List<T> items, @Nullable R previous) {
         if (trigger.shouldDegrade()) {
+            degradedSinceMs = System.currentTimeMillis();
             if (previouslyDegraded.compareAndSet(false, true)) {
-                degradedSinceMs = System.currentTimeMillis();
                 eventSink.accept(new DegradedEvent(loopName, "degradation trigger fired", true));
             }
             int calls = consecutiveDegradedCalls.incrementAndGet();

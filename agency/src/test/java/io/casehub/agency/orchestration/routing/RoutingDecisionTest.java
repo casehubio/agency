@@ -96,7 +96,7 @@ class RoutingDecisionTest {
 
 
     @Test
-    void sealedInterfacePermitsThreeVariants() {
-        assertThat(RoutingDecision.class.getPermittedSubclasses()).hasSize(4);
+    void sealedInterfacePermitsAllVariants() {
+        assertThat(RoutingDecision.class.getPermittedSubclasses()).hasSize(5);
     }
 }

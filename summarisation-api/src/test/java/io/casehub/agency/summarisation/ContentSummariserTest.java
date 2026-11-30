@@ -5,7 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class ContentSummariserTest {
 
@@ -64,5 +65,21 @@ class ContentSummariserTest {
 
         var r2 = cs.summarise(List.of("c"), r1).toCompletableFuture().join();
         assertThat(r2).isEqualTo("a,b c");
+    }
+
+    @Test
+    void asSummariser_handlesNullOutput() {
+        ContentSummariser<String, String> returnsNull = (items, prev) ->
+                                                                CompletableFuture.completedFuture(null);
+
+        var summariser = returnsNull.asSummariser();
+        var event      = new LevelEvent<>("payload", System.currentTimeMillis(), LEVEL, null);
+
+        assertThatCode(() -> {
+            var result = summariser.summarise(List.of(event), null)
+                                   .toCompletableFuture().join();
+            assertThat(result.outputs()).isEmpty();
+            assertThat(result.newState()).isNull();
+        }).doesNotThrowAnyException();
     }
 }

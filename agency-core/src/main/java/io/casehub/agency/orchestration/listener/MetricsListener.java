@@ -120,6 +120,25 @@ public class MetricsListener implements ExecutionEventListener {
                 AGENT, ExecutionEventListener.agentName(agent)));
     }
 
+
+    @Override
+    public void onAggregation(io.casehub.agency.orchestration.aggregation.AggregationResult result) {
+        routingDecisions.add(1, Attributes.of(
+                DECISION_TYPE, "Aggregation:" + result.getClass().getSimpleName()));
+    }
+
+    @Override
+    public void onJudgment(io.casehub.agency.deliberation.judgment.JudgmentDecision decision) {
+        routingDecisions.add(1, Attributes.of(
+                DECISION_TYPE, "Judgment:" + decision.getClass().getSimpleName()));
+    }
+
+    @Override
+    public void onTermination(io.casehub.agency.orchestration.termination.TerminationDecision decision) {
+        routingDecisions.add(1, Attributes.of(
+                DECISION_TYPE, "Termination:" + decision.getClass().getSimpleName()));
+    }
+
     @Override
     public void onExecutionComplete(ExecutionResult result, Duration executionDuration,
                                     int iterationCount) {

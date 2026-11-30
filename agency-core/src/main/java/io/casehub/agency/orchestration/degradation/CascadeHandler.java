@@ -47,6 +47,12 @@ public class CascadeHandler {
             cascadeAction.run();
             cascadeTriggers.forEach(CascadeDegradationTrigger::activate);
         }
+        if (!event.fallbackActive() && cascadeTriggered.get()
+            && threshold != null
+            && !threshold.isBreached(degradedLoops, loopPriorities.size(), loopPriorities)
+            && cascadeTriggered.compareAndSet(true, false)) {
+            cascadeTriggers.forEach(CascadeDegradationTrigger::deactivate);
+        }
     }
 
     public Set<String> degradedLoops() { return Set.copyOf(degradedLoops); }

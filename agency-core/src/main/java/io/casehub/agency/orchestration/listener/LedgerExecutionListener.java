@@ -99,6 +99,28 @@ public class LedgerExecutionListener implements ExecutionEventListener {
                        "error", cause.getMessage() != null ? cause.getMessage() : cause.getClass().getName()));
     }
 
+
+    @Override
+    public void onAggregation(io.casehub.agency.orchestration.aggregation.AggregationResult result) {
+        var data = new LinkedHashMap<String, Object>();
+        data.put("result", result.getClass().getSimpleName());
+        if (result instanceof io.casehub.agency.orchestration.aggregation.AggregationResult.Resolved r) {
+            data.put("valueType", r.value() != null ? r.value().getClass().getSimpleName() : "null");
+        } else if (result instanceof io.casehub.agency.orchestration.aggregation.AggregationResult.Deadlocked d) {
+            data.put("reason", d.reason());
+        }
+        sink.record(OrchestrationEventType.AGGREGATION_COMPLETED,
+                    supervisorActorId, "orchestration-supervisor", data);
+    }
+
+    @Override
+    public void onJudgment(io.casehub.agency.deliberation.judgment.JudgmentDecision decision) {
+        var data = new LinkedHashMap<String, Object>();
+        data.put("decision", decision.getClass().getSimpleName());
+        sink.record(OrchestrationEventType.JUDGMENT_EVALUATED,
+                    supervisorActorId, "orchestration-supervisor", data);
+    }
+
     @Override
     public void onTermination(TerminationDecision decision) {
         var data = new LinkedHashMap<String, Object>();
