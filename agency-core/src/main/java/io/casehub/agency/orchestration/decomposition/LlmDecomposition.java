@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.agency.core.AgentCardSupport;
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.RoutingCandidate;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.optimisation.prompt.PromptVariantStore;
 import io.casehub.agency.optimisation.prompt.SystemPromptCustomiser;
 import io.casehub.agency.optimisation.prompt.VariantSelector;
@@ -12,8 +14,6 @@ import io.casehub.engine.plan.DagPlan;
 import io.casehub.engine.plan.DecompositionContext;
 import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
 import org.jspecify.annotations.Nullable;
@@ -119,7 +119,11 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
             throw new IllegalStateException("Unexpected TaskNode type: " + compound.getClass());
         }
 
-        var agenticCtx = (AgenticDecompositionContext<T>) context;
+        if (!(context instanceof AgenticDecompositionContext<T> agenticCtx)) {
+            throw new IllegalArgumentException(
+                    "LlmDecomposition requires AgenticDecompositionContext, got: "
+                    + context.getClass().getSimpleName());
+        }
         try {
             var systemPrompt = selectSystemPrompt(agenticCtx.depth());
             var userPrompt   = buildUserPrompt(goal, agenticCtx);
@@ -239,7 +243,7 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
             }
 
             return subPlans.size() == 1 ? subPlans.get(0) : DagPlan.sequentialMerge(subPlans);
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             LOG.log(System.Logger.Level.WARNING,
@@ -260,10 +264,13 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
 
         var agentRef = resolveAgent(agentName, ctx.agents());
         if (agentRef == null) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "LLM named unknown agent ''{0}'' for ''{1}'' at depth {2} — skipping step",
-                    agentName, taskName, ctx.depth());
-            return null;
+            var available = new ArrayList<String>();
+            for (int i = 0; i < ctx.agents().size(); i++) {
+                available.add(AgentCardSupport.candidateName(ctx.agents().get(i), i));
+            }
+            throw new IllegalArgumentException(
+                    "LLM named unknown agent '" + agentName + "' for '" + taskName
+                    + "'. Available agents: " + available);
         }
 
         return new PlannedTask<>(UUID.randomUUID().toString(), Instant.now(),
@@ -277,10 +284,9 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
         var description = node.has("description") ? node.get("description").asText() : null;
 
         if (ctx.depth() + 1 >= maxDepth) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "Subtask ''{0}'' at depth {1} exceeds maxDepth {2} — skipping",
-                    subtaskName, ctx.depth(), maxDepth);
-            return null;
+            throw new IllegalStateException(
+                    "Subtask '" + subtaskName + "' at depth " + (ctx.depth() + 1)
+                    + " exceeds maxDepth " + maxDepth);
         }
 
         var subCompound = new TaskNode.CompoundTask<T>(UUID.randomUUID().toString(), subtaskName, List.of());

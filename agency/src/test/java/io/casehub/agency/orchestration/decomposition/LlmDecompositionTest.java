@@ -155,19 +155,19 @@ class LlmDecompositionTest {
         }
 
         @Test
-        void skipsUnknownAgentNames() {
+        void throwsOnUnknownAgentName() {
             var json = """
-                    [{"agent": "unknown", "task": "skip me"},
-                     {"agent": "analyst", "task": "keep me"}]
-                    """;
+                       [{"agent": "unknown", "task": "skip me"},
+                        {"agent": "analyst", "task": "keep me"}]
+                       """;
             var decomp = new LlmDecomposition<String>(providerReturning(json));
             var agents = List.of(candidate("analyst", "a"));
-            var ctx = new AgenticDecompositionContext<>("s", agents, 0);
+            var ctx    = new AgenticDecompositionContext<>("s", agents, 0);
 
-            var result = decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx);
-
-            assertThat(result.nodes()).hasSize(1);
-            assertThat(((PlannedTask<String>) result.topologicalSort().get(0).task()).description()).isEqualTo("keep me");
+            assertThatThrownBy(() -> decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("unknown")
+                    .hasMessageContaining("analyst");
         }
     }
 
@@ -216,6 +216,23 @@ class LlmDecompositionTest {
 
             assertThat(result.nodes()).hasSize(1);
             assertThat(result.topologicalSort().get(0).task()).isSameAs(leaf);
+        }
+
+        @Test
+        void throwsOnNonAgenticDecompositionContext() {
+            var decomp = new LlmDecomposition<String>(providerReturning("[]"));
+            io.casehub.engine.plan.DecompositionContext<String> plainCtx = new io.casehub.engine.plan.DecompositionContext<>() {
+                @Override
+                public String state() {return "s";}
+
+                @Override
+                public int depth()    {return 0;}
+            };
+
+            assertThatThrownBy(() -> decomp.decompose(
+                    new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), plainCtx))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("AgenticDecompositionContext");
         }
     }
 
@@ -396,23 +413,19 @@ class LlmDecompositionTest {
     @Nested
     class DepthEnforcement {
         @Test
-        void maxDepthOneSkipsSubtaskEntries() {
+        void maxDepthOneThrowsOnSubtaskEntry() {
             var json = """
                        [{"agent": "analyst", "task": "keep me"},
-                        {"subtask": "skip-me", "description": "should be skipped"},
-                        {"agent": "reporter", "task": "also keep"}]
+                        {"subtask": "skip-me", "description": "should throw"}]
                        """;
             var decomp = new LlmDecomposition<String>(providerReturning(json));
             var agents = List.of(candidate("analyst", "a"), candidate("reporter", "r"));
             var ctx    = new AgenticDecompositionContext<>("s", agents, 0);
 
-            var result = decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx);
-
-            assertThat(result.topologicalSort()).hasSize(2);
-            assertThat(((PlannedTask<String>) result.topologicalSort().get(0).task()).description())
-                    .isEqualTo("keep me");
-            assertThat(((PlannedTask<String>) result.topologicalSort().get(1).task()).description())
-                    .isEqualTo("also keep");
+            assertThatThrownBy(() -> decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("skip-me")
+                    .hasMessageContaining("maxDepth");
         }
 
         @Test
@@ -559,7 +572,7 @@ class LlmDecompositionTest {
         }
 
         @Test
-        void allEntriesSkippedAtMaxDepthThrows() {
+        void subtaskAtMaxDepthThrows() {
             var json = """
                        [{"subtask": "sub1", "description": "d1"},
                         {"subtask": "sub2", "description": "d2"}]
@@ -568,10 +581,10 @@ class LlmDecompositionTest {
             var agents = List.of(candidate("analyst", "a"));
             var ctx    = new AgenticDecompositionContext<>("s", agents, 0);
 
-            assertThatThrownBy(() -> decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx)
-                                           )
+            assertThatThrownBy(() -> decomp.decompose(new TaskNode.CompoundTask<>(java.util.UUID.randomUUID().toString(), "g", List.of()), ctx))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("empty plan");
+                    .hasMessageContaining("sub1")
+                    .hasMessageContaining("maxDepth");
         }
     }
 
