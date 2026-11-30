@@ -4,11 +4,11 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.core.RoutingCandidate;
+import io.casehub.agency.deliberation.judgment.JudgmentContext;
+import io.casehub.agency.deliberation.judgment.JudgmentDecision;
 import io.casehub.agency.orchestration.activation.ActivationContext;
 import io.casehub.agency.orchestration.aggregation.AggregationContext;
 import io.casehub.agency.orchestration.aggregation.AggregationResult;
-import io.casehub.agency.deliberation.judgment.JudgmentContext;
-import io.casehub.agency.deliberation.judgment.JudgmentDecision;
 import io.casehub.agency.orchestration.routing.RoutingContext;
 import io.casehub.agency.orchestration.routing.RoutingDecision;
 import io.casehub.agency.orchestration.termination.TerminationContext;
@@ -18,38 +18,16 @@ import io.smallrye.mutiny.Uni;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
-/**
- * Abstract base for execution drivers that composes the five agentic SPIs.
- * Extracts the common five-phase loop: route -> activate -> dispatch -> aggregate -> terminate.
- *
- * <p>Tracks per-agent activation state across iterations and populates {@link ActivationContext}
- * with tracked data instead of hardcoded zeros. Calls {@code onExecutionStart} and
- * {@code onExecutionComplete} lifecycle hooks.
- *
- * <p>Subclasses implement {@link #runLoop(ExecutionModel, Object)} to control iteration
- * vs. event-wait semantics.
- */
 public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
     private static final System.Logger LOG = System.getLogger(AbstractExecutionDriver.class.getName());
 
     protected final AgentInvoker<T> invoker;
-    protected final AtomicReference<ExecutionState> currentState = new AtomicReference<>(new ExecutionState.Idle());
-    protected volatile boolean cancelled = false;
+    private volatile RunContext activeRun;
 
-    // Per-agent tracked state
-    protected final Map<AgentRef, Integer> activationCounts = new HashMap<>();
-    protected final Map<AgentRef, Integer> consecutiveIdleCounts = new HashMap<>();
-    protected AggregationResult lastAggregationResult = null;
-    protected String lastJudgmentFeedback = null;
-    protected Instant executionStart;
-    protected int iterationCount;
 
     protected AbstractExecutionDriver() {
         this(AgentInvoker.defaultInvoker());
@@ -62,279 +40,271 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
     @Override
     public final Uni<ExecutionResult> execute(ExecutionModel<T> model, T initialContext) {
         return Uni.createFrom().item(() -> {
-            cancelled = false;
-            activationCounts.clear();
-            consecutiveIdleCounts.clear();
-            lastAggregationResult = null;
-            lastJudgmentFeedback = null;
-            executionStart = Instant.now();
-            iterationCount = 0;
+            var run = createRunContext();
+            onRunStarted(run);
 
-            notifyExecutionStart(model);
+            notifyExecutionStart(model, run);
 
             ExecutionResult result = null;
             try {
-                result = runLoop(model, initialContext);
+                result = runLoop(model, initialContext, run);
             } catch (Exception e) {
                 LOG.log(System.Logger.Level.ERROR, "Execution failed", e);
                 result = new ExecutionResult.Failed(e.getMessage(), e);
                 throw e;
             } finally {
                 if (result != null) {
-                    notifyExecutionComplete(model, result);
+                    notifyExecutionComplete(model, result, run);
                 }
+                onRunFinished();
             }
             return result;
         });
     }
 
-    /**
-     * Subclass-specific loop structure. OrchestratedDriver uses a while loop;
-     * ChoreographedDriver transitions to WaitingForEvent between iterations.
-     */
-    protected abstract ExecutionResult runLoop(ExecutionModel<T> model, T context);
+    RunContext createRunContext() {
+        return new RunContext();
+    }
 
-    /**
-     * Executes one iteration of the five-phase loop. Returns null for Continue,
-     * otherwise returns the terminal ExecutionResult.
-     */
+    void onRunStarted(RunContext run) {
+        this.activeRun = run;
+    }
+
+    void onRunFinished() {
+        // activeRun is NOT cleared — state() must return the terminal state after execution.
+        // A new execute() call replaces it via onRunStarted().
+    }
+
+    protected abstract ExecutionResult runLoop(ExecutionModel<T> model, T context, RunContext run);
+
     protected ExecutionResult executeIteration(ExecutionModel<T> model, T context,
-                                                int iteration, Instant start,
-                                                List<AgentResult> allResults) {
-        iterationCount++;
-        // Phase 1: refresh candidates and route
+                                               int iteration, Instant start,
+                                               List<AgentResult> allResults, RunContext run) {
+        run.iterationCount++;
         var candidates = model.candidateSupplier().get();
         var routingCtx = new RoutingContext<>(model.task(), candidates, context);
-        var decision = model.routing().route(routingCtx);
+        var decision   = model.routing().route(routingCtx);
 
-        notifyRoutingDecision(model, decision, candidates);
+        notifyRoutingDecision(model, decision, candidates, run);
 
-        // Phase 2: handle routing outcome
         if (decision instanceof RoutingDecision.Selected selected) {
-            var results = dispatchAgents(model, selected.agents(), context);
+            var results = dispatchAgents(model, selected.agents(), context, run);
             allResults.addAll(results);
 
-            var aggCtx = new AggregationContext<>(context);
+            var aggCtx     = new AggregationContext<>(context);
             var aggregated = model.aggregation().aggregate(results, aggCtx);
 
-            lastAggregationResult = aggregated;
-            notifyAggregation(model, aggregated);
+            run.lastAggregationResult = aggregated;
+            notifyAggregation(model, aggregated, run);
         } else if (decision instanceof RoutingDecision.SwarmAssignment assignment) {
-            var results = dispatchAgents(model, assignment.agents(), context);
+            var results = dispatchAgents(model, assignment.agents(), context, run);
             allResults.addAll(results);
 
-            var aggCtx = new AggregationContext<>(context);
+            var aggCtx     = new AggregationContext<>(context);
             var aggregated = model.aggregation().aggregate(results, aggCtx);
 
-            lastAggregationResult = aggregated;
-            notifyAggregation(model, aggregated);
+            run.lastAggregationResult = aggregated;
+            notifyAggregation(model, aggregated, run);
         } else if (decision instanceof RoutingDecision.Unresolvable unresolvable) {
             var action = model.failurePolicy().onRoutingFailure();
             if (action == FailurePolicy.RoutingFailureAction.FAIL) {
-                transition(model, new ExecutionState.Faulted());
+                transition(model, new ExecutionState.Faulted(), run);
                 return new ExecutionResult.Failed(unresolvable.reason(), null);
             } else if (action == FailurePolicy.RoutingFailureAction.ESCALATE) {
                 return new ExecutionResult.Escalated(unresolvable.reason());
             }
-            // RETRY_BROADER: fall through to continue the loop
         } else if (decision instanceof RoutingDecision.Escalate escalate) {
             return new ExecutionResult.Escalated(escalate.reason());
         }
 
-        // Phase 3.5: Judgment (if configured)
         if (model.judgment() != null) {
             var judgmentCtx = new JudgmentContext<>(
-                context, allResults, lastAggregationResult, iteration, lastJudgmentFeedback);
+                    context, allResults, run.lastAggregationResult, iteration, run.lastJudgmentFeedback);
             var judgmentDecision = model.judgment().evaluate(judgmentCtx);
-            notifyJudgment(model, judgmentDecision);
+            notifyJudgment(model, judgmentDecision, run);
 
             if (judgmentDecision instanceof JudgmentDecision.Rejected rejected) {
-                lastJudgmentFeedback = rejected.feedback();
-                return afterRejection(model, context, iteration, start, allResults, rejected);
+                run.lastJudgmentFeedback = rejected.feedback();
+                return afterRejection(model, context, iteration, start, allResults, rejected, run);
             } else if (judgmentDecision instanceof JudgmentDecision.Escalated escalated) {
                 return new ExecutionResult.Escalated(escalated.reason());
             } else {
-                lastJudgmentFeedback = null;
+                run.lastJudgmentFeedback = null;
             }
         }
 
-        // Phase 4: evaluate termination
         var elapsed = Duration.between(start, Instant.now());
         var termCtx = new TerminationContext<>(
                 context, iteration + 1, elapsed, List.copyOf(allResults));
         var termDecision = model.termination().evaluate(termCtx);
 
-        notifyTermination(model, termDecision);
+        notifyTermination(model, termDecision, run);
 
         if (termDecision instanceof TerminationDecision.Complete complete) {
-            transition(model, new ExecutionState.Complete());
+            transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Completed(complete.result());
         } else if (termDecision instanceof TerminationDecision.Failed failed) {
-            transition(model, new ExecutionState.Faulted());
+            transition(model, new ExecutionState.Faulted(), run);
             return new ExecutionResult.Failed(failed.reason(), null);
         } else if (termDecision instanceof TerminationDecision.Escalate escalate) {
             return new ExecutionResult.Escalated(escalate.reason());
         }
-        // TerminationDecision.Continue: loop continues
         return null;
     }
 
-    /**
-     * A rejected iteration is retried, but only while the termination condition allows another
-     * iteration; otherwise a judge that keeps rejecting would loop forever. Rejected work is
-     * never reported as completed: when termination says stop, the run fails with the feedback.
-     */
     private ExecutionResult afterRejection(ExecutionModel<T> model, T context, int iteration,
                                            Instant start, List<AgentResult> allResults,
-                                           JudgmentDecision.Rejected rejected) {
+                                           JudgmentDecision.Rejected rejected, RunContext run) {
         var termCtx = new TerminationContext<>(
                 context, iteration + 1, Duration.between(start, Instant.now()),
                 List.copyOf(allResults));
         var termDecision = model.termination().evaluate(termCtx);
-        // Notified for every decision, as on the non-rejected path: listeners count
-        // iterations from the Continue notifications.
-        notifyTermination(model, termDecision);
+        notifyTermination(model, termDecision, run);
         if (termDecision instanceof TerminationDecision.Continue) {
             return null;
         }
         if (termDecision instanceof TerminationDecision.Escalate escalate) {
             return new ExecutionResult.Escalated(escalate.reason());
         }
-        transition(model, new ExecutionState.Faulted());
+        transition(model, new ExecutionState.Faulted(), run);
         return new ExecutionResult.Failed(
                 "Judgment rejected the result and no further iteration is allowed: "
-                        + rejected.feedback(), null);
+                + rejected.feedback(), null);
     }
 
     protected List<AgentResult> dispatchAgents(ExecutionModel<T> model,
-                                                List<AgentRef> agents,
-                                                T context) {
+                                               List<AgentRef> agents,
+                                               T context, RunContext run) {
         var results = new ArrayList<AgentResult>();
         for (var agent : agents) {
-            notifyAgentDispatched(model, agent);
+            notifyAgentDispatched(model, agent, run);
 
-            var activationCount = activationCounts.getOrDefault(agent, 0);
-            var consecutiveIdleCount = consecutiveIdleCounts.getOrDefault(agent, 0);
+            var activationCount      = run.activationCounts.getOrDefault(agent, 0);
+            var consecutiveIdleCount = run.consecutiveIdleCounts.getOrDefault(agent, 0);
             var activationCtx = new ActivationContext<>(
                     null, context, agent, activationCount,
-                    Optional.ofNullable(lastAggregationResult), consecutiveIdleCount);
+                    Optional.ofNullable(run.lastAggregationResult), consecutiveIdleCount);
 
             var activated = model.activation().shouldActivate(activationCtx);
 
-            notifyActivation(model, agent, activated);
+            notifyActivation(model, agent, activated, run);
 
             if (!activated) {
-                consecutiveIdleCounts.put(agent, consecutiveIdleCount + 1);
+                run.consecutiveIdleCounts.put(agent, consecutiveIdleCount + 1);
                 continue;
             }
 
-            consecutiveIdleCounts.put(agent, 0);
-            activationCounts.put(agent, activationCount + 1);
+            run.consecutiveIdleCounts.put(agent, 0);
+            run.activationCounts.put(agent, activationCount + 1);
 
-            var result = invokeAgent(model, agent, context);
+            var result = invokeAgent(model, agent, context, run);
             results.add(result);
 
-            notifyAgentResult(model, result);
+            notifyAgentResult(model, result, run);
         }
         return results;
     }
 
-    protected AgentResult invokeAgent(ExecutionModel<T> model, AgentRef agent, T context) {
-        transition(model, new ExecutionState.WaitingForAgent(agent));
+    protected AgentResult invokeAgent(ExecutionModel<T> model, AgentRef agent, T context, RunContext run) {
+        transition(model, new ExecutionState.WaitingForAgent(agent), run);
         var start = Instant.now();
         try {
-            var result = invoker.invoke(agent, context).await().indefinitely();
+            var result  = invoker.invoke(agent, context).await().indefinitely();
             var elapsed = Duration.between(start, Instant.now());
             return new AgentResult(result.agent(), result.output(), elapsed, result.status());
         } catch (Exception e) {
             var elapsed = Duration.between(start, Instant.now());
             LOG.log(System.Logger.Level.WARNING, "Agent invocation failed", e);
-            notifyFailure(model, agent, e);
+            notifyFailure(model, agent, e, run);
             return new AgentResult(agent, e.getMessage(), elapsed, AgentResult.AgentResultStatus.FAILURE);
         }
     }
 
-    protected void transition(ExecutionModel<T> model, ExecutionState newState) {
-        var old = currentState.getAndSet(newState);
+    protected void transition(ExecutionModel<T> model, ExecutionState newState, RunContext run) {
+        var old = run.currentState.getAndSet(newState);
         for (var listener : model.listeners()) {
             listener.onStateTransition(old, newState);
         }
     }
 
-    protected void notifyExecutionStart(ExecutionModel<T> model) {
+    protected void notifyExecutionStart(ExecutionModel<T> model, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onExecutionStart(model);
         }
     }
 
-    protected void notifyExecutionComplete(ExecutionModel<T> model, ExecutionResult result) {
-        var elapsed = Duration.between(executionStart, Instant.now());
+    protected void notifyExecutionComplete(ExecutionModel<T> model, ExecutionResult result, RunContext run) {
+        var elapsed = Duration.between(run.executionStart, Instant.now());
         for (var listener : model.listeners()) {
-            listener.onExecutionComplete(result, elapsed, iterationCount);
+            listener.onExecutionComplete(result, elapsed, run.iterationCount);
         }
     }
 
     protected void notifyRoutingDecision(ExecutionModel<T> model,
-                                          RoutingDecision decision,
-                                          List<RoutingCandidate> candidates) {
+                                         RoutingDecision decision,
+                                         List<RoutingCandidate> candidates, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onRoutingDecision(decision, candidates);
         }
     }
 
-    protected void notifyAggregation(ExecutionModel<T> model, AggregationResult result) {
+    protected void notifyAggregation(ExecutionModel<T> model, AggregationResult result, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onAggregation(result);
         }
     }
 
-    protected void notifyTermination(ExecutionModel<T> model, TerminationDecision decision) {
+    protected void notifyTermination(ExecutionModel<T> model, TerminationDecision decision, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onTermination(decision);
         }
     }
 
-    protected void notifyAgentDispatched(ExecutionModel<T> model, AgentRef agent) {
+    protected void notifyAgentDispatched(ExecutionModel<T> model, AgentRef agent, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onAgentDispatched(agent);
         }
     }
 
-    protected void notifyActivation(ExecutionModel<T> model, AgentRef agent, boolean activated) {
+    protected void notifyActivation(ExecutionModel<T> model, AgentRef agent, boolean activated, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onActivation(agent, activated);
         }
     }
 
-    protected void notifyAgentResult(ExecutionModel<T> model, AgentResult result) {
+    protected void notifyAgentResult(ExecutionModel<T> model, AgentResult result, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onAgentResult(result);
         }
     }
 
-    protected void notifyJudgment(ExecutionModel<T> model, JudgmentDecision decision) {
+    protected void notifyJudgment(ExecutionModel<T> model, JudgmentDecision decision, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onJudgment(decision);
         }
     }
 
-    protected void notifyFailure(ExecutionModel<T> model, AgentRef agent, Throwable cause) {
+    protected void notifyFailure(ExecutionModel<T> model, AgentRef agent, Throwable cause, RunContext run) {
         for (var listener : model.listeners()) {
             listener.onFailure(agent, cause);
         }
     }
 
-    protected boolean isCancelled() {
-        return cancelled;
+    protected boolean isCancelled(RunContext run) {
+        return run.isCancelled();
     }
 
     @Override
     public void cancel() {
-        cancelled = true;
+        var run = activeRun;
+        if (run != null) {
+            run.cancelled = true;
+        }
     }
 
     @Override
     public ExecutionState state() {
-        return currentState.get();
+        var run = activeRun;
+        return run != null ? run.currentState.get() : new ExecutionState.Idle();
     }
 }

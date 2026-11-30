@@ -60,7 +60,7 @@ public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
     }
 
     @Override
-    protected ExecutionResult runLoop(ExecutionModel<T> model, T context) {
+    protected ExecutionResult runLoop(ExecutionModel<T> model, T context, RunContext run) {
         EventSource.Cancellation subscription = null;
         try {
             if (eventSource != null) {
@@ -71,27 +71,27 @@ public class ChoreographedDriver<T> extends AbstractExecutionDriver<T> {
             var allResults = new java.util.ArrayList<io.casehub.agency.core.AgentResult>();
             int iteration  = 0;
 
-            while (!isCancelled()) {
-                transition(model, new ExecutionState.WaitingForEvent());
+            while (!isCancelled(run)) {
+                transition(model, new ExecutionState.WaitingForEvent(), run);
 
                 if (eventSource != null) {
                     policy.awaitEvents(eventQueue);
                 }
 
-                if (isCancelled()) {break;}
+                if (isCancelled(run)) {break;}
 
-                transition(model, new ExecutionState.Running(iteration));
-                var result = executeIteration(model, context, iteration, start, allResults);
+                transition(model, new ExecutionState.Running(iteration), run);
+                var result = executeIteration(model, context, iteration, start, allResults, run);
                 if (result != null) {return result;}
 
                 iteration++;
             }
 
-            transition(model, new ExecutionState.Cancelled());
+            transition(model, new ExecutionState.Cancelled(), run);
             return new ExecutionResult.Cancelled();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            transition(model, new ExecutionState.Cancelled());
+            transition(model, new ExecutionState.Cancelled(), run);
             return new ExecutionResult.Cancelled();
         } finally {
             if (subscription != null) {
