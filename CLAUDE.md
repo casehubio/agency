@@ -21,7 +21,7 @@ Reusable building blocks for CaseHub applications — composed from qhorus, engi
 | `summarisation-yaml` | `casehub-agency-summarisation-yaml` | YAML pipeline surface for summarisation — model, compiler, built-in types |
 | `summarisation-yaml-deployment` | `casehub-agency-summarisation-yaml-deployment` | Quarkus deployment module for summarisation YAML pipelines |
 | `agency-core` | `casehub-agency-core` | The framework-neutral code: all `io.casehub.agency.*` packages documented below. Not Jandex-indexed |
-| `agency` | `casehub-agency` | CDI wiring for agency-core (`AgencyBeans` producers, `LlmReflectionSynthesizer`), Jandex-indexed. **Also holds most of the tests for agency-core** — see Testing |
+| `agency` | `casehub-agency` | CDI wiring for agency-core (`AgencyBeans` producers, `LlmReflectionSynthesizer`), Jandex-indexed. Holds `RepositoryHygieneTest` and CDI-specific tests |
 | `avatar-yaml` | `casehub-agency-avatar-yaml` | YAML surface for avatar speech wiring; no dependency on `casehub-agency` |
 | `agentic-yaml` | `casehub-agency-agentic-yaml` | YAML surface for agentic orchestration — spec records, registries, compiler |
 | `agentic-yaml-deployment` | `casehub-agency-agentic-yaml-deployment` | Quarkus deployment extension for agentic YAML |
@@ -67,7 +67,7 @@ mvn --batch-mode test -pl agentic-yaml -Dschema.update    # regenerate PatternSp
 
 No Quarkus runtime — plain JUnit 5 tests with Mockito. No CDI container in tests.
 
-Most tests for `agency-core` live in the `agency` module (`agency/src/test/java`), so they run against the installed `casehub-agency-core` jar. After changing agency-core, run `mvn -o install -pl agency-core -DskipTests` before running tests with `-pl agency`, or the tests exercise the old jar.
+Tests for `agency-core` live in `agency-core/src/test/java`. The `agency` module keeps only tests for its own classes (`AgencyBeans` wiring, `RoutingSignalAssembler`) and `RepositoryHygieneTest`.
 
 `RepositoryHygieneTest` (`agency/src/test/java/io/casehub/agency/repo/`) guards the repository itself: tracked artefacts, workflow module names, test-before-deploy in `publish.yml`, and that this file names every module.
 
@@ -90,33 +90,33 @@ Most tests for `agency-core` live in the `agency` module (`agency/src/test/java`
 | `agency-core/src/main/resources/playbook-templates/` | Protocol playbooks — standard playbook YAML for REQUEST_RESPONSE, TASK_COMPLETION, CONTRIBUTION_REQUIRED, and ROUND_ROBIN with counter-based exact tracking and sender state tracking |
 | `docs/summarisation/CAPABILITY-MATRIX.md` | Summarisation capability matrix — maps 29 capabilities across 11 examples |
 | `agency-core/src/main/java/io/casehub/agency/core/invoke/` | Shared LLM invocation utility — `StructuredAgentInvoker` (static: `invokeText()`, `invoke(Class<T>)`, `invokeRaw()` with sealed `InvocationResult<T>` and `InvocationMetadata`; markdown fence stripping, JSON extraction, `InvocationComplete` capture). `stripFences()` and `extractJson()` also available standalone. |
-| `agency/src/test/java/io/casehub/agency/core/invoke/` | Tests for agent utility |
+| `agency-core/src/test/java/io/casehub/agency/core/invoke/` | Tests for agent utility |
 | `agency-core/src/main/java/io/casehub/agency/governance/attestation/` | Attestation write-path types — `AttestationIntent`, `AttestationIntentWriter` (+ `NoOpAttestationIntentWriter` `@DefaultBean`), `LifecycleAttestationObserver<E>` SPI, `AttestationContext` |
-| `agency/src/test/java/io/casehub/agency/governance/attestation/` | Tests for attestation types |
+| `agency-core/src/test/java/io/casehub/agency/governance/attestation/` | Tests for attestation types |
 | `agency-core/src/main/java/io/casehub/agency/governance/triage/` | LLM-backed triage — `LlmTriageHandler` (`@ApplicationScoped` `TriageHandler` impl, displaces platform's `NoOpTriageHandler`; serializes `TriageContext` to structured prompt, invokes LLM via `StructuredAgentInvoker`, parses `Retry(modifications)` or `Abandon(reason)`, graceful fallback to `Abandon` on any error) |
-| `agency/src/test/java/io/casehub/agency/governance/triage/` | Tests for LLM triage handler |
+| `agency-core/src/test/java/io/casehub/agency/governance/triage/` | Tests for LLM triage handler |
 | `agency-core/src/main/java/io/casehub/agency/governance/trust/` | Trust-lifecycle SPIs — `IntakeClassifier<S>`, `VouchService` with pluggable `VouchConstraint` chain |
-| `agency/src/test/java/io/casehub/agency/governance/trust/` | Tests for trust SPIs |
+| `agency-core/src/test/java/io/casehub/agency/governance/trust/` | Tests for trust SPIs |
 | `agency-core/src/main/java/io/casehub/agency/communication/dispatch/` | Channel dispatch utilities — message meta, context tracking, bounded projection |
-| `agency/src/test/java/io/casehub/agency/communication/dispatch/` | Tests for channel dispatch utilities |
+| `agency-core/src/test/java/io/casehub/agency/communication/dispatch/` | Tests for channel dispatch utilities |
 | `agency-core/src/main/java/io/casehub/agency/communication/channel/summary/` | Channel summary integration — `ContentSummariser<Message, SummaryResult>` implementations, `SummaryUpdateHook` adapter, `NoOpThreadSummaryStore` `@DefaultBean` |
-| `agency/src/test/java/io/casehub/agency/communication/channel/summary/` | Tests for channel summary integration |
+| `agency-core/src/test/java/io/casehub/agency/communication/channel/summary/` | Tests for channel summary integration |
 | `agency-core/src/main/java/io/casehub/agency/core/` | Compositional agentic orchestration — six SPIs (routing, decomposition, activation, aggregation, judgment, termination), execution drivers, pattern builders |
-| `agency/src/test/java/io/casehub/agency/core/` | Tests for orchestration framework |
+| `agency-core/src/test/java/io/casehub/agency/core/` | Tests for orchestration framework |
 | `agency-core/src/main/java/io/casehub/agency/stigmergy/llm/` | LLM-driven stigmergy interpretation — event-driven LLM layer alongside engine tick loop (D1). `LlmObservation`/`LlmObservationResponse` (LLM-facing JSON records), `LlmObservationResult`/`ActionResult`/`InterpretationResult` (engine-facing results with `InvocationMetadata`), `LlmRecommendation`/`LlmActionResponse` (LLM action records), `RecommendedAction` (wraps `RuleAction` with `justifyingPatternIds`), `LlmInvocationPolicy` (caller-supplied latency thresholds), `EnvironmentWriter` (engine write-back SPI), `ObservationHandler` (`@FunctionalInterface` pattern-matched handler), `ObservationHandlerContext` (handler context with accumulated observation storage + flush), `ObservationDispatcher` (builder API, topological sort via `derivedFrom`, handler precedence: on > onDerived > onUnhandled, cycle detection), `EnvironmentWriteBackHandlers` (convenience handlers), `ChangeGatedEmissionPolicy` (watched-key change detection composing with delegate `EmissionPolicy`), `InFlightGate` (concurrency guard wrapping `ContentSummariser` — suppresses emission while in-flight), `LlmResponseConverter` (LLM JSON → engine `Observation`/`RuleAction`), `LlmSummarisers` (factory: `observation()`/`combined()`/`action()` templates producing `ContentSummariser`), `InterpretationBuilder` (fluent builder for template composition) |
-| `agency/src/test/java/io/casehub/agency/stigmergy/llm/` | Tests for LLM stigmergy interpretation |
+| `agency-core/src/test/java/io/casehub/agency/stigmergy/llm/` | Tests for LLM stigmergy interpretation |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/judgment/` | Judgment orchestration — `JudgmentPhase<T>` SPI (from engine#994), `JudgmentPolicy<T>` composition root (implements `JudgmentPhase`), `JudgmentTrigger<T>` (conditional yielding: `AlwaysYield`, `NeverYield`, `IterationBased`, `ConfidenceThreshold`), `CallerStrategy` sealed hierarchy (Single/FanOut/EscalationChain), `CallerRef`, `AgreementPolicy` with `ConsensusAgreement`, `JudgmentDispatcher` with `DirectJudgmentDispatcher`, `CompositeVerifier` (chains engine-api `JudgmentVerifier` with most-restrictive-wins policy), `NoOpVerifier`, `RetryPolicy`/`ExhaustionPolicy`/`VerifierFailurePolicy`, `JudgmentResponse`, `AgreementResult` |
-| `agency/src/test/java/io/casehub/agency/deliberation/judgment/` | Tests for judgment orchestration |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/judgment/` | Tests for judgment orchestration |
 | `agency-core/src/main/java/io/casehub/agency/communication/channel/` | Inter-agent channel setup + supervisor observation — `ChannelBinding`, `ChannelConfig`, `ChannelExecutionStrategy` (Conversation/FanIn/Barrier), `ChannelObserver<S>` (projection-based observation + EventSource) |
-| `agency/src/test/java/io/casehub/agency/communication/channel/` | Tests for channel infrastructure |
+| `agency-core/src/test/java/io/casehub/agency/communication/channel/` | Tests for channel infrastructure |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/aggregation/` | Aggregation strategies including `AuctionAggregation` — English/Dutch iterative auction via `AggregationStrategy<AuctionState>` with `BidExtractor` SPI |
-| `agency/src/test/java/io/casehub/agency/orchestration/aggregation/` | Tests for aggregation strategies |
+| `agency-core/src/test/java/io/casehub/agency/orchestration/aggregation/` | Tests for aggregation strategies |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/budget/` | Budget wrapper — `BudgetAwareSummariser` (budget-gating `ContentSummariser` wrapper). Core budget types (`AutonomyBudgetPool`, `AgentBudgetView`, `BudgetPressure`, `BudgetGrant`, `BudgetPriority`, `AutonomyBudgetPolicy`, `BudgetTelemetryEvent`) moved to `io.casehub.platform.agent.budget` in platform agent-api (#387). |
 | `agency-core/src/test/java/io/casehub/agency/orchestration/budget/` | Tests for BudgetAwareSummariser |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/swarm/` | LLM swarm coordination — `SwarmRoutingStrategy` (LLM-driven team formation with pre-filter fallback), `CollectiveReasoningAggregation` (first LLM-powered `AggregationStrategy`, optional `SystemPromptCustomiser` for variant instruction delta), `SwarmConvergenceTermination` (three-outcome: converge/deadlock/continue), `SwarmExperienceSection` (CBR plan trace replay), `SwarmEventSource` (`EventSource` bridge for engine swarm events), `SwarmCoordinatorBuilder` (fluent builder with optional `promptCustomiser()`), `SwarmProvisioningAdvisorImpl` (engine `SwarmProvisioningAdvisor` SPI with LLM + heuristic fallback, optional `SystemPromptCustomiser`), `SwarmFallbackStrategy` (heuristic degradation), `SwarmContext` (mutable state with volatile fields), `SwarmPromptSection` (`@FunctionalInterface` for coordinator prompt composition), `SwarmCoordinationListenerBridge` (`@ApplicationScoped` `SwarmCoordinationListener` bridge — maps engine lifecycle callbacks to `SwarmCoordinationEvent` sealed variants via bound `SwarmEventSource`; no-op before `bind()`) |
-| `agency/src/test/java/io/casehub/agency/orchestration/swarm/` | Tests for LLM swarm coordination |
+| `agency-core/src/test/java/io/casehub/agency/orchestration/swarm/` | Tests for LLM swarm coordination |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/swarm/prompt/` | Swarm prompt optimisation — `SwarmPromptSignatures` (three `PromptSignature` constants: TEAM_FORMATION, COLLECTIVE_REASONING, PROVISIONING), `SwarmOptimisedFewShotSection` (`SwarmPromptSection` impl injecting curated few-shot examples from active variant), `SwarmOutcomeMetric` (swarm-specific `PromptQualityMetric` — CONVERGED/CONSENSUS=1.0, COMPLETED=0.8, CONTINUE=0.5, DEGRADED=0.25, DEADLOCK/FAILED=0.0), `SwarmOutcomeMapper` (normalises swarm convergence outcomes to `VariantOutcome` records for offline batch cycle) |
-| `agency/src/test/java/io/casehub/agency/orchestration/swarm/prompt/` | Tests for swarm prompt optimisation |
+| `agency-core/src/test/java/io/casehub/agency/orchestration/swarm/prompt/` | Tests for swarm prompt optimisation |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/multiswarm/` | Multi-swarm coordination — `MultiSwarmTopology` (composition root: `CoordinationTopology` + `RegistryListener`, wires L0-L2 tiered protocol), `MultiSwarmTopologyBuilder` (fluent builder), `CoordinationBus<S>` (predicate-filtered pub/sub with ring-buffer replay), `MultiSwarmSignal` (sealed: Finding/Progress/ResourceClaim/Completion/Handoff), `SwarmConclusion` (AGM belief revision record), `DomainConsistencyChecker` (`ConsistencyChecker<SwarmConclusion>` — structural negation detection), `CrossSwarmNotification`/`NotificationType`, `MultiSwarmListenerBridge` (`SwarmCoordinationListener` → `CoordinationBus` bridge), `CrossSwarmOutcomeDecorator` (`DecisionOutcomeExecutor` decorator extracting cross-swarm signals from WriteBack observations), `RelevanceScorer`/`RelevanceNetworks` (L1 Bayesian junction tree relevance scoring via neocortex inference-bayes), `EscalationGate`/`EscalationNetworks` (L1→L2 escalation gating via BJT) |
 | `agency-core/src/test/java/io/casehub/agency/orchestration/multiswarm/` | Tests for multi-swarm coordination |
 | `agency-core/src/main/java/io/casehub/agency/orchestration/distributed/` | Distributed per-agent LLM coordination — `DistributedAgentReasoner` (per-agent `ContentSummariser<ObservationEvent, DecisionOutcome>` with structured JSON → `WriteBack` parsing), `DistributedTopologyBuilder` (fluent builder DSL), `RoleContextSection`/`StigmergySignalSection`/`PeerStateSection`/`SwarmProgressSection` (four `LoopPromptSection` impls), `StigmergyWriteBackHandler` (bridges `WriteBack` to `StigmergyWriter` SPI), `AgentWorkLifecycleBridge` (`AgentWorkLifecycleListener` → per-agent `ObservationEvent` routing), `VisibleSignal` (local record placeholder for engine#1314) |
@@ -135,56 +135,56 @@ Most tests for `agency-core` live in the `agency` module (`agency/src/test/java`
 | `annotations/deployment/src/main/java/io/casehub/agency/annotations/deployment/` | `AgencyAnnotationsProcessor` with `PatternAnnotationStep`, `GovernanceAnnotationStep`, `CustomizeAnnotationStep` |
 | `speech-deployment/` | Quarkus deployment extension for the avatar speech pipeline (`jdk22+` profile) |
 | `speech-demo/` | Avatar speech demo (`jdk22+` profile). Served pages are in `src/main/resources/META-INF/resources`; retargeting test pages are in `src/dev/resources` behind the `dev-pages` profile; authoring scripts are in `tools/` |
-| `agency/src/test/java/io/casehub/agency/orchestration/distributed/` | Tests for distributed coordination (Mockito-dependent) |
+| `agency-core/src/test/java/io/casehub/agency/orchestration/distributed/` | Tests for distributed coordination (Mockito-dependent) |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/coalition/` | Coalition formation — `CoalitionProposal`, `CoalitionEvaluator` SPI, `CapabilityCoverageEvaluator`, capability-based team assembly scoring |
-| `agency/src/test/java/io/casehub/agency/deliberation/coalition/` | Tests for coalition formation |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/coalition/` | Tests for coalition formation |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/intention/` | Joint intentions — `JointIntention` lifecycle (form/activate/reconsider/drop/fulfill), `IntentionMonitor` SPI, `ReconsiderationSignal` |
-| `agency/src/test/java/io/casehub/agency/deliberation/intention/` | Tests for joint intentions |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/intention/` | Tests for joint intentions |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/belief/` | Formal belief revision — AGM-style `BeliefSet<T>` with expand/contract/revise, `ConsistencyChecker<T>` SPI, entrenchment ordering |
-| `agency/src/test/java/io/casehub/agency/deliberation/belief/` | Tests for belief revision |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/belief/` | Tests for belief revision |
 | `agency-core/src/main/java/io/casehub/agency/social/cognition/` | Cognition integration — `CognitionAvatarAdapter` (`AvatarCognition` impl delegating to neocortex `CognitionCore`; `promptSections()` delegates to core, `wrapAssembler()` enriches prompts via `CognitionRenderContext`). All cognitive types, orchestrators, prompt sections, and config records now provided by `casehub-neocortex-cognition` module. Memory hygiene implementation moved to neocortex `cognition` module (neocortex#1115). |
-| `agency/src/test/java/io/casehub/agency/social/cognition/` | Tests for cognition integration |
+| `agency-core/src/test/java/io/casehub/agency/social/cognition/` | Tests for cognition integration |
 | `agency-core/src/main/java/io/casehub/agency/social/cognition/evolution/` | Cognitive evolution ticker — `CognitiveEvolutionAdapter` (composition root: drive-modulated `EvolutionTickBridge` invocation with circuit breaker → mood feedback), `EvolutionTickBridge` (`@FunctionalInterface`), `CognitiveEvolutionConfig` (curiosity thresholds), `CircuitBreakerMoodMapper` (TickTrace gate → MoodSignal.DirectShift) |
-| `agency/src/test/java/io/casehub/agency/social/cognition/evolution/` | Tests for cognitive evolution ticker |
+| `agency-core/src/test/java/io/casehub/agency/social/cognition/evolution/` | Tests for cognitive evolution ticker |
 | `agency-core/src/main/java/io/casehub/agency/social/memory/evolution/` | Memory hygiene evolution loop — `MemoryHygieneOutcomeProvider` (`@FunctionalInterface`), `MemoryHygieneOutcome` (quality metrics record), `MemoryHygieneProposalSource` (`ImprovementProposalSource` — composite quality scoring with weakest-dimension routing), `MemoryHygieneRegressionEvaluator` (`RegressionEvaluator` — `memory-hygiene:*` component score monitoring), `MemoryHygieneCategoryProvider` (`ImprovementCategoryProvider` — evaluate/tune/verify stages), `MemoryHygieneConflictStrategy` (`ConflictStrategy` — per-agent mutex), `MemoryHygieneCapabilityArea` (`CapabilityArea` — health scoring with landscape position mapping). Core memory hygiene implementation moved to neocortex `cognition` module (neocortex#1115). |
-| `agency/src/test/java/io/casehub/agency/social/memory/evolution/` | Tests for memory hygiene evolution loop |
+| `agency-core/src/test/java/io/casehub/agency/social/memory/evolution/` | Tests for memory hygiene evolution loop |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/conversation/` | Structured conversation protocol — projections, fold state, rendering, point classification, epistemic common ground, convergence detection |
-| `agency/src/test/java/io/casehub/agency/deliberation/conversation/` | Tests for conversation protocol |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/conversation/` | Tests for conversation protocol |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/conversation/orchestration/` | Conversation orchestrator — TurnPolicy SPI, termination conditions, PromptAssembler, ConversationOrchestrator composition root, ConversationListener per-dispatch callback |
-| `agency/src/test/java/io/casehub/agency/deliberation/conversation/orchestration/` | Tests for conversation orchestrator |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/conversation/orchestration/` | Tests for conversation orchestrator |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/conversation/protocol/` | Conversation channel protocol — `ConversationProtocol` (`ChannelProtocol` impl with incremental `ChannelProjector` caching), `ConversationRules` (turn-policy, max-consecutive, convergence-threshold via `policyOverrides`), `DefaultConversationProjection` (concrete `ConversationProjection` with general-purpose defaults) |
-| `agency/src/test/java/io/casehub/agency/deliberation/conversation/protocol/` | Tests for conversation channel protocol |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/conversation/protocol/` | Tests for conversation channel protocol |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/normative/` | Normative conflict resolution — `ConflictResolutionStrategy<T>` SPI, `NormDecision<T>`, `NormResolution<T>`, five resolution strategies (priority, specificity, recency, most-restrictive, escalation) |
-| `agency/src/test/java/io/casehub/agency/deliberation/normative/` | Tests for normative conflict resolution |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/normative/` | Tests for normative conflict resolution |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/negotiation/` | Negotiation channel protocol — `NegotiationProjection`, `NegotiationFold`, `AcceptancePolicy` SPI (unanimous, majority, threshold), `NegotiationRenderer`, termination conditions (`MaxRoundsTermination`, `DeadlineTermination`, `AcceptedTermination`, `TerminalOutcomeTermination`, `NegotiationCompositeTermination`) |
-| `agency/src/test/java/io/casehub/agency/deliberation/negotiation/` | Tests for negotiation protocol |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/negotiation/` | Tests for negotiation protocol |
 | `agency-core/src/main/java/io/casehub/agency/governance/routing/` | Trust routing compliance records — `RoutingDecisionRecord`, `TrustRoutingRequirement`, `RequirementStatus`. The preference keys and policy resolver moved to engine-api (`io.casehub.api.spi.routing`) |
-| `agency/src/test/java/io/casehub/agency/governance/routing/` | Tests for routing utilities |
+| `agency-core/src/test/java/io/casehub/agency/governance/routing/` | Tests for routing utilities |
 | `agency-core/src/main/java/io/casehub/agency/governance/routing/agent/` | AI-powered AgentRoutingStrategy implementations — LLM-reasoned and CBR-evidence agent selection, composable prompt enrichment pipeline, feature extraction SPI, outcome recording |
-| `agency/src/test/java/io/casehub/agency/governance/routing/agent/` | Tests for AI routing strategies |
+| `agency-core/src/test/java/io/casehub/agency/governance/routing/agent/` | Tests for AI routing strategies |
 | `agency-core/src/main/java/io/casehub/agency/perception/rag/` | RAG retrieval worker factory — `RagRetrievalWorkerFactory` (static: `create()` with `QueryExtractionStrategy` + `CaseContextRetriever` + `List<CorpusRef>` → `Worker`). Provided dependency on `casehub-neocortex-rag-api`. |
-| `agency/src/test/java/io/casehub/agency/perception/rag/` | Tests for RAG retrieval worker factory |
+| `agency-core/src/test/java/io/casehub/agency/perception/rag/` | Tests for RAG retrieval worker factory |
 | `agency-core/src/main/java/io/casehub/agency/optimisation/prompt/` | DSPy-inspired prompt optimisation — core model, SPIs (`PromptOptimiser`, `PromptQualityMetric`, `PromptVariantStore`, `SystemPromptCustomiser`, `DiversityStrategy`), batch orchestration, A/B variant selection |
-| `agency/src/test/java/io/casehub/agency/optimisation/prompt/` | Tests for prompt optimisation framework |
+| `agency-core/src/test/java/io/casehub/agency/optimisation/prompt/` | Tests for prompt optimisation framework |
 | `agency-core/src/main/java/io/casehub/agency/optimisation/prompt/optimiser/` | `PromptOptimiser` implementations — `FewShotOptimiser` (data-driven, diversity-aware via `DiversityStrategy`), `InstructionOptimiser` (LLM meta-prompting), `TopNDiversityStrategy` (identity), `OutcomeAwareDiversityStrategy` (MMR + Jaccard) |
-| `agency/src/test/java/io/casehub/agency/optimisation/prompt/optimiser/` | Tests for prompt optimisers |
+| `agency-core/src/test/java/io/casehub/agency/optimisation/prompt/optimiser/` | Tests for prompt optimisers |
 | `agency-core/src/main/java/io/casehub/agency/optimisation/prompt/runtime/` | CDI runtime beans — `OptimisedFewShotSection`, `VariantAwareSystemPromptCustomiser`, `WeightedOutcomeMetric`, `InMemoryPromptVariantStore` |
-| `agency/src/test/java/io/casehub/agency/optimisation/prompt/runtime/` | Tests for prompt runtime beans |
+| `agency-core/src/test/java/io/casehub/agency/optimisation/prompt/runtime/` | Tests for prompt runtime beans |
 | `agency-core/src/main/java/io/casehub/agency/optimisation/prompt/evolution/` | Evolution loop integration — `PromptOptimisationProposalSource` (`ImprovementProposalSource`), `PromptRegressionEvaluator` (`RegressionEvaluator`), `PromptOptimisationCategoryProvider` (`ImprovementCategoryProvider`), `PromptConflictStrategy` (`ConflictStrategy`), `PromptOutcomeProvider` (`@FunctionalInterface`) |
-| `agency/src/test/java/io/casehub/agency/optimisation/prompt/evolution/` | Tests for evolution loop integration |
+| `agency-core/src/test/java/io/casehub/agency/optimisation/prompt/evolution/` | Tests for evolution loop integration |
 | `agency-core/src/main/java/io/casehub/agency/summarisation/` | Summarisation extensions (depends on summarisation-api) — `TieredContentSummariser<T>`, `SummaryMode`, observation package. Core types live in `summarisation-api/`. |
-| `agency/src/test/java/io/casehub/agency/summarisation/` | Tests for summarisation extensions |
+| `agency-core/src/test/java/io/casehub/agency/summarisation/` | Tests for summarisation extensions |
 | `agency-core/src/main/java/io/casehub/agency/perception/llm/` | LLM-backed `ContentSummariser<T, SummaryResult>` — generic synthesis via `AgentProvider` |
-| `agency/src/test/java/io/casehub/agency/perception/llm/` | Tests for LLM content summariser |
+| `agency-core/src/test/java/io/casehub/agency/perception/llm/` | Tests for LLM content summariser |
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/` | Observation accumulator — tiered, demand-driven rendering for LLM agent prompts with RAG-able chunks |
-| `agency/src/test/java/io/casehub/agency/perception/observation/` | Tests for observation accumulator |
+| `agency-core/src/test/java/io/casehub/agency/perception/observation/` | Tests for observation accumulator |
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/affordance/` | Affordance grounding + observation filtering — per-entity rendering, `AnnotatedSection` (capability-tagged sections with resolution alternatives), `ObservationFilter` SPI, `ObservationPipeline` (ordered filter composition), `PerceptionFilter` (visibility gating + resolution fallback), `ResolutionTier` |
-| `agency/src/test/java/io/casehub/agency/perception/observation/affordance/` | Tests for affordance rendering and observation filtering |
-| `agency/src/test/java/io/casehub/agency/summarisation/examples/clinical/` | Clinical temporal abstraction example (L1-L4 pipeline) |
-| `agency/src/test/java/io/casehub/agency/summarisation/examples/logistics/` | Logistics hub monitoring example (L1-L4 pipeline) |
+| `agency-core/src/test/java/io/casehub/agency/perception/observation/affordance/` | Tests for affordance rendering and observation filtering |
+| `agency-core/src/test/java/io/casehub/agency/summarisation/examples/clinical/` | Clinical temporal abstraction example (L1-L4 pipeline) |
+| `agency-core/src/test/java/io/casehub/agency/summarisation/examples/logistics/` | Logistics hub monitoring example (L1-L4 pipeline) |
 | `agency-core/src/main/java/io/casehub/agency/perception/narrative/` | Decision narrative pipeline — `DecisionSignal` sealed hierarchy (6 signal types including `ModelSelection`), `StepDecisionSummary`/`SignalDigest` (L1→L2 intermediate), `DecisionNarrative` (output), `DecisionSignalSummariser` (L1 heuristic), `DecisionNarrativeSummariser` (L2 LLM-backed `ContentSummariser` with template fallback), `NarrativeSignalStrategy` SPI, `AbstractNarrativeSignalStrategy` (base class), `DecisionNarrativePipeline` (factory wiring L1→L2) |
-| `agency/src/test/java/io/casehub/agency/perception/narrative/` | Tests for decision narrative pipeline |
-| `agency/src/test/java/io/casehub/agency/summarisation/examples/decision/` | Fsitrading-inspired decision narrative pipeline example (two-level: `TradingSignalSummariser` L1 + `TradeNarrativeSummariser` L2) |
+| `agency-core/src/test/java/io/casehub/agency/perception/narrative/` | Tests for decision narrative pipeline |
+| `agency-core/src/test/java/io/casehub/agency/summarisation/examples/decision/` | Fsitrading-inspired decision narrative pipeline example (two-level: `TradingSignalSummariser` L1 + `TradeNarrativeSummariser` L2) |
 | `speech-api/src/main/java/io/casehub/agency/speech/` | Agency-side speech types — `SpeechPromptAssembler` (`@FunctionalInterface` SPI: prompt assembly for speech sessions, returns eidos-api `AssembledPrompt`), `ConversationTurn` (role + content record), `AvatarCognition` (extends `CognitiveLifecycle` from cognition-api with speech-specific `wrapAssembler()` and `perceive()`), `Affect`, `MoodEntry`, `GestureEntry`, `PerformanceVocabulary`, `CorrectionHooks`, `TtsModelRegistry`. `PhonemeAligner`, `LipSyncEnricher` and the STT/TTS SPIs live in `casehub-connectors-voice-spi` (`io.casehub.connectors.voice.spi`), not here. |
 | `speech-ws/src/main/java/io/casehub/agency/speech/ws/` | Avatar WebSocket endpoint — `SpeechWebSocket` (Quarkus WebSocket at `/ws/avatar`), `SpeechSession` (per-connection business logic), `VisemeMapping` (IPA→Oculus viseme with per-viseme weights and minimum duration enforcement), `DefaultPromptAssembler` (implements `SpeechPromptAssembler` from speech-api), `AvatarConfig` Endpoint hardening: `SpeechConnectionGuard` (`@FunctionalInterface` SPI — the hook for authenticating `/ws/avatar`; consulted in `onOpen` before a session is built, `Deny` closes with 1008), `SameOriginConnectionGuard` (default when no guard bean exists: browser `Origin` must match `Host` or `casehub.avatar.allowed-origins`; does not authenticate), `InputLimits` (allowed LLM models, sample-rate range, speaker-name rule — checked in `SpeechSession` before a client value reaches the LLM, native STT, the speaker registry or the prompt; built from `AvatarConfig` `allowed-llm-models` / `min-sample-rate` / `max-sample-rate`). A failed `onOpen` sends an error and closes with 1011. No diagnostic endpoint here: `DiagnosticEndpoint` (`/diag`) is in `speech-demo`. |
 | `speech-ws/src/main/java/io/casehub/agency/speech/ws/protocol/` | WebSocket protocol DTOs — `AvatarMessage` sealed hierarchy (Start, Stop, Text, Partial, Transcript, Error, SpeakerPrompt, SpeakerIdentify, SpeakerIdentified, Segment, TurnComplete, Gesture, Mood, PlaybackComplete, UserActivity), `VisemeFrame` (viseme + timing + weight), `Cue` sealed hierarchy (GestureCue, MoodCue), `TurnOrigin`, `GestureOrigin`, `UserActivityKind`, `ConversationTurn`, `MessageCodec` (Jackson JSON encode/decode) |
@@ -365,11 +365,11 @@ Negotiation channel protocol — reusable `ChannelProjection<NegotiationState>` 
 | `NegotiationCompositeTermination` | First-non-Continue-wins composition of termination conditions |
 | `NegotiationConstants` | Constants for negotiation outcome strings |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/protocol/` | Protocol evaluation SPI — `ProtocolStateEvaluator` (`@FunctionalInterface` strategy for state-source-agnostic protocol evaluation) |
-| `agency/src/test/java/io/casehub/agency/deliberation/protocol/` | Tests for protocol evaluation SPI |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/protocol/` | Tests for protocol evaluation SPI |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/negotiation/protocol/` | Negotiation channel protocol — `NegotiationProtocol` (`ChannelProtocol` impl with pluggable `ProtocolStateEvaluator`, defaults to projection-based evaluation), `NegotiationProjectionEvaluator` (`ProtocolStateEvaluator` with incremental `ChannelProjector` caching), `NegotiationRules` (builder-configurable pure rules function with `policyOverrides` mapping) |
-| `agency/src/test/java/io/casehub/agency/deliberation/negotiation/protocol/` | Tests for negotiation channel protocol |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/negotiation/protocol/` | Tests for negotiation channel protocol |
 | `agency-core/src/main/java/io/casehub/agency/deliberation/judgment/protocol/` | Judgment channel protocol — `JudgmentProtocol` (`ChannelProtocol` impl with incremental `ChannelProjector` caching), `JudgmentRules` (agreement, min-reviewers, escalation via `policyOverrides`), `JudgmentProjection` (`ChannelProjection<JudgmentState>` — DONE → approve, DECLINE → reject), `JudgmentState`, `JudgmentFold`, `JudgmentVerdict`, `JudgmentOutcome` |
-| `agency/src/test/java/io/casehub/agency/deliberation/judgment/protocol/` | Tests for judgment channel protocol |
+| `agency-core/src/test/java/io/casehub/agency/deliberation/judgment/protocol/` | Tests for judgment channel protocol |
 
 ## Package: `io.casehub.agency.core`
 

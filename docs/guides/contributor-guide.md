@@ -39,7 +39,7 @@ Multi-module reactor; the root `pom.xml` is the source of truth for the module l
 | `agency-core/src/main/java/io/casehub/agency/perception/observation/affordance/` | Affordance grounding -- per-entity observation rendering for LLM agents (5 files) |
 | `agency-core/src/main/java/io/casehub/agency/social/cognition/` | Cognition integration -- `CognitionAvatarAdapter` (`AvatarCognition` impl delegating to neocortex `CognitionCore`) |
 
-Most tests for agency-core live in the `agency` module (`agency/src/test/java`), mirroring the source packages; a smaller set lives in `agency-core/src/test/java`. Integration test examples exist under `agency/src/test/java/io/casehub/agency/` in:
+Tests for agency-core live in `agency-core/src/test/java`, mirroring the source packages. The `agency` module keeps only tests for its own two classes (`AgencyBeans`, `LlmReflectionSynthesizer`) and `RepositoryHygieneTest`. Integration test examples exist under `agency-core/src/test/java/io/casehub/agency/` in:
 - `summarisation/examples/clinical/` -- L1-L4 clinical pipeline (vital readings -> care phases -> narratives)
 - `summarisation/examples/logistics/` -- L1-L4 logistics pipeline (package scans -> anomalies -> hub phases -> narratives)
 - `summarisation/examples/decision/` -- two-level decision narrative pipeline (trading signals -> step summaries -> trade narratives)
@@ -48,8 +48,6 @@ Most tests for agency-core live in the `agency` module (`agency/src/test/java`),
 - `agentic/decomposition/examples/incident/` -- HTN hybrid decomposition for incident response
 
 ### Build notes
-
-- **Tests in `agency` run against the installed agency-core jar.** After changing agency-core (or `speech-api`, which it depends on), run `mvn -o install -pl speech-api,agency-core -DskipTests` before `mvn test -pl agency`. Otherwise the tests compile against the previous jar and fail with errors such as "does not override or implement a method from a supertype".
 - **Stale MVEL build output.** `target/generated-classes/mvel/lambda-registry.dat` written by an older mvel3 makes `summarisation-yaml` and `agentic-yaml` tests fail with "Unsupported lambda-registry format.version: 2 (expected 3)". Run `mvn clean` on the module.
 - **mvel3 version.** `casehub-parent` manages the mvel3 version for the whole platform. Do not pin it in this repo.
 - **CI.** `publish.yml` builds and runs every test on pull requests and on pushes to main; deploying to GitHub Packages and triggering downstream repos happen only after that passes.
