@@ -116,9 +116,11 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                 transition(model, new ExecutionState.Faulted(), run);
                 return new ExecutionResult.Failed(unresolvable.reason(), null);
             } else if (action == FailurePolicy.RoutingFailureAction.ESCALATE) {
+                transition(model, new ExecutionState.Complete(), run);
                 return new ExecutionResult.Escalated(unresolvable.reason());
             }
         } else if (decision instanceof RoutingDecision.Escalate escalate) {
+            transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Escalated(escalate.reason());
         }
 
@@ -132,6 +134,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                 run.lastJudgmentFeedback = rejected.feedback();
                 return afterRejection(model, context, iteration, start, allResults, rejected, run);
             } else if (judgmentDecision instanceof JudgmentDecision.Escalated escalated) {
+                transition(model, new ExecutionState.Complete(), run);
                 return new ExecutionResult.Escalated(escalated.reason());
             } else {
                 run.lastJudgmentFeedback = null;
@@ -152,6 +155,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             transition(model, new ExecutionState.Faulted(), run);
             return new ExecutionResult.Failed(failed.reason(), null);
         } else if (termDecision instanceof TerminationDecision.Escalate escalate) {
+            transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Escalated(escalate.reason());
         }
         return null;
@@ -169,6 +173,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
             return null;
         }
         if (termDecision instanceof TerminationDecision.Escalate escalate) {
+            transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Escalated(escalate.reason());
         }
         transition(model, new ExecutionState.Faulted(), run);
@@ -263,73 +268,44 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
 
     protected void transition(ExecutionModel<T> model, ExecutionState newState, RunContext run) {
         var old = run.currentState.getAndSet(newState);
+        notifyListenersSafely(model, l -> l.onStateTransition(old, newState));
+    }
+
+
+    private void notifyListenersSafely(ExecutionModel<T> model, java.util.function.Consumer<ExecutionEventListener> action) {
         for (var listener : model.listeners()) {
-            listener.onStateTransition(old, newState);
+            try {
+                action.accept(listener);
+            } catch (Exception e) {
+                LOG.log(System.Logger.Level.WARNING, "Listener threw exception, continuing", e);
+            }
         }
     }
 
-    protected void notifyExecutionStart(ExecutionModel<T> model, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onExecutionStart(model);
-        }
-    }
+    protected void notifyExecutionStart(ExecutionModel<T> model, RunContext run) {notifyListenersSafely(model, l -> l.onExecutionStart(model));}
 
     protected void notifyExecutionComplete(ExecutionModel<T> model, ExecutionResult result, RunContext run) {
         var elapsed = Duration.between(run.executionStart, Instant.now());
-        for (var listener : model.listeners()) {
-            listener.onExecutionComplete(result, elapsed, run.iterationCount);
-        }
+        notifyListenersSafely(model, l -> l.onExecutionComplete(result, elapsed, run.iterationCount));
     }
 
     protected void notifyRoutingDecision(ExecutionModel<T> model,
                                          RoutingDecision decision,
-                                         List<RoutingCandidate> candidates, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onRoutingDecision(decision, candidates);
-        }
-    }
+                                         List<RoutingCandidate> candidates, RunContext run) {notifyListenersSafely(model, l -> l.onRoutingDecision(decision, candidates));}
 
-    protected void notifyAggregation(ExecutionModel<T> model, AggregationResult result, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onAggregation(result);
-        }
-    }
+    protected void notifyAggregation(ExecutionModel<T> model, AggregationResult result, RunContext run) {notifyListenersSafely(model, l -> l.onAggregation(result));}
 
-    protected void notifyTermination(ExecutionModel<T> model, TerminationDecision decision, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onTermination(decision);
-        }
-    }
+    protected void notifyTermination(ExecutionModel<T> model, TerminationDecision decision, RunContext run) {notifyListenersSafely(model, l -> l.onTermination(decision));}
 
-    protected void notifyAgentDispatched(ExecutionModel<T> model, AgentRef agent, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onAgentDispatched(agent);
-        }
-    }
+    protected void notifyAgentDispatched(ExecutionModel<T> model, AgentRef agent, RunContext run) {notifyListenersSafely(model, l -> l.onAgentDispatched(agent));}
 
-    protected void notifyActivation(ExecutionModel<T> model, AgentRef agent, boolean activated, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onActivation(agent, activated);
-        }
-    }
+    protected void notifyActivation(ExecutionModel<T> model, AgentRef agent, boolean activated, RunContext run) {notifyListenersSafely(model, l -> l.onActivation(agent, activated));}
 
-    protected void notifyAgentResult(ExecutionModel<T> model, AgentResult result, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onAgentResult(result);
-        }
-    }
+    protected void notifyAgentResult(ExecutionModel<T> model, AgentResult result, RunContext run) {notifyListenersSafely(model, l -> l.onAgentResult(result));}
 
-    protected void notifyJudgment(ExecutionModel<T> model, JudgmentDecision decision, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onJudgment(decision);
-        }
-    }
+    protected void notifyJudgment(ExecutionModel<T> model, JudgmentDecision decision, RunContext run) {notifyListenersSafely(model, l -> l.onJudgment(decision));}
 
-    protected void notifyFailure(ExecutionModel<T> model, AgentRef agent, Throwable cause, RunContext run) {
-        for (var listener : model.listeners()) {
-            listener.onFailure(agent, cause);
-        }
-    }
+    protected void notifyFailure(ExecutionModel<T> model, AgentRef agent, Throwable cause, RunContext run) {notifyListenersSafely(model, l -> l.onFailure(agent, cause));}
 
     protected boolean isCancelled(RunContext run) {
         return run.isCancelled();

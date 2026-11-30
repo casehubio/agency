@@ -6,12 +6,13 @@ import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.orchestration.activation.ActivationContext;
 import io.casehub.agency.orchestration.activation.ActivationRule;
+import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
 import io.casehub.agency.orchestration.aggregation.AggregationResult;
 import io.casehub.agency.orchestration.aggregation.PassThrough;
 import io.casehub.agency.orchestration.decomposition.IdentityDecomposition;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
+import io.casehub.agency.orchestration.routing.RoutingDecision;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
-import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -339,6 +340,67 @@ class AbstractExecutionDriverTest {
             assertThat(capturedDurations).hasSize(1);
             assertThat(capturedDurations.get(0)).isGreaterThan(Duration.ZERO);
             assertThat(capturedIterations).containsExactly(3);
+        }
+    }
+
+    @Nested
+    class ListenerSafety {
+
+        @Test
+        void listenerExceptionDoesNotAbortExecution() {
+            var throwingListener = new ExecutionEventListener() {
+                @Override
+                public void onAgentDispatched(AgentRef agent) {
+                    throw new RuntimeException("listener exploded");
+                }
+            };
+
+            var agent = AgentRef.external((Object input) ->
+                                                  CompletableFuture.completedFuture(AgentResult.success(null, "ok")));
+            var candidate = new RoutingCandidate(agent, null);
+
+            var model = new ExecutionModel<String>(
+                    new FirstMatchRouting<>(c -> true),
+                    new IdentityDecomposition<>(),
+                    new OnExplicitDispatch<>(),
+                    new PassThrough<>(),
+                    new MaxIterationsTermination<>(1),
+                    () -> List.of(candidate),
+                    FailurePolicy.defaults(),
+                    List.of(throwingListener), "test");
+
+            var result = new OrchestratedDriver<String>()
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+        }
+
+        @Test
+        void escalatedResultTransitionsState() {
+            var capturedStates = new ArrayList<ExecutionState>();
+            var listener = new ExecutionEventListener() {
+                @Override
+                public void onStateTransition(ExecutionState from, ExecutionState to) {
+                    capturedStates.add(to);
+                }
+            };
+
+            var model = new ExecutionModel<String>(
+                    ctx -> new RoutingDecision.Escalate("escalation needed"),
+                    new IdentityDecomposition<>(),
+                    new OnExplicitDispatch<>(),
+                    new PassThrough<>(),
+                    new MaxIterationsTermination<>(1),
+                    () -> List.of(),
+                    FailurePolicy.defaults(),
+                    List.of(listener), "test");
+
+            var result = new OrchestratedDriver<String>()
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Escalated.class);
+            assertThat(capturedStates).anySatisfy(s ->
+                                                          assertThat(s).isInstanceOf(ExecutionState.Complete.class));
         }
     }
 }
