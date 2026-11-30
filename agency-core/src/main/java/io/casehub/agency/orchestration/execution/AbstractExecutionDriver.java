@@ -82,7 +82,7 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
                                                List<AgentResult> allResults, RunContext run) {
         run.iterationCount++;
         var candidates = model.candidateSupplier().get();
-        var routingCtx = new RoutingContext<>(model.task(), candidates, context);
+        var routingCtx = new RoutingContext<>(model.task(), candidates, context, iteration);
         var decision   = model.routing().route(routingCtx);
 
         notifyRoutingDecision(model, decision, candidates, run);
