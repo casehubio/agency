@@ -126,6 +126,10 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
         } else if (decision instanceof RoutingDecision.Escalate escalate) {
             transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Escalated(escalate.reason());
+        } else if (decision instanceof RoutingDecision.Done done) {
+            transition(model, new ExecutionState.Complete(), run);
+            return new ExecutionResult.Completed(
+                    done.result() != null ? done.result() : run.lastAggregationResult);
         }
 
         if (model.judgment() != null) {

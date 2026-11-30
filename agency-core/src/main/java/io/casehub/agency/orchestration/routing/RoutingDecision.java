@@ -8,7 +8,8 @@ import java.util.Map;
 
 public sealed interface RoutingDecision
         permits RoutingDecision.Selected, RoutingDecision.Unresolvable,
-                RoutingDecision.Escalate, RoutingDecision.SwarmAssignment {
+                RoutingDecision.Escalate, RoutingDecision.SwarmAssignment,
+                RoutingDecision.Done {
 
     record Selected(List<AgentRef> agents, @Nullable String reason) implements RoutingDecision {
         public Selected { agents = List.copyOf(agents); }
@@ -31,4 +32,6 @@ public sealed interface RoutingDecision
         }
     }
 
+
+    record Done(@Nullable Object result) implements RoutingDecision {}
 }

@@ -107,7 +107,8 @@ public class LlmSelectedRouting<T> implements RoutingStrategy<T> {
             return new RoutingDecision.Unresolvable("Could not parse agent name from LLM response: " + text);
         }
         if ("done".equalsIgnoreCase(agentName)) {
-            return new RoutingDecision.Unresolvable("LLM indicated task is complete");
+            var reason = extractReason(text);
+            return new RoutingDecision.Done(reason);
         }
         var reason = extractReason(text);
         for (int i = 0; i < candidates.size(); i++) {

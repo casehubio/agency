@@ -428,4 +428,27 @@ class AbstractExecutionDriverTest {
             assertThat(completed.result()).isEqualTo("answer-A");
         }
     }
+
+    @Nested
+    class SupervisorDone {
+
+        @Test
+        void routingDoneCompletesSuccessfully() {
+            var model = new ExecutionModel<String>(
+                    ctx -> new RoutingDecision.Done("task complete"),
+                    new IdentityDecomposition<>(),
+                    new OnExplicitDispatch<>(),
+                    new PassThrough<>(),
+                    new MaxIterationsTermination<>(10),
+                    () -> List.of(),
+                    FailurePolicy.defaults(),
+                    List.of(), "test");
+
+            var result = new OrchestratedDriver<String>()
+                                 .execute(model, "ctx").await().indefinitely();
+
+            assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+            assertThat(((ExecutionResult.Completed) result).result()).isEqualTo("task complete");
+        }
+    }
 }
