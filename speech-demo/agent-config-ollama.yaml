@@ -1,0 +1,13 @@
+providers:
+  - vendor: ollama
+    default-model: qwen3.5:4b
+defaults:
+  backend: ollama
+pools:
+  voice:
+    agent-id: speech-demo
+    backend: ollama
+    max-active: 3
+    salience: 2
+    clearing:
+      policy: every-call
