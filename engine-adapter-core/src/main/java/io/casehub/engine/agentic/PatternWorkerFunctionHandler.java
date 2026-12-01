@@ -69,16 +69,16 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
   @Override
   @SuppressWarnings("unchecked")
   public HandlerResult execute(
-      Worker worker,
-      Capability capability,
-      Object inputData,
-      WorkerContext context,
-      ExecutionMetadata metadata) {
+          Worker worker,
+          Capability capability,
+          Object inputData,
+          WorkerContext context,
+          ExecutionMetadata metadata) {
     var patternFn = (PatternWorkerFunction) worker.function();
     int timeoutMs = worker.executionPolicy().timeoutMs() != null
-        ? worker.executionPolicy().timeoutMs() : 30_000;
+                    ? worker.executionPolicy().timeoutMs() : 30_000;
     WorkerRuntime runtime =
-        workerRuntimeFactory.create(context.caseId(), metadata.workerName(), context);
+            workerRuntimeFactory.create(context.caseId(), metadata.workerName(), context);
 
     int effectiveTimeoutMs = resolveTimeout(patternFn, timeoutMs);
 
@@ -87,16 +87,16 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
     io.casehub.engine.plan.execution.PatternExecutionCheckpoint checkpoint = null;
     if (patternFn.checkpointingEnabled() && metadata.tenancyId() != null) {
       checkpoint =
-          checkpointStore
-              .findLatest(context.caseId(), metadata.workerName(), metadata.tenancyId())
-              .orElse(null);
+              checkpointStore
+                      .findLatest(context.caseId(), metadata.workerName(), metadata.tenancyId())
+                      .orElse(null);
     }
 
     ExecutionModel<?> baseModel;
     if (patternFn.checkpointingEnabled() && metadata.tenancyId() != null) {
       var listener =
-          new CheckpointingListener(
-              context.caseId(), metadata.workerName(), metadata.tenancyId(), checkpointStore::save);
+              new CheckpointingListener(
+                      context.caseId(), metadata.workerName(), metadata.tenancyId(), checkpointStore::save);
       baseModel = addListener(patternFn.model(), listener);
     } else {
       baseModel = patternFn.model();
@@ -111,32 +111,37 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
 
     var useResumableDriver = checkpoint != null && patternFn.rootTask() == null;
     var driver =
-        useResumableDriver
+            useResumableDriver
             ? new ResumableDriver<>(invoker, checkpoint)
             : new OrchestratedDriver<>(invoker);
 
+    var             exec = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
     ExecutionResult result;
-    try (var exec = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+    try {
       var future =
-          exec.submit(
-              () -> {
-                if (patternFn.rootTask() != null) {
-                  return executeHtn(patternFn, effectiveModel, invoker, inputData);
-                }
-                return executeStandard(patternFn, effectiveModel, driver, inputData);
-              });
+              exec.submit(
+                      () -> {
+                        if (patternFn.rootTask() != null) {
+                          return executeHtn(patternFn, effectiveModel, invoker, inputData);
+                        }
+                        return executeStandard(patternFn, effectiveModel, driver, inputData);
+                      });
       result = future.get(effectiveTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
     } catch (java.util.concurrent.TimeoutException e) {
       driver.cancel();
+      exec.shutdownNow();
       return new HandlerResult(
-          WorkerResult.expired("Pattern execution exceeded time budget"),
-          patternMetadata(patternFn));
+              WorkerResult.expired("Pattern execution exceeded time budget"),
+              patternMetadata(patternFn));
     } catch (Exception e) {
       driver.cancel();
+      exec.shutdownNow();
       var cause = e instanceof java.util.concurrent.ExecutionException ? e.getCause() : e;
       return new HandlerResult(
-          WorkerResult.failed("Pattern execution failed: " + cause.getMessage()),
-          patternMetadata(patternFn));
+              WorkerResult.failed("Pattern execution failed: " + cause.getMessage()),
+              patternMetadata(patternFn));
+    } finally {
+      exec.shutdown();
     }
 
     return new HandlerResult(toWorkerResult(result), patternMetadata(patternFn));

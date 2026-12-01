@@ -326,8 +326,42 @@ class PatternWorkerFunctionHandlerTest {
         assertThat(result.result().outcome()).isInstanceOf(WorkerOutcome.Success.class);
     }
 
+  @Test
+  void timeoutReturnsWithinBound() {
+    var agent =
+            AgentRef.external(
+                    "hang",
+                    ctx -> {
+                      try {
+                        Thread.sleep(10_000);
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                      }
+                      return CompletableFuture.completedFuture(
+                              AgentResult.success(null, Map.of("done", true)));
+                    });
 
-    private static final Capability CAP = Capability.of("cap", "{}", "{}");
+    ExecutionModel<Map<String, Object>> model =
+            Patterns.<Map<String, Object>>sequence().agents(agent).build();
+
+    var constraints =
+            io.casehub.engine.plan.PlanningConstraints.of(java.time.Duration.ofMillis(200), null);
+    var fn      = new PatternWorkerFunction(model, PatternType.SEQUENCE, false, constraints);
+    var context = mock(WorkerContext.class);
+    when(context.caseId()).thenReturn(UUID.randomUUID());
+    var metadata = new ExecutionMetadata("test-worker", null);
+
+    long          start   = System.nanoTime();
+    HandlerResult result  = handler.execute(workerOf(fn, 60000), CAP, Map.of(), context, metadata);
+    long          elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+    assertThat(result.result().outcome()).isNotInstanceOf(WorkerOutcome.Success.class);
+    assertThat(elapsed).as("handler should return within 2s, not block on hung agent")
+                       .isLessThan(2000);
+  }
+
+
+  private static final Capability CAP = Capability.of("cap", "{}", "{}");
 
     private static Worker workerOf(PatternWorkerFunction fn, int timeoutMs) {
         return new Worker("test-worker", Set.of("cap"), fn,
