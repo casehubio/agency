@@ -16,13 +16,14 @@
 package io.casehub.engine.agentic.judgment;
 
 import io.casehub.api.model.JudgmentTarget;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.engine.common.internal.event.JudgmentCompletedEvent;
 import io.casehub.engine.common.spi.JudgmentPayload;
 import io.casehub.engine.common.spi.JudgmentRequest;
 import io.casehub.engine.common.spi.JudgmentResponse;
 import io.casehub.engine.common.spi.JudgmentScheduleRequest;
 import io.casehub.engine.common.spi.JudgmentScheduler;
+import io.casehub.platform.agent.AgentProvider;
+
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -48,32 +49,43 @@ public class LlmJudgmentScheduler implements JudgmentScheduler {
         "LlmJudgmentScheduler does not handle legacy JudgmentScheduleRequest — skipping");
   }
 
-  @Override
-  public void schedule(JudgmentRequest request) {
-    if (!(request.payload() instanceof JudgmentPayload.BindingPayload bp)) {
-      LOG.log(System.Logger.Level.DEBUG, () ->
-          "LlmJudgmentScheduler skipping non-binding payload: caseId=" + request.caseId());
-      return;
-    }
+    @Override
+    public void schedule(JudgmentRequest request) {
+        if (!(request.payload() instanceof JudgmentPayload.BindingPayload bp)) {
+            LOG.log(System.Logger.Level.DEBUG, () ->
+                                                       "LlmJudgmentScheduler skipping non-binding payload: caseId=" + request.caseId());
+            return;
+        }
 
-    if (agentProvider.isEmpty()) {
-      LOG.log(System.Logger.Level.WARNING, () ->
-          "No AgentProvider on classpath — cannot schedule LLM judgment for caseId=" + request.caseId()
-              + " binding=" + request.bindingName());
-      return;
-    }
+        if (agentProvider.isEmpty()) {
+            LOG.log(System.Logger.Level.WARNING, () ->
+                                                         "No AgentProvider on classpath — cannot schedule LLM judgment for caseId=" + request.caseId()
+                                                         + " binding=" + request.bindingName());
+            return;
+        }
 
-    Thread.startVirtualThread(
-        () -> {
-          try {
-            executeLlmJudgment(request, bp);
-          } catch (Exception e) {
-            LOG.log(System.Logger.Level.ERROR,
-                "LLM judgment failed for caseId=" + request.caseId()
-                    + " binding=" + request.bindingName(), e);
-          }
-        });
-  }
+        Thread.startVirtualThread(
+                () -> {
+                    try {
+                        executeLlmJudgment(request, bp);
+                    } catch (Exception e) {
+                        LOG.log(System.Logger.Level.ERROR,
+                                "LLM judgment failed for caseId=" + request.caseId()
+                                + " binding=" + request.bindingName(), e);
+                        var errorResponse = new JudgmentResponse(
+                                request.caseId(),
+                                request.bindingName(),
+                                request.tenancyId(),
+                                "REJECT LLM judgment failed: " + e.getMessage(),
+                                Map.of("error", e.getMessage() != null ? e.getMessage() : e.getClass().getName()),
+                                "llm",
+                                "llm");
+                        judgmentCompletedPublisher.accept(
+                                new JudgmentCompletedEvent(
+                                        request.caseId(), request.bindingName(), request.tenancyId(), errorResponse));
+                    }
+                });
+    }
 
   private void executeLlmJudgment(JudgmentRequest request, JudgmentPayload.BindingPayload bp) {
     JudgmentTarget target = bp.target();
