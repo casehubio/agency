@@ -50,7 +50,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
         assertThat(bridge.isBound()).isTrue();
 
         bridge.onSwarmInitialised(CASE_ID, PROGRESS);
@@ -69,7 +69,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         var role = new DetectedRole("role-1", Set.of("a1"), BehavioralFingerprint.EMPTY, List.of("f1"), 3, 0.1);
         bridge.onRoleChanged(CASE_ID, List.of(role), PROGRESS);
@@ -88,7 +88,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         var team = new DetectedTeam("team-1", Set.of("a1", "a2"), Set.of(), 0.8, 2);
         bridge.onTeamChanged(CASE_ID, List.of(team), PROGRESS);
@@ -107,7 +107,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         bridge.onProgressUpdated(CASE_ID, PROGRESS);
 
@@ -124,7 +124,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         bridge.onMemberCompleted(CASE_ID, "agent-42");
 
@@ -142,7 +142,7 @@ class SwarmCoordinationListenerBridgeTest {
         source.subscribe(received::add);
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         bridge.onProvisioningChanged(CASE_ID, 5, 10);
 
@@ -153,13 +153,55 @@ class SwarmCoordinationListenerBridgeTest {
     }
 
     @Test
+    void eventCarriesCaseIdNotZero() {
+        var context = new SwarmContext();
+        var source = new SwarmEventSource(context);
+        var received = new ArrayList<DriverEvent>();
+        source.subscribe(received::add);
+
+        var bridge = new SwarmCoordinationListenerBridge();
+        bridge.bind(CASE_ID, source);
+
+        bridge.onSwarmInitialised(CASE_ID, PROGRESS);
+
+        var event = (SwarmCoordinationEvent.SwarmInitialised) received.get(0).payload();
+        assertThat(event.swarmId()).isEqualTo(CASE_ID);
+    }
+
+    @Test
+    void twoCasesRouteToOwnSources() {
+        var caseA = UUID.randomUUID();
+        var caseB = UUID.randomUUID();
+        var ctxA = new SwarmContext();
+        var ctxB = new SwarmContext();
+        var sourceA = new SwarmEventSource(ctxA);
+        var sourceB = new SwarmEventSource(ctxB);
+        var receivedA = new ArrayList<DriverEvent>();
+        var receivedB = new ArrayList<DriverEvent>();
+        sourceA.subscribe(receivedA::add);
+        sourceB.subscribe(receivedB::add);
+
+        var bridge = new SwarmCoordinationListenerBridge();
+        bridge.bind(caseA, sourceA);
+        bridge.bind(caseB, sourceB);
+
+        bridge.onProgressUpdated(caseA, PROGRESS);
+        bridge.onMemberCompleted(caseB, "agent-x");
+
+        assertThat(receivedA).hasSize(1);
+        assertThat(receivedA.get(0).payload()).isInstanceOf(SwarmCoordinationEvent.ProgressUpdated.class);
+        assertThat(receivedB).hasSize(1);
+        assertThat(receivedB.get(0).payload()).isInstanceOf(SwarmCoordinationEvent.MemberCompleted.class);
+    }
+
+    @Test
     void doesNotPropagateExceptionsFromEventSource() {
         var context = new SwarmContext();
         var source = new SwarmEventSource(context);
         source.subscribe(e -> { throw new RuntimeException("subscriber failure"); });
 
         var bridge = new SwarmCoordinationListenerBridge();
-        bridge.bind(source);
+        bridge.bind(CASE_ID, source);
 
         assertThatNoException().isThrownBy(() ->
                 bridge.onProgressUpdated(CASE_ID, PROGRESS));
