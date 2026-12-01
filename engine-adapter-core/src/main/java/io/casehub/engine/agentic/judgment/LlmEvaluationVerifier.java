@@ -15,11 +15,12 @@
  */
 package io.casehub.engine.agentic.judgment;
 
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.api.spi.judgment.Evidence;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.api.spi.judgment.VerificationContext;
 import io.casehub.api.spi.judgment.VerificationResult;
+import io.casehub.platform.agent.AgentProvider;
+
 import java.util.Optional;
 
 public class LlmEvaluationVerifier implements JudgmentVerifier {
@@ -53,54 +54,66 @@ public class LlmEvaluationVerifier implements JudgmentVerifier {
     }
   }
 
-  private VerificationResult evaluate(VerificationContext context) {
-    String evaluationPrompt = buildEvaluationPrompt(context);
-    String evaluation = AgentText.invoke(
-        agentProvider.get(),
-        "You are a judgment quality evaluator. Assess whether the response adequately "
-            + "addresses the judgment prompt. Respond with ACCEPT if the response is adequate, "
-            + "or REJECT followed by a brief reason if it is not. "
-            + "Only respond with one of these two formats.",
-        evaluationPrompt).trim();
+    private VerificationResult evaluate(VerificationContext context) {
+        String evaluationPrompt = buildEvaluationPrompt(context);
+        String evaluation = AgentText.invoke(
+                agentProvider.get(),
+                "You are a judgment quality evaluator. Assess whether the response adequately "
+                + "addresses the judgment prompt. Respond with ACCEPT if the response is adequate, "
+                + "or REJECT followed by a brief reason if it is not. "
+                + "Only respond with one of these two formats.",
+                evaluationPrompt).trim();
 
-    if (evaluation.toUpperCase().startsWith("ACCEPT")) {
-      return new VerificationResult.Accepted();
+        String upper = evaluation.toUpperCase(java.util.Locale.ROOT);
+        if (upper.startsWith("ACCEPT")) {
+            return new VerificationResult.Accepted();
+        }
+
+        String reason;
+        if (upper.startsWith("REJECT")) {
+            int i = 6;
+            while (i < evaluation.length() && Character.isLetter(evaluation.charAt(i))) {
+                i++;
+            }
+            reason = evaluation.substring(i).trim();
+            if (!reason.isEmpty() && (reason.charAt(0) == ':' || reason.charAt(0) == '-')) {
+                reason = reason.substring(1).trim();
+            }
+        } else {
+            reason = evaluation;
+        }
+
+        return new VerificationResult.Rejected(
+                reason.isEmpty() ? "LLM evaluation rejected the response" : reason);
     }
 
-    String reason =
-        evaluation.toUpperCase().startsWith("REJECT")
-            ? evaluation.substring(Math.min(7, evaluation.length())).trim()
-            : evaluation;
+    private String buildEvaluationPrompt(VerificationContext context) {
+        StringBuilder sb = new StringBuilder();
+        if (context.target() != null && context.target().prompt() != null) {
+            sb.append("Original judgment prompt: ").append(context.target().prompt()).append("\n\n");
+        }
+        sb.append("Response decision: ").append(context.decision()).append("\n\n");
 
-    return new VerificationResult.Rejected(
-        reason.isEmpty() ? "LLM evaluation rejected the response" : reason);
-  }
+        if (!context.evidence().isEmpty()) {
+            sb.append("Evidence provided:\n");
+            for (Evidence e : context.evidence()) {
+                sb.append("  - ")
+                  .append(e.name())
+                  .append(" (")
+                  .append(e.type())
+                  .append("): ")
+                  .append(e.content())
+                  .append("\n");
+            }
+        }
 
-  private String buildEvaluationPrompt(VerificationContext context) {
-    StringBuilder sb = new StringBuilder();
-    sb.append("Original judgment prompt: ").append(context.target().prompt()).append("\n\n");
-    sb.append("Response decision: ").append(context.decision()).append("\n\n");
+        if (context.target() != null && !context.target().evidenceRequirements().isEmpty()) {
+            sb.append("\nRequired evidence:\n");
+            for (String req : context.target().evidenceRequirements()) {
+                sb.append("  - ").append(req).append("\n");
+            }
+        }
 
-    if (!context.evidence().isEmpty()) {
-      sb.append("Evidence provided:\n");
-      for (Evidence e : context.evidence()) {
-        sb.append("  - ")
-            .append(e.name())
-            .append(" (")
-            .append(e.type())
-            .append("): ")
-            .append(e.content())
-            .append("\n");
-      }
+        return sb.toString();
     }
-
-    if (!context.target().evidenceRequirements().isEmpty()) {
-      sb.append("\nRequired evidence:\n");
-      for (String req : context.target().evidenceRequirements()) {
-        sb.append("  - ").append(req).append("\n");
-      }
-    }
-
-    return sb.toString();
-  }
 }

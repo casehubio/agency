@@ -16,13 +16,14 @@
 package io.casehub.engine.agentic;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.api.spi.WorkerFunctionProvider;
 import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.api.spi.judgment.EvidenceRequirement;
 import io.casehub.api.spi.judgment.EvidenceType;
-import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.engine.agentic.judgment.PatternJudgmentConfig;
 import io.casehub.worker.api.WorkerFunction;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -70,12 +71,14 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
   }
 
   private PatternJudgmentConfig parseJudgmentConfig(JsonNode judgmentNode) {
-    String prompt = judgmentNode.path("prompt").asText(null);
+    String  prompt    = judgmentNode.path("prompt").asText(null);
     boolean afterStep = judgmentNode.path("afterStep").asBoolean(false);
 
-    CallerConfig callerConfig = null;
+    CallerConfig callerConfig;
     if (judgmentNode.has("caller")) {
       callerConfig = parseCallerConfig(judgmentNode.get("caller"));
+    } else {
+      callerConfig = new CallerConfig.Llm(null, null, null);
     }
 
     String verifier = judgmentNode.path("verifier").asText(null);
@@ -84,10 +87,10 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
     if (judgmentNode.has("evidence") && judgmentNode.get("evidence").isArray()) {
       for (JsonNode req : judgmentNode.get("evidence")) {
         evidenceRequirements.add(
-            new EvidenceRequirement(
-                req.path("name").asText(),
-                EvidenceType.valueOf(req.path("type").asText()),
-                req.path("required").asBoolean(false)));
+                new EvidenceRequirement(
+                        req.path("name").asText(),
+                        EvidenceType.valueOf(req.path("type").asText()),
+                        req.path("required").asBoolean(false)));
       }
     }
 
@@ -100,20 +103,18 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
     return new PatternJudgmentConfig(prompt, callerConfig, verifier, evidenceRequirements, mode, afterStep);
   }
 
-  private CallerConfig parseCallerConfig(JsonNode callerNode) {
-    String type = callerNode.path("type").asText("llm");
-    return switch (type) {
-      case "llm" ->
-          new CallerConfig.Llm(
-              callerNode.path("model").asText(null),
-              callerNode.path("modelName").asText(null),
-              callerNode.path("systemPrompt").asText(null));
-      case "a2a" ->
-          new CallerConfig.A2A(
-              callerNode.path("endpoint").asText(null),
-              callerNode.path("skill").asText(null),
-              callerNode.path("streaming").asBoolean(false));
-      default -> new CallerConfig.Any();
-    };
-  }
+    private CallerConfig parseCallerConfig(JsonNode callerNode) {
+        String type = callerNode.path("type").asText("llm");
+        return switch (type) {
+            case "llm" -> new CallerConfig.Llm(
+                    callerNode.path("model").asText(null),
+                    callerNode.path("modelName").asText(null),
+                    callerNode.path("systemPrompt").asText(null));
+            case "a2a" -> new CallerConfig.A2A(
+                    callerNode.path("endpoint").asText(null),
+                    callerNode.path("skill").asText(null),
+                    callerNode.path("streaming").asBoolean(false));
+            default -> throw new IllegalArgumentException("Unsupported judgment caller type: " + type);
+        };
+    }
 }

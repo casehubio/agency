@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.api.spi.judgment.VerificationContext;
 import io.casehub.api.spi.judgment.VerificationResult;
+
 import java.util.List;
 
 public class SchemaValidationVerifier implements JudgmentVerifier {
@@ -31,28 +32,32 @@ public class SchemaValidationVerifier implements JudgmentVerifier {
     return "schema-validation";
   }
 
-  @Override
-  public VerificationResult verify(VerificationContext context) {
-    if (context.decision() == null) {
-      return new VerificationResult.Rejected("Decision is null");
-    }
+    @Override
+    public VerificationResult verify(VerificationContext context) {
+        if (context.decision() == null) {
+            return new VerificationResult.Rejected("Decision is null");
+        }
 
-    Class<?> resolutionType = context.target().resolutionType();
-    if (resolutionType == null) {
-      return new VerificationResult.Accepted();
-    }
+        if (context.target() == null) {
+            return new VerificationResult.Accepted();
+        }
 
-    try {
-      JsonNode decisionNode = MAPPER.readTree(context.decision());
-      if (decisionNode.isNull() || decisionNode.isMissingNode()) {
-        return new VerificationResult.Rejected("Decision serializes to null");
-      }
-      MAPPER.treeToValue(decisionNode, resolutionType);
-      return new VerificationResult.Accepted();
-    } catch (Exception e) {
-      return new VerificationResult.InsufficientEvidence(
-          "Decision does not conform to resolution type " + resolutionType.getSimpleName(),
-          List.of(resolutionType.getSimpleName() + ": " + e.getMessage()));
+        Class<?> resolutionType = context.target().resolutionType();
+        if (resolutionType == null) {
+            return new VerificationResult.Accepted();
+        }
+
+        try {
+            JsonNode decisionNode = MAPPER.readTree(context.decision());
+            if (decisionNode.isNull() || decisionNode.isMissingNode()) {
+                return new VerificationResult.Rejected("Decision serializes to null");
+            }
+            MAPPER.treeToValue(decisionNode, resolutionType);
+            return new VerificationResult.Accepted();
+        } catch (Exception e) {
+            return new VerificationResult.InsufficientEvidence(
+                    "Decision does not conform to resolution type " + resolutionType.getSimpleName(),
+                    List.of(resolutionType.getSimpleName() + ": " + e.getMessage()));
+        }
     }
-  }
 }

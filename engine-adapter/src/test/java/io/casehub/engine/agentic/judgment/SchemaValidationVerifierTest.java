@@ -1,14 +1,15 @@
 package io.casehub.engine.agentic.judgment;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import io.casehub.api.model.JudgmentTarget;
 import io.casehub.api.spi.judgment.VerificationContext;
 import io.casehub.api.spi.judgment.VerificationResult;
+import org.junit.jupiter.api.Test;
+
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class SchemaValidationVerifierTest {
 
@@ -59,4 +60,13 @@ class SchemaValidationVerifierTest {
     var result = verifier.verify(ctx);
     assertThat(result).isInstanceOf(VerificationResult.InsufficientEvidence.class);
   }
+
+    @Test
+    void acceptsWhenTargetIsNull() {
+        var ctx = new VerificationContext(
+                UUID.randomUUID(), "t1", "b1", null, Map.of(), null, "approve", List.of(), null, null);
+
+        assertThat(verifier.verify(ctx)).isInstanceOf(VerificationResult.Accepted.class);
+    }
+
 }
