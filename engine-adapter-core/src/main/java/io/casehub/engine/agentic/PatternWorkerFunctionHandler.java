@@ -98,7 +98,8 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
       if (checkpoint != null) {
         listener = new CheckpointingListener(
             context.caseId(), metadata.workerName(), metadata.tenancyId(),
-            checkpointStore::save, checkpoint.completedIterations(), checkpoint.results());
+            checkpointStore::save, checkpoint.completedIterations(), checkpoint.results(),
+            checkpoint.driverState());
       } else {
         listener = new CheckpointingListener(
             context.caseId(), metadata.workerName(), metadata.tenancyId(),

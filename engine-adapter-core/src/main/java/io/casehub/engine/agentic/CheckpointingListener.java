@@ -71,6 +71,7 @@ public class CheckpointingListener implements ExecutionEventListener {
         this.deleteFn  = deleteFn;
     }
 
+    @SuppressWarnings("unchecked")
     public CheckpointingListener(
             UUID caseId,
             String patternId,
@@ -82,6 +83,25 @@ public class CheckpointingListener implements ExecutionEventListener {
         this.completedIterations = initialIterations;
         this.allResults.addAll(initialResults);
     }
+
+    @SuppressWarnings("unchecked")
+    public CheckpointingListener(
+            UUID caseId,
+            String patternId,
+            String tenancyId,
+            BiConsumer<PatternExecutionCheckpoint, String> persistFn,
+            int initialIterations,
+            List<AgentResultRecord> initialResults,
+            Map<String, Object> driverState) {
+        this(caseId, patternId, tenancyId, persistFn, initialIterations, initialResults);
+        if (driverState != null) {
+            var ac = (Map<String, Integer>) driverState.get("activationCounts");
+            if (ac != null) {this.activationCounts.putAll(ac);}
+            var ic = (Map<String, Integer>) driverState.get("consecutiveIdleCounts");
+            if (ic != null) {this.consecutiveIdleCounts.putAll(ic);}
+        }
+    }
+
 
     @Override
     public void onActivation(AgentRef agent, boolean activated) {

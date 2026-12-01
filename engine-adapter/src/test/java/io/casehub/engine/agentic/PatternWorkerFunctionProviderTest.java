@@ -15,13 +15,13 @@
  */
 package io.casehub.engine.agentic;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.casehub.agency.orchestration.execution.PatternType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class PatternWorkerFunctionProviderTest {
 
@@ -120,4 +120,24 @@ class PatternWorkerFunctionProviderTest {
     assertThat(fn.planningConstraints()).isNotNull();
     assertThat(fn.planningConstraints().costBudgets()).containsEntry("tokens", 3000);
   }
+
+    @Test
+    void buildsModelFromAgentList() {
+        ObjectNode node    = mapper.createObjectNode();
+        ObjectNode pattern = node.putObject("pattern");
+        pattern.put("type", "sequence");
+        var agents = pattern.putArray("agents");
+        agents.addObject().put("name", "researcher");
+        agents.addObject().put("name", "writer");
+
+        var fn = (PatternWorkerFunction) provider.create(node);
+        assertThat(fn.model()).isNotNull();
+        assertThat(fn.patternType()).isEqualTo(PatternType.SEQUENCE);
+        assertThat(fn.model().candidateSupplier().get()).hasSize(2);
+        assertThat(fn.model().candidateSupplier().get().get(0).ref().name()).isEqualTo("researcher");
+        assertThat(fn.model().candidateSupplier().get().get(1).ref().name()).isEqualTo("writer");
+        assertThat(fn.model().routing()).isInstanceOf(
+                io.casehub.agency.orchestration.routing.SequentialRouting.class);
+    }
+
 }
