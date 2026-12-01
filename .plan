@@ -1,16 +1,16 @@
-# Work Plan — issue-586-completion-semantics-drain
+# Work Plan — issue-571-swarm-topology-fixes
 
 ## State
-branch: 
+branch: issue-571-swarm-topology-fixes
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: 
+covers: casehubio/agency#583
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
 status: drained
 
 ## Queue
-- [x] casehubio/agency#586 — Issue #586
+- [ ] casehubio/agency#583 — Issue #583 ← active
