@@ -91,6 +91,38 @@ class GraduationStateTest {
     }
 
     @Test
+    void single_violation_does_not_downgrade_on_subsequent_success() {
+        var state = new GraduationState(
+                Map.of("agent-1", DecisionScope.FULL_AUTONOMY), 5);
+        state.recordFeedback("agent-1", FeedbackSignal.SCOPE_VIOLATION);
+        assertThat(state.scopeFor("agent-1")).isEqualTo(DecisionScope.TASK_ADAPTATION);
+        state.recordFeedback("agent-1", FeedbackSignal.SUCCESS);
+        assertThat(state.scopeFor("agent-1")).isEqualTo(DecisionScope.TASK_ADAPTATION);
+    }
+
+    @Test
+    void forceScope_affects_only_targeted_agent() {
+        var state = new GraduationState(
+                Map.of("agent-1", DecisionScope.STIMULUS_DRIVEN,
+                       "agent-2", DecisionScope.STIMULUS_DRIVEN), 5);
+        state.forceScope("agent-1", DecisionScope.TASK_ADAPTATION);
+        state.upgrade("agent-2");
+        assertThat(state.scopeFor("agent-2")).isEqualTo(DecisionScope.TASK_ADAPTATION);
+        state.upgrade("agent-2");
+        assertThat(state.scopeFor("agent-2")).isEqualTo(DecisionScope.FULL_AUTONOMY);
+    }
+
+    @Test
+    void signal_list_stays_bounded() {
+        var state = new GraduationState(
+                Map.of("agent-1", DecisionScope.FULL_AUTONOMY), 3);
+        for (int i = 0; i < 100; i++) {
+            state.recordFeedback("agent-1", FeedbackSignal.SUCCESS);
+        }
+        assertThat(state.signalCount("agent-1")).isLessThanOrEqualTo(3);
+    }
+
+    @Test
     void sustained_failure_downgrades_scope() {
         var state = new GraduationState(
                 Map.of("agent-1", DecisionScope.FULL_AUTONOMY), 4);
