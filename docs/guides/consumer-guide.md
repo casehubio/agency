@@ -337,9 +337,9 @@ Compositional agentic orchestration framework -- ten sub-packages implementing f
 
 | Class | Type | What it does |
 |-------|------|-------------|
-| `RoutingStrategy<T>` | interface | SPI: `route(RoutingContext<T>) -> Uni<RoutingDecision>` |
-| `RoutingContext<T>` | record | Context: `task` (String), `candidates` (List<RoutingCandidate>), `state` (T) |
-| `RoutingDecision` | sealed interface | Three outcomes: `Selected(agents, reason)`, `Unresolvable(reason)`, `Escalate(reason)` |
+| `RoutingStrategy<T>` | interface | SPI: `route(RoutingContext<T>) -> RoutingDecision` |
+| `RoutingContext<T>` | record | Context: `task` (String), `candidates` (List<RoutingCandidate>), `state` (T), `iteration` (int — zero-based loop counter for stateless strategies) |
+| `RoutingDecision` | sealed interface | Five outcomes: `Selected(agents, reason)`, `Unresolvable(reason)`, `Escalate(reason)`, `SwarmAssignment(agents, teams, strategy, reason)`, `Done(result)` — `Done` signals the routing strategy considers the task complete (e.g. LLM supervisor) |
 | `Routing` | final class | Factory: `firstMatch(Predicate)`, `roundRobin()`, `sequential()`, `llmSelected(AgentProvider)` |
 | `FirstMatchRouting<T>` | class | Selects first candidate matching a predicate |
 | `RoundRobinRouting<T>` | class | Stateless — cycles through candidates using `RoutingContext.iteration()` modulo candidate count |

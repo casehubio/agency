@@ -62,7 +62,7 @@ Tests for agency-core live in `agency-core/src/test/java`, mirroring the source 
 
 1. **Route** -- invoke `RoutingStrategy.route()` with current candidates and state; `RoutingContext` carries the iteration count so strategies can be stateless
 2. **Activate** -- evaluate `ActivationRule.shouldActivate()` for each selected agent
-3. **Dispatch** -- invoke agents via `AgentInvoker`; `ComposedAgent` is intercepted by the driver to propagate the invoker and cancel chain; PARALLEL/VOTING/SWARM patterns dispatch concurrently via virtual threads
+3. **Dispatch** -- invoke agents via `AgentInvoker`; `ComposedAgent` is intercepted by the driver to propagate the invoker and cancel chain (when no custom `ExecutionBackend` is configured — backends control their own invoker and cancel lifecycle); PARALLEL/VOTING/SWARM patterns dispatch concurrently via virtual threads
 4. **Aggregate** -- run `AggregationStrategy.aggregate()` on collected results
 5. **Terminate** -- evaluate `TerminationCondition.evaluate()` to decide Continue/Complete/Failed/Escalate
 
