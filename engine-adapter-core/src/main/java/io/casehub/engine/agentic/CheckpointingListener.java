@@ -21,6 +21,7 @@ import io.casehub.agency.orchestration.execution.ExecutionEventListener;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
 import io.casehub.engine.plan.execution.AgentResultRecord;
 import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,71 +32,103 @@ import java.util.function.BiConsumer;
 
 public class CheckpointingListener implements ExecutionEventListener {
 
-  private final UUID caseId;
-  private final String patternId;
-  private final String tenancyId;
-  private final BiConsumer<PatternExecutionCheckpoint, String> persistFn;
-
-  private final List<AgentResultRecord> allResults = new ArrayList<>();
-  private final Map<String, Integer> activationCounts = new HashMap<>();
-  private final Map<String, Integer> consecutiveIdleCounts = new HashMap<>();
-  private int completedIterations = 0;
-
-  public CheckpointingListener(
-      UUID caseId,
-      String patternId,
-      String tenancyId,
-      BiConsumer<PatternExecutionCheckpoint, String> persistFn) {
-    this.caseId = caseId;
-    this.patternId = patternId;
-    this.tenancyId = tenancyId;
-    this.persistFn = persistFn;
-  }
-
-  @Override
-  public void onActivation(AgentRef agent, boolean activated) {
-    String name = agent.name();
-    if (activated) {
-      activationCounts.merge(name, 1, Integer::sum);
-      consecutiveIdleCounts.put(name, 0);
-    } else {
-      consecutiveIdleCounts.merge(name, 1, Integer::sum);
+    @FunctionalInterface
+    public interface DeleteFn {
+        void delete(UUID caseId, String patternId, String tenancyId);
     }
-  }
 
-  @Override
-  public void onAgentResult(AgentResult result) {
-    allResults.add(
-        AgentResultRecord.of(
-            result.agent().name(),
-            result.output(),
-            result.duration().toMillis(),
-            result.status().name()));
-  }
+    private static final DeleteFn NOOP_DELETE = (c, p, t) -> {};
 
-  @Override
-  public void onTermination(TerminationDecision decision) {
-    if (decision instanceof TerminationDecision.Continue) {
-      completedIterations++;
-      writeCheckpoint();
+    private final UUID                                           caseId;
+    private final String                                         patternId;
+    private final String                                         tenancyId;
+    private final BiConsumer<PatternExecutionCheckpoint, String> persistFn;
+    private final DeleteFn                                       deleteFn;
+
+    private final List<AgentResultRecord> allResults            = new ArrayList<>();
+    private final Map<String, Integer>    activationCounts      = new HashMap<>();
+    private final Map<String, Integer>    consecutiveIdleCounts = new HashMap<>();
+    private       int                     completedIterations   = 0;
+
+    public CheckpointingListener(
+            UUID caseId,
+            String patternId,
+            String tenancyId,
+            BiConsumer<PatternExecutionCheckpoint, String> persistFn) {
+        this(caseId, patternId, tenancyId, persistFn, NOOP_DELETE);
     }
-  }
 
-  private void writeCheckpoint() {
-    var driverState =
-        Map.<String, Object>of(
-            "activationCounts", Map.copyOf(activationCounts),
-            "consecutiveIdleCounts", Map.copyOf(consecutiveIdleCounts));
-    var checkpoint =
-        new PatternExecutionCheckpoint(
-            caseId,
-            patternId,
-            completedIterations,
-            List.copyOf(allResults),
-            Set.of(),
-            null,
-            0,
-            driverState);
-    persistFn.accept(checkpoint, tenancyId);
-  }
+    public CheckpointingListener(
+            UUID caseId,
+            String patternId,
+            String tenancyId,
+            BiConsumer<PatternExecutionCheckpoint, String> persistFn,
+            DeleteFn deleteFn) {
+        this.caseId    = caseId;
+        this.patternId = patternId;
+        this.tenancyId = tenancyId;
+        this.persistFn = persistFn;
+        this.deleteFn  = deleteFn;
+    }
+
+    public CheckpointingListener(
+            UUID caseId,
+            String patternId,
+            String tenancyId,
+            BiConsumer<PatternExecutionCheckpoint, String> persistFn,
+            int initialIterations,
+            List<AgentResultRecord> initialResults) {
+        this(caseId, patternId, tenancyId, persistFn, NOOP_DELETE);
+        this.completedIterations = initialIterations;
+        this.allResults.addAll(initialResults);
+    }
+
+    @Override
+    public void onActivation(AgentRef agent, boolean activated) {
+        String name = agent.name();
+        if (activated) {
+            activationCounts.merge(name, 1, Integer::sum);
+            consecutiveIdleCounts.put(name, 0);
+        } else {
+            consecutiveIdleCounts.merge(name, 1, Integer::sum);
+        }
+    }
+
+    @Override
+    public void onAgentResult(AgentResult result) {
+        allResults.add(
+                AgentResultRecord.of(
+                        result.agent().name(),
+                        result.output(),
+                        result.duration().toMillis(),
+                        result.status().name()));
+    }
+
+    @Override
+    public void onTermination(TerminationDecision decision) {
+        if (decision instanceof TerminationDecision.Continue) {
+            completedIterations++;
+            writeCheckpoint();
+        } else {
+            deleteFn.delete(caseId, patternId, tenancyId);
+        }
+    }
+
+    private void writeCheckpoint() {
+        var driverState =
+                Map.<String, Object>of(
+                        "activationCounts", Map.copyOf(activationCounts),
+                        "consecutiveIdleCounts", Map.copyOf(consecutiveIdleCounts));
+        var checkpoint =
+                new PatternExecutionCheckpoint(
+                        caseId,
+                        patternId,
+                        completedIterations,
+                        List.copyOf(allResults),
+                        Set.of(),
+                        null,
+                        0,
+                        driverState);
+        persistFn.accept(checkpoint, tenancyId);
+    }
 }

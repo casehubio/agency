@@ -20,6 +20,7 @@ import io.casehub.api.model.event.CaseHubEventType;
 import io.casehub.engine.common.internal.history.EventLog;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,7 +58,14 @@ public class PatternCheckpointStore {
     return Optional.ofNullable(deserialize(events.get(events.size() - 1)));
   }
 
-  private PatternExecutionCheckpoint deserialize(EventLog eventLog) {
+  public void delete(UUID caseId, String patternId, String tenancyId) {
+    LOG.log(System.Logger.Level.DEBUG,
+            () -> "Checkpoint deletion requested for caseId=" + caseId + " pattern=" + patternId
+                  + " — no-op until EventLogRepository supports delete");
+  }
+
+
+    private PatternExecutionCheckpoint deserialize(EventLog eventLog) {
     try {
       return objectMapper.treeToValue(eventLog.getPayload(), PatternExecutionCheckpoint.class);
     } catch (Exception e) {

@@ -15,18 +15,20 @@
  */
 package io.casehub.engine.agentic;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
 import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+import org.junit.jupiter.api.Test;
+
+import io.casehub.engine.plan.execution.AgentResultRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class CheckpointingListenerTest {
 
@@ -101,6 +103,56 @@ class CheckpointingListenerTest {
     var counts = (Map<String, Integer>) state.get("consecutiveIdleCounts");
     assertThat(counts).containsEntry("a1", 1);
   }
+
+    @Test
+    void resumedListenerPreservePriorResults() {
+        var priorResults = List.of(
+                AgentResultRecord.of("a1", Map.of("step", 1), 100L, "SUCCESS"),
+                AgentResultRecord.of("a2", Map.of("step", 2), 100L, "SUCCESS"));
+
+        var listener = new CheckpointingListener(
+                UUID.randomUUID(),
+                "worker-1",
+                "tenant-1",
+                (checkpoint, tenancyId) -> saved.add(checkpoint),
+                3,
+                priorResults);
+
+        var agent = AgentRef.external("a3", ctx -> CompletableFuture.completedFuture(null));
+        listener.onAgentResult(AgentResult.success(agent, Map.of("step", 3)));
+        listener.onTermination(TerminationDecision.Continue.INSTANCE);
+
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).completedIterations()).isEqualTo(4);
+        assertThat(saved.get(0).results()).hasSize(3);
+        assertThat(saved.get(0).results().get(0).agentId()).isEqualTo("a1");
+        assertThat(saved.get(0).results().get(2).agentId()).isEqualTo("a3");
+    }
+
+  @Test
+  void deletesCheckpointOnTerminalCompletion() {
+    var deleted = new ArrayList<String>();
+    var caseId  = UUID.randomUUID();
+    var listener = new CheckpointingListener(
+            caseId,
+            "worker-1",
+            "tenant-1",
+            (checkpoint, tenancyId) -> saved.add(checkpoint),
+            (cId, patternId, tenancyId) -> deleted.add(patternId));
+
+    var agent = AgentRef.external("a1", ctx -> CompletableFuture.completedFuture(null));
+    listener.onAgentResult(AgentResult.success(agent, "r1"));
+    listener.onTermination(TerminationDecision.Continue.INSTANCE);
+
+    assertThat(saved).hasSize(1);
+    assertThat(deleted).isEmpty();
+
+    listener.onAgentResult(AgentResult.success(agent, "r2"));
+    listener.onTermination(new TerminationDecision.Complete(List.of()));
+
+    assertThat(deleted).containsExactly("worker-1");
+  }
+
 
   private CheckpointingListener createListener() {
     return new CheckpointingListener(

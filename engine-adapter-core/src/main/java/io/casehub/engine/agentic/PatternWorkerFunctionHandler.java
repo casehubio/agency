@@ -94,9 +94,16 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
 
     ExecutionModel<?> baseModel;
     if (patternFn.checkpointingEnabled() && metadata.tenancyId() != null) {
-      var listener =
-              new CheckpointingListener(
-                      context.caseId(), metadata.workerName(), metadata.tenancyId(), checkpointStore::save);
+      CheckpointingListener listener;
+      if (checkpoint != null) {
+        listener = new CheckpointingListener(
+            context.caseId(), metadata.workerName(), metadata.tenancyId(),
+            checkpointStore::save, checkpoint.completedIterations(), checkpoint.results());
+      } else {
+        listener = new CheckpointingListener(
+            context.caseId(), metadata.workerName(), metadata.tenancyId(),
+            checkpointStore::save, checkpointStore::delete);
+      }
       baseModel = addListener(patternFn.model(), listener);
     } else {
       baseModel = patternFn.model();
