@@ -15,17 +15,17 @@
  */
 package io.casehub.engine.agentic.judgment;
 
+import io.casehub.agency.deliberation.judgment.JudgmentContext;
+import io.casehub.agency.deliberation.judgment.JudgmentDecision;
+import io.casehub.agency.deliberation.judgment.JudgmentPhase;
+import io.casehub.agency.orchestration.aggregation.AggregationResult;
 import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.api.spi.judgment.CallerIdentity;
 import io.casehub.api.spi.judgment.Evidence;
 import io.casehub.api.spi.judgment.EvidenceType;
 import io.casehub.platform.agent.AgentProvider;
-import io.casehub.agency.orchestration.aggregation.AggregationResult;
-import io.casehub.agency.deliberation.judgment.JudgmentContext;
-import io.casehub.agency.deliberation.judgment.JudgmentDecision;
-import io.casehub.agency.deliberation.judgment.JudgmentPhase;
+
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 public class LlmJudgmentPhase<T> implements JudgmentPhase<T> {
 
@@ -56,44 +56,54 @@ public class LlmJudgmentPhase<T> implements JudgmentPhase<T> {
     }
   }
 
-  private JudgmentDecision doEvaluate(JudgmentContext<T> context) {
-    String prompt = buildPrompt(context);
-    String systemPrompt =
-        config.callerConfig() instanceof CallerConfig.Llm llm && llm.systemPrompt() != null
-            ? llm.systemPrompt()
-            : "You are a judgment evaluator. Review the work output and respond with "
-                + "APPROVE if the output is satisfactory, or REJECT followed by specific "
-                + "feedback if it needs improvement. Only respond with one of these two formats.";
-    String llmOutput = AgentText.invoke(agentProvider, systemPrompt, prompt).trim();
+    private JudgmentDecision doEvaluate(JudgmentContext<T> context) {
+        String prompt = buildPrompt(context);
+        String systemPrompt =
+                config.callerConfig() instanceof CallerConfig.Llm llm && llm.systemPrompt() != null
+                ? llm.systemPrompt()
+                : "You are a judgment evaluator. Review the work output and respond with "
+                  + "APPROVE if the output is satisfactory, or REJECT followed by specific "
+                  + "feedback if it needs improvement. Only respond with one of these two formats.";
+        String llmOutput = AgentText.invoke(agentProvider, systemPrompt, prompt).trim();
 
-    var evidence = List.of(Evidence.of("llm-reasoning", EvidenceType.REASONING, llmOutput));
-    var callerIdentity = buildCallerIdentity();
+        var evidence       = List.of(Evidence.of("llm-reasoning", EvidenceType.REASONING, llmOutput));
+        var callerIdentity = buildCallerIdentity();
 
-    if (verifier != null) {
-      var verificationCtx = new io.casehub.api.spi.judgment.VerificationContext(
-          null, "", "", context.executionContext() instanceof io.casehub.api.model.JudgmentTarget jt ? jt : null,
-          java.util.Map.of(), null, llmOutput, evidence, callerIdentity, null);
-      var verificationResult = verifier.verify(verificationCtx);
-      if (verificationResult instanceof io.casehub.api.spi.judgment.VerificationResult.Rejected rejected) {
-        return new JudgmentDecision.Rejected(rejected.reason(), evidence, callerIdentity);
-      }
-      if (verificationResult instanceof io.casehub.api.spi.judgment.VerificationResult.InsufficientEvidence ie) {
-        return new JudgmentDecision.Rejected(ie.feedback(), evidence, callerIdentity);
-      }
+        if (verifier != null) {
+            var verificationCtx = new io.casehub.api.spi.judgment.VerificationContext(
+                    null, "", "", context.executionContext() instanceof io.casehub.api.model.JudgmentTarget jt ? jt : null,
+                    java.util.Map.of(), null, llmOutput, evidence, callerIdentity, null);
+            var verificationResult = verifier.verify(verificationCtx);
+            if (verificationResult instanceof io.casehub.api.spi.judgment.VerificationResult.Rejected rejected) {
+                return new JudgmentDecision.Rejected(rejected.reason(), evidence, callerIdentity);
+            }
+            if (verificationResult instanceof io.casehub.api.spi.judgment.VerificationResult.InsufficientEvidence ie) {
+                return new JudgmentDecision.Rejected(ie.feedback(), evidence, callerIdentity);
+            }
+        }
+
+        String upper = llmOutput.toUpperCase(java.util.Locale.ROOT);
+
+        if (upper.startsWith("APPROVE") || upper.startsWith("ACCEPT")) {
+            return new JudgmentDecision.Approved(llmOutput, evidence, callerIdentity);
+        }
+
+        String feedback;
+        if (upper.startsWith("REJECT")) {
+            int i = 6;
+            while (i < llmOutput.length() && Character.isLetter(llmOutput.charAt(i))) {
+                i++;
+            }
+            feedback = llmOutput.substring(i).trim();
+            if (!feedback.isEmpty() && (feedback.charAt(0) == ':' || feedback.charAt(0) == '-')) {
+                feedback = feedback.substring(1).trim();
+            }
+        } else {
+            feedback = llmOutput;
+        }
+        return new JudgmentDecision.Rejected(
+                feedback.isEmpty() ? "Judgment rejected the output" : feedback, evidence, callerIdentity);
     }
-
-    if (llmOutput.toUpperCase().startsWith("APPROVE")
-        || llmOutput.toUpperCase().startsWith("ACCEPT")) {
-      return new JudgmentDecision.Approved(llmOutput, evidence, callerIdentity);
-    }
-
-    String feedback =
-        llmOutput.toUpperCase().startsWith("REJECT")
-            ? llmOutput.substring(Math.min(7, llmOutput.length())).trim()
-            : llmOutput;
-    return new JudgmentDecision.Rejected(
-        feedback.isEmpty() ? "Judgment rejected the output" : feedback, evidence, callerIdentity);
-  }
 
   private String buildPrompt(JudgmentContext<T> context) {
     var sb = new StringBuilder();

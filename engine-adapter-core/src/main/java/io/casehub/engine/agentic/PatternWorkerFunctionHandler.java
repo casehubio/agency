@@ -15,27 +15,28 @@
  */
 package io.casehub.engine.agentic;
 
-import io.casehub.agency.orchestration.routing.RoutingDecision;
-import io.casehub.agency.orchestration.routing.RoutingStrategy;
-import io.casehub.api.engine.WorkerRuntime;
-import io.casehub.api.model.WorkerContext;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.agency.deliberation.judgment.JudgmentPhase;
 import io.casehub.agency.orchestration.execution.ExecutionModel;
 import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.execution.OrchestratedDriver;
+import io.casehub.agency.orchestration.routing.RoutingDecision;
+import io.casehub.agency.orchestration.routing.RoutingStrategy;
+import io.casehub.api.engine.WorkerRuntime;
+import io.casehub.api.model.WorkerContext;
+import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.engine.agentic.judgment.LlmJudgmentPhase;
 import io.casehub.engine.agentic.judgment.PatternJudgmentConfig;
 import io.casehub.engine.common.internal.executor.ExecutionMetadata;
 import io.casehub.engine.common.internal.executor.HandlerResult;
 import io.casehub.engine.common.internal.executor.WorkerFunctionHandler;
-import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
 import io.casehub.engine.plan.PlanningConstraints;
+import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
+import io.casehub.platform.agent.AgentProvider;
 import io.casehub.worker.api.Capability;
 import io.casehub.worker.api.Worker;
 import io.casehub.worker.api.WorkerFunction;
 import io.casehub.worker.api.WorkerResult;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -174,15 +175,15 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
         .indefinitely();
   }
 
-  private WorkerResult<?> toWorkerResult(ExecutionResult result) {
-    return switch (result) {
-      case ExecutionResult.Completed c ->
-          WorkerResult.of(c.result() instanceof Map m ? m : Map.of("result", c.result()));
-      case ExecutionResult.Failed f -> WorkerResult.failed(f.reason());
-      case ExecutionResult.Escalated e -> WorkerResult.failed("Escalated: " + e.reason());
-      case ExecutionResult.Cancelled ignored -> WorkerResult.failed("Pattern cancelled");
-    };
-  }
+    private WorkerResult<?> toWorkerResult(ExecutionResult result) {
+        return switch (result) {
+            case ExecutionResult.Completed c -> WorkerResult.of(c.result() == null ? Map.of()
+                                                                                   : c.result() instanceof Map m ? m : Map.of("result", c.result()));
+            case ExecutionResult.Failed f -> WorkerResult.failed(f.reason());
+            case ExecutionResult.Escalated e -> WorkerResult.failed("Escalated: " + e.reason());
+            case ExecutionResult.Cancelled ignored -> WorkerResult.failed("Pattern cancelled");
+        };
+    }
 
   private int resolveTimeout(PatternWorkerFunction fn, int defaultTimeoutMs) {
     if (fn.planningConstraints() == null || fn.planningConstraints().timeBudget() == null) {

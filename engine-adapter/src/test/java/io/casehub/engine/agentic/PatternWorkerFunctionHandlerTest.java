@@ -307,6 +307,26 @@ class PatternWorkerFunctionHandlerTest {
     assertThat(result.result().outcome()).isInstanceOf(WorkerOutcome.Success.class);
   }
 
+    @Test
+    void completedWithNullResultDoesNotThrow() {
+        var agent =
+                AgentRef.external(
+                        "a",
+                        ctx -> CompletableFuture.completedFuture(AgentResult.success(null, (Object) null)));
+
+        ExecutionModel<Map<String, Object>> model =
+                Patterns.<Map<String, Object>>sequence().agents(agent).build();
+
+        var fn      = new PatternWorkerFunction(model, PatternType.SEQUENCE, false);
+        var context = mock(WorkerContext.class);
+        when(context.caseId()).thenReturn(UUID.randomUUID());
+        var metadata = new ExecutionMetadata("test-worker", null);
+
+        HandlerResult result = handler.execute(workerOf(fn, 60000), CAP, Map.of(), context, metadata);
+        assertThat(result.result().outcome()).isInstanceOf(WorkerOutcome.Success.class);
+    }
+
+
     private static final Capability CAP = Capability.of("cap", "{}", "{}");
 
     private static Worker workerOf(PatternWorkerFunction fn, int timeoutMs) {
