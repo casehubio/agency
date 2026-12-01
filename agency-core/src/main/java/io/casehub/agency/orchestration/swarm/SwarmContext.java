@@ -17,7 +17,7 @@ public class SwarmContext {
     private volatile List<RetrievedExperience> experiences = List.of();
     private volatile int                       currentSize;
     private volatile int                       maxSize;
-    private volatile List<String>              completedMembers = List.of();
+    private final java.util.concurrent.CopyOnWriteArrayList<String> completedMembers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 
     public void onSwarmInitialised(List<RetrievedExperience> experiences, SwarmProgress progress) {
@@ -45,9 +45,7 @@ public class SwarmContext {
     }
 
     public void onMemberCompleted(String agentId) {
-        var current = new java.util.ArrayList<>(this.completedMembers);
-        current.add(agentId);
-        this.completedMembers = List.copyOf(current);
+        completedMembers.addIfAbsent(agentId);
     }
 
 
@@ -69,5 +67,5 @@ public class SwarmContext {
 
     public int maxSize()                   {return maxSize;}
 
-    public List<String> completedMembers() {return completedMembers;}
+    public List<String> completedMembers() {return List.copyOf(completedMembers);}
 }

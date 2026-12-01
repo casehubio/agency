@@ -26,6 +26,7 @@ public class SwarmCoordinatorBuilder {
     private @Nullable VariantSelector            variantSelector;
     private @Nullable SwarmPromptOutcomeProvider outcomeProvider;
     private @Nullable Consumer<DecisionLoopEvent> loopEventSink;
+    private java.util.function.@Nullable Supplier<java.util.List<io.casehub.agency.core.RoutingCandidate>> candidateSupplier;
 
 
     public SwarmCoordinatorBuilder agentProvider(AgentProvider agentProvider) {
@@ -85,6 +86,12 @@ public class SwarmCoordinatorBuilder {
         return this;
     }
 
+    public SwarmCoordinatorBuilder candidateSupplier(
+            java.util.function.Supplier<java.util.List<io.casehub.agency.core.RoutingCandidate>> supplier) {
+        this.candidateSupplier = Objects.requireNonNull(supplier);
+        return this;
+    }
+
 
     public io.casehub.agency.orchestration.topology.CentralisedTopology<SwarmContext> buildTopology() {
         Objects.requireNonNull(agentProvider, "agentProvider is required");
@@ -123,7 +130,8 @@ public class SwarmCoordinatorBuilder {
 
         var topology = new io.casehub.agency.orchestration.topology.CentralisedTopology<>(
                 swarmContext, routingStrategy, aggregation,
-                termination, sections, provisioner, java.util.List::of,
+                termination, sections, provisioner,
+                candidateSupplier != null ? candidateSupplier : java.util.List::of,
                 routingHeuristic, aggregationHeuristic, provisioningHeuristic,
                 e -> {  // swarmEventHandler
                     switch (e) {

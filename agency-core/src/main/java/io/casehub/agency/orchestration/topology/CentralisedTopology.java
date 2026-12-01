@@ -275,6 +275,8 @@ public class CentralisedTopology<C> implements SwarmAwareTopology {
 
     public TerminationCondition<C> terminationCondition() {return terminationCondition;}
 
+    public Supplier<List<RoutingCandidate>> candidateSupplier() {return candidateSupplier;}
+
     public List<AgentDecisionLoop> loops()                {return loops;}
 
     public void loopEventSink(Consumer<DecisionLoopEvent> sink) {this.loopEventSink = sink;}

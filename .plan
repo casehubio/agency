@@ -6,11 +6,19 @@ state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#583
+covers: casehubio/agency#581
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
 status: drained
 
 ## Queue
-- [ ] casehubio/agency#583 — Issue #583 ← active
+- [ ] casehubio/agency#583 — Issue #583 ← done on issue-571-swarm-topology-fixes
+- [ ] casehubio/agency#581 — SwarmContext concurrency and builder wiring (S/Low) ← active
+- [ ] casehubio/agency#587 — CoordinationBus ordering and lifecycle (S/Med)
+- [ ] casehubio/agency#582 — ListenerBridge per-case (S/Med)
+- [ ] casehubio/agency#584 — GraduationState fixes (S/Med)
+- [ ] casehubio/agency#585 — Hive feedback and bridging (M/Med)
+- [ ] casehubio/agency#586 — Completion semantics and drain (M/Med)
+- [ ] casehubio/agency#588 — Escalation and mediators (M/Med)
+- [ ] casehubio/agency#589 — Per-case state extraction (M/Med)

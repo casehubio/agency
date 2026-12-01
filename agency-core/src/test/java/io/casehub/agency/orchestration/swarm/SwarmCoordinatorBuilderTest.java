@@ -1,7 +1,11 @@
 package io.casehub.agency.orchestration.swarm;
 
+import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.platform.agent.AgentProvider;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -20,6 +24,19 @@ class SwarmCoordinatorBuilderTest {
         assertThat(topology.aggregationStrategy())
                 .extracting("budgetPool")
                 .isNull();
+    }
+
+    @Test
+    void candidateSupplier_propagated_to_topology() {
+        var candidate = mock(RoutingCandidate.class);
+        Supplier<List<RoutingCandidate>> supplier = () -> List.of(candidate);
+
+        var topology = new SwarmCoordinatorBuilder()
+                               .agentProvider(mock(AgentProvider.class))
+                               .candidateSupplier(supplier)
+                               .buildTopology();
+
+        assertThat(topology.candidateSupplier().get()).containsExactly(candidate);
     }
 
     @Test
