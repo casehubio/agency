@@ -1,7 +1,7 @@
 # Work Plan — issue-575-move-agency-core-tests
 
 ## State
-branch: issue-575-move-agency-core-tests
+branch: issue-565-engine-hosted-pattern-workers
 state: scaffolded
 project-sha: 
 date: 
@@ -12,4 +12,4 @@ design-section-hashes:
 flyway-next-v: none
 
 ## Queue
-(empty — issues created during design)
+- [ ] casehubio/agency#565 — Make-engine-hosted-pattern-workers-correct (L/Med)
