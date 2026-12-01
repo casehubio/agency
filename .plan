@@ -1,7 +1,7 @@
-# Work Plan — issue-560-per-pattern-driver-state
+# Work Plan — issue-561-failure-policy-degradation
 
 ## State
-branch: issue-560-per-pattern-driver-state
+branch: issue-561-failure-policy-degradation
 state: active
 project-sha: 
 date: 
@@ -10,7 +10,8 @@ covers:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
+status: active
 
 ## Queue
-- [x] casehubio/agency#560 — Per-pattern driver state (M/Med)
+- [ ] casehubio/agency#560 — Per-pattern driver state (M/Med) ← done on issue-560-per-pattern-driver-state
+- [ ] casehubio/agency#561 — Failure policy degradation (M/Med) ← active
