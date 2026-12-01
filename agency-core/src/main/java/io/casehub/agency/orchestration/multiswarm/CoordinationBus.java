@@ -11,6 +11,8 @@ import java.util.function.Predicate;
 
 public class CoordinationBus<S> implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(CoordinationBus.class.getName());
+
     private record Subscription<S>(Predicate<S> filter, Consumer<S> callback) {}
 
     private final CopyOnWriteArrayList<Subscription<S>> subscriptions = new CopyOnWriteArrayList<>();
@@ -19,12 +21,13 @@ public class CoordinationBus<S> implements AutoCloseable {
     private int count;
     private final int capacity;
     private final ExecutorService executor;
+    private volatile boolean closed;
 
     public CoordinationBus(int replayCapacity) {
         if (replayCapacity < 0) throw new IllegalArgumentException("replayCapacity must be >= 0");
         this.capacity = replayCapacity;
         this.ringBuffer = new Object[Math.max(replayCapacity, 1)];
-        this.executor = Executors.newVirtualThreadPerTaskExecutor();
+        this.executor = Executors.newSingleThreadExecutor();
     }
 
     public void subscribe(Predicate<S> filter, Consumer<S> callback) {
@@ -35,6 +38,7 @@ public class CoordinationBus<S> implements AutoCloseable {
 
     public void publish(S signal) {
         Objects.requireNonNull(signal);
+        if (closed) return;
         synchronized (ringBuffer) {
             if (capacity > 0) {
                 ringBuffer[(int) (writeIndex % capacity)] = signal;
@@ -44,13 +48,24 @@ public class CoordinationBus<S> implements AutoCloseable {
         }
         for (var sub : subscriptions) {
             if (sub.filter.test(signal)) {
-                executor.submit(() -> sub.callback.accept(signal));
+                try {
+                    executor.submit(() -> {
+                        try {
+                            sub.callback.accept(signal);
+                        } catch (Exception e) {
+                            LOG.log(System.Logger.Level.WARNING,
+                                    "CoordinationBus subscriber threw exception", e);
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                    return;
+                }
             }
         }
     }
 
     public void unsubscribe(Consumer<S> callback) {
-        subscriptions.removeIf(s -> s.callback == callback);
+        subscriptions.removeIf(s -> s.callback.equals(callback));
     }
 
     @SuppressWarnings("unchecked")
@@ -67,6 +82,7 @@ public class CoordinationBus<S> implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         executor.close();
     }
 }

@@ -95,4 +95,32 @@ class CoordinationBusTest {
     void close_does_not_throw() {
         bus.close();
     }
+
+    @Test
+    void publish_after_close_does_not_throw() {
+        bus.subscribe(s -> true, s -> {});
+        bus.close();
+        bus.publish(new MultiSwarmSignal.Progress(UUID.randomUUID(), Set.of("x"),
+                System.currentTimeMillis(), new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
+    }
+
+    @Test
+    void publish_delivers_in_order_to_same_subscriber() throws InterruptedException {
+        var received = new ArrayList<MultiSwarmSignal>();
+        int messageCount = 20;
+        var latch = new CountDownLatch(messageCount);
+        bus.subscribe(s -> true, s -> {
+            received.add(s);
+            latch.countDown();
+        });
+        var signals = new ArrayList<MultiSwarmSignal>();
+        for (int i = 0; i < messageCount; i++) {
+            var signal = new MultiSwarmSignal.Progress(UUID.randomUUID(), Set.of("seq-" + i),
+                    System.currentTimeMillis(), new SwarmProgress(i, 0, 0, Instant.now()));
+            signals.add(signal);
+            bus.publish(signal);
+        }
+        assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(received).containsExactlyElementsOf(signals);
+    }
 }
