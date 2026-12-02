@@ -27,50 +27,49 @@ import java.util.UUID;
 
 public class PatternCheckpointStore {
 
-  private static final System.Logger LOG = System.getLogger(PatternCheckpointStore.class.getName());
+    private static final System.Logger LOG = System.getLogger(PatternCheckpointStore.class.getName());
 
-  private final EventLogRepository eventLogRepository;
-  private final ObjectMapper objectMapper;
+    private final EventLogRepository eventLogRepository;
+    private final ObjectMapper       objectMapper;
 
-  public PatternCheckpointStore(EventLogRepository eventLogRepository, ObjectMapper objectMapper) {
-    this.eventLogRepository = eventLogRepository;
-    this.objectMapper = objectMapper;
-  }
-
-  public void save(PatternExecutionCheckpoint checkpoint, String tenancyId) {
-    var eventLog = new EventLog();
-    eventLog.setCaseId(checkpoint.caseId());
-    eventLog.setEventType(CaseHubEventType.PATTERN_CHECKPOINT);
-    eventLog.setWorkerId(checkpoint.patternId());
-    eventLog.setTimestamp(Instant.now());
-    eventLog.setPayload(objectMapper.valueToTree(checkpoint));
-    eventLogRepository.append(eventLog, tenancyId);
-  }
-
-  public Optional<PatternExecutionCheckpoint> findLatest(
-      UUID caseId, String patternId, String tenancyId) {
-    var events =
-        eventLogRepository.findByCaseAndWorkerAndType(
-            caseId, patternId, CaseHubEventType.PATTERN_CHECKPOINT, tenancyId);
-    if (events.isEmpty()) {
-      return Optional.empty();
+    public PatternCheckpointStore(EventLogRepository eventLogRepository, ObjectMapper objectMapper) {
+        this.eventLogRepository = eventLogRepository;
+        this.objectMapper       = objectMapper;
     }
-    return Optional.ofNullable(deserialize(events.get(events.size() - 1)));
-  }
 
-  public void delete(UUID caseId, String patternId, String tenancyId) {
-    LOG.log(System.Logger.Level.DEBUG,
-            () -> "Checkpoint deletion requested for caseId=" + caseId + " pattern=" + patternId
-                  + " — no-op until EventLogRepository supports delete");
-  }
+    public void save(PatternExecutionCheckpoint checkpoint, String tenancyId) {
+        var eventLog = new EventLog();
+        eventLog.setCaseId(checkpoint.caseId());
+        eventLog.setEventType(CaseHubEventType.PATTERN_CHECKPOINT);
+        eventLog.setWorkerId(checkpoint.patternId());
+        eventLog.setTimestamp(Instant.now());
+        eventLog.setPayload(objectMapper.valueToTree(checkpoint));
+        eventLogRepository.append(eventLog, tenancyId);
+    }
+
+    public Optional<PatternExecutionCheckpoint> findLatest(
+            UUID caseId, String patternId, String tenancyId) {
+        var events =
+                eventLogRepository.findByCaseAndWorkerAndType(
+                        caseId, patternId, CaseHubEventType.PATTERN_CHECKPOINT, tenancyId);
+        if (events.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(deserialize(events.get(events.size() - 1)));
+    }
+
+    public void delete(UUID caseId, String patternId, String tenancyId) {
+        eventLogRepository.deleteByCaseAndWorkerAndType(
+                caseId, patternId, CaseHubEventType.PATTERN_CHECKPOINT, tenancyId);
+    }
 
 
     private PatternExecutionCheckpoint deserialize(EventLog eventLog) {
-    try {
-      return objectMapper.treeToValue(eventLog.getPayload(), PatternExecutionCheckpoint.class);
-    } catch (Exception e) {
-      LOG.log(System.Logger.Level.WARNING, "Failed to deserialize checkpoint", e);
-      return null;
+        try {
+            return objectMapper.treeToValue(eventLog.getPayload(), PatternExecutionCheckpoint.class);
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.WARNING, "Failed to deserialize checkpoint", e);
+            return null;
+        }
     }
-  }
 }
