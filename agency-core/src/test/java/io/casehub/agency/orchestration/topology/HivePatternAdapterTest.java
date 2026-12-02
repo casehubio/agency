@@ -1,6 +1,5 @@
 package io.casehub.agency.orchestration.topology;
 
-import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
 import io.casehub.agency.orchestration.loop.DecisionLoopFactory;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
 import io.casehub.agency.summarisation.EventStreamBus;
@@ -8,6 +7,7 @@ import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
+import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -130,6 +130,53 @@ class HivePatternAdapterTest {
         assertThat(rendered).doesNotContain("Group:");
         assertThat(rendered).doesNotContain("Tenant:");
     }
+
+
+    @Test
+    void executeSupervisor_with_reject_response_returns_failure() throws Exception {
+        var provider = TestAgentProviders.returning("REJECT: The reasoning has material flaws in the approach");
+        var adapter  = new HivePatternAdapter(provider);
+        var ctx      = contextWithRoles(provider);
+        var outcome  = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
+
+        var fb = adapter.execute(
+                                OrchestrationPatternType.SUPERVISOR, "worker-1", outcome, ctx)
+                        .toCompletableFuture().get();
+
+        assertThat(fb.agentId()).isEqualTo("worker-1");
+        assertThat(fb.signal()).isEqualTo(FeedbackSignal.FAILURE);
+    }
+
+    @Test
+    void executeVoting_with_reject_responses_returns_failure() throws Exception {
+        var provider = TestAgentProviders.returning("REJECT: Outcome has significant flaws");
+        var adapter  = new HivePatternAdapter(provider);
+        var ctx      = contextWithRoles(provider);
+        var outcome  = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
+
+        var fb = adapter.execute(
+                                OrchestrationPatternType.VOTING, "worker-1", outcome, ctx)
+                        .toCompletableFuture().get();
+
+        assertThat(fb.agentId()).isEqualTo("worker-1");
+        assertThat(fb.signal()).isEqualTo(FeedbackSignal.FAILURE);
+    }
+
+    @Test
+    void executeSupervisor_with_approve_response_returns_success() throws Exception {
+        var provider = TestAgentProviders.returning("APPROVE: Sound reasoning and correct approach");
+        var adapter  = new HivePatternAdapter(provider);
+        var ctx      = contextWithRoles(provider);
+        var outcome  = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
+
+        var fb = adapter.execute(
+                                OrchestrationPatternType.SUPERVISOR, "worker-1", outcome, ctx)
+                        .toCompletableFuture().get();
+
+        assertThat(fb.agentId()).isEqualTo("worker-1");
+        assertThat(fb.signal()).isEqualTo(FeedbackSignal.SUCCESS);
+    }
+
 
     @Test
     void onFeedback_does_not_throw() {

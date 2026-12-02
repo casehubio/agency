@@ -165,7 +165,7 @@ public class HiveTopology implements SwarmAwareTopology {
         }
     }
 
-    private void applyBridging(List<RoleSuggestion> suggestions) {
+    private synchronized void applyBridging(List<RoleSuggestion> suggestions) {
         if (bridgingPolicy.mode() == RoleChangePolicy.Mode.ADVISORY) {
             return;
         }
@@ -194,7 +194,7 @@ public class HiveTopology implements SwarmAwareTopology {
             AgentRole role = toBridgedRole(suggestion);
             bridgedStates.compute(agentId, (id, existing) ->
                 existing != null
-                    ? existing.withConfidence(suggestion.confidence())
+                    ? existing.withRole(role, suggestion.confidence())
                     : new BridgedRoleState(id, role, suggestion.confidence(), 0));
         }
 

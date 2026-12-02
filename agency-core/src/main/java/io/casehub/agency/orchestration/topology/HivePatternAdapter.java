@@ -10,7 +10,6 @@ import io.casehub.agency.orchestration.pattern.Patterns;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.api.model.coordination.StructuralRole;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -61,27 +60,29 @@ public class HivePatternAdapter {
     private CompletionStage<CoordinationFeedback> executeSupervisor(
             String agentId, DecisionOutcome outcome, TopologyContext ctx) {
         var coordinatorId = ctx.descriptor().coordinatorAgentId()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Supervisor pattern requires a coordinator (INITIATOR role)"));
+                               .orElseThrow(() -> new IllegalStateException(
+                                       "Supervisor pattern requires a coordinator (INITIATOR role)"));
+        var responseTexts = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
         var coordinator = createAgentRef(coordinatorId, SUPERVISOR_PROMPT,
-                ctx.groupId(), ctx.tenancyId());
+                                         ctx.groupId(), ctx.tenancyId(), responseTexts);
 
         return Patterns.<DecisionOutcome>supervisor()
-                .agents(coordinator)
-                .terminate(new MaxIterationsTermination<>(1))
-                .task("hive-supervisor-review")
-                .backend(ExecutionBackend.reactive())
-                .execute(outcome)
-                .map(result -> mapToFeedback(agentId, outcome, result))
-                .onFailure().recoverWithItem(
+                       .agents(coordinator)
+                       .terminate(new MaxIterationsTermination<>(1))
+                       .task("hive-supervisor-review")
+                       .backend(ExecutionBackend.reactive())
+                       .execute(outcome)
+                       .map(result -> mapToFeedback(agentId, outcome, result, responseTexts))
+                       .onFailure().recoverWithItem(
                         new CoordinationFeedback(agentId, outcome, FeedbackSignal.FAILURE))
-                .subscribeAsCompletionStage();
+                       .subscribeAsCompletionStage();
     }
 
     private CompletionStage<CoordinationFeedback> executeDebate(
             String agentId, DecisionOutcome outcome, TopologyContext ctx) {
+        var responseTexts = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
         var debaters = resolveParticipants(agentId, ctx, DEBATE_PROMPT,
-                ctx.groupId(), ctx.tenancyId());
+                                           ctx.groupId(), ctx.tenancyId(), responseTexts);
         if (debaters.length == 0) {
             LOG.log(System.Logger.Level.WARNING,
                     "Debate pattern has no participants (excluding {0}) — returning SUCCESS", agentId);
@@ -90,21 +91,22 @@ public class HivePatternAdapter {
         }
 
         return Patterns.<DecisionOutcome>debate()
-                .debaters(debaters)
-                .maxRounds(3)
-                .task("hive-outcome-debate")
-                .backend(ExecutionBackend.reactive())
-                .execute(outcome)
-                .map(result -> mapToFeedback(agentId, outcome, result))
-                .onFailure().recoverWithItem(
+                       .debaters(debaters)
+                       .maxRounds(3)
+                       .task("hive-outcome-debate")
+                       .backend(ExecutionBackend.reactive())
+                       .execute(outcome)
+                       .map(result -> mapToFeedback(agentId, outcome, result, responseTexts))
+                       .onFailure().recoverWithItem(
                         new CoordinationFeedback(agentId, outcome, FeedbackSignal.FAILURE))
-                .subscribeAsCompletionStage();
+                       .subscribeAsCompletionStage();
     }
 
     private CompletionStage<CoordinationFeedback> executeVoting(
             String agentId, DecisionOutcome outcome, TopologyContext ctx) {
+        var responseTexts = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
         var voters = resolveAllParticipants(ctx, VOTING_PROMPT,
-                ctx.groupId(), ctx.tenancyId());
+                                            ctx.groupId(), ctx.tenancyId(), responseTexts);
         if (voters.length == 0) {
             LOG.log(System.Logger.Level.WARNING,
                     "Voting pattern has no participants — returning SUCCESS");
@@ -113,31 +115,33 @@ public class HivePatternAdapter {
         }
 
         return Patterns.<DecisionOutcome>voting()
-                .evaluators(voters)
-                .task("hive-outcome-vote")
-                .backend(ExecutionBackend.reactive())
-                .execute(outcome)
-                .map(result -> mapToFeedback(agentId, outcome, result))
-                .onFailure().recoverWithItem(
+                       .evaluators(voters)
+                       .task("hive-outcome-vote")
+                       .backend(ExecutionBackend.reactive())
+                       .execute(outcome)
+                       .map(result -> mapToFeedback(agentId, outcome, result, responseTexts))
+                       .onFailure().recoverWithItem(
                         new CoordinationFeedback(agentId, outcome, FeedbackSignal.FAILURE))
-                .subscribeAsCompletionStage();
+                       .subscribeAsCompletionStage();
     }
 
     private AgentRef[] resolveParticipants(String excludeId, TopologyContext ctx,
                                               String systemPrompt,
                                               @org.jspecify.annotations.Nullable String groupId,
-                                              @org.jspecify.annotations.Nullable String tenancyId) {
+                                              @org.jspecify.annotations.Nullable String tenancyId,
+                                              java.util.List<String> responseCapture) {
         return ctx.descriptor().agentRoles().entrySet().stream()
                 .filter(e -> !e.getKey().equals(excludeId))
-                .map(e -> createAgentRef(e.getKey(), systemPrompt, groupId, tenancyId))
+                .map(e -> createAgentRef(e.getKey(), systemPrompt, groupId, tenancyId, responseCapture))
                 .toArray(AgentRef[]::new);
     }
 
     private AgentRef[] resolveAllParticipants(TopologyContext ctx, String systemPrompt,
                                                  @org.jspecify.annotations.Nullable String groupId,
-                                                 @org.jspecify.annotations.Nullable String tenancyId) {
+                                                 @org.jspecify.annotations.Nullable String tenancyId,
+                                                 java.util.List<String> responseCapture) {
         return ctx.descriptor().agentRoles().entrySet().stream()
-                .map(e -> createAgentRef(e.getKey(), systemPrompt, groupId, tenancyId))
+                .map(e -> createAgentRef(e.getKey(), systemPrompt, groupId, tenancyId, responseCapture))
                 .toArray(AgentRef[]::new);
     }
 
@@ -148,14 +152,23 @@ public class HivePatternAdapter {
     private AgentRef createAgentRef(String agentId, String systemPrompt,
                                     @org.jspecify.annotations.Nullable String groupId,
                                     @org.jspecify.annotations.Nullable String tenancyId) {
+        return createAgentRef(agentId, systemPrompt, groupId, tenancyId, null);
+    }
+
+    private AgentRef createAgentRef(String agentId, String systemPrompt,
+                                    @org.jspecify.annotations.Nullable String groupId,
+                                    @org.jspecify.annotations.Nullable String tenancyId,
+                                    java.util.@org.jspecify.annotations.Nullable List<String> responseCapture) {
         return AgentRef.external(agentId, (DecisionOutcome outcome) -> {
             var userPrompt = "## Decision Outcome\n\n" + renderOutcome(outcome, groupId, tenancyId);
             var config = AgentSessionConfig.of(systemPrompt, userPrompt);
             var result = StructuredAgentInvoker.invokeText(agentProvider, config);
             return switch (result) {
-                case StructuredAgentInvoker.InvocationResult.Success<String> s ->
-                        CompletableFuture.completedFuture(
-                                AgentResult.success(null, s.value()));
+                case StructuredAgentInvoker.InvocationResult.Success<String> s -> {
+                    if (responseCapture != null) responseCapture.add(s.value());
+                    yield CompletableFuture.completedFuture(
+                            AgentResult.success(null, s.value()));
+                }
                 default ->
                         CompletableFuture.completedFuture(
                                 AgentResult.failure(null, "Agent invocation failed"));
@@ -193,14 +206,27 @@ public class HivePatternAdapter {
     }
 
     private static CoordinationFeedback mapToFeedback(
-            String agentId, DecisionOutcome outcome, ExecutionResult result) {
+            String agentId, DecisionOutcome outcome, ExecutionResult result,
+            java.util.List<String> responseTexts) {
         var signal = switch (result) {
-            case ExecutionResult.Completed ignored -> FeedbackSignal.SUCCESS;
+            case ExecutionResult.Completed ignored -> parseSignal(responseTexts);
             case ExecutionResult.Failed ignored -> FeedbackSignal.FAILURE;
             case ExecutionResult.Escalated ignored -> FeedbackSignal.PARTIAL;
             case ExecutionResult.Cancelled ignored -> FeedbackSignal.FAILURE;
         };
         return new CoordinationFeedback(agentId, outcome, signal);
+    }
+
+
+    static FeedbackSignal parseSignal(java.util.List<String> texts) {
+        if (texts.isEmpty()) return FeedbackSignal.SUCCESS;
+        int rejectCount = 0, approveCount = 0;
+        for (var text : texts) {
+            var upper = text.toUpperCase(java.util.Locale.ROOT);
+            if (upper.contains("REJECT")) rejectCount++;
+            else if (upper.contains("APPROVE")) approveCount++;
+        }
+        return rejectCount > approveCount ? FeedbackSignal.FAILURE : FeedbackSignal.SUCCESS;
     }
 
     public void onFeedback(OrchestrationPatternType patternType,

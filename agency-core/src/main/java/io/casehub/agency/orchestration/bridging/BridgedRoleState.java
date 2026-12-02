@@ -13,7 +13,12 @@ public record BridgedRoleState(
     return new BridgedRoleState(agentId, bridgedRole, confidence, holdCycles + 1);
   }
 
-  public boolean demotionEligible(RoleChangePolicy policy) {
+  public BridgedRoleState withRole(AgentRole role, double confidence) {
+    return new BridgedRoleState(agentId, role, confidence, holdCycles + 1);
+  }
+
+
+    public boolean demotionEligible(RoleChangePolicy policy) {
     return holdCycles >= policy.minHoldCycles()
         && lastConfidence < policy.demotionConfidence();
   }

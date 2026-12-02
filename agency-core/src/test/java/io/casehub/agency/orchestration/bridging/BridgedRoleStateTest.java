@@ -1,11 +1,11 @@
 package io.casehub.agency.orchestration.bridging;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.eidos.api.RoleChangePolicy;
 import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class BridgedRoleStateTest {
 
@@ -61,4 +61,26 @@ class BridgedRoleStateTest {
     var state = new BridgedRoleState("agent-1", COORDINATOR_ROLE, 0.3, 3);
     assertThat(state.demotionEligible(policy)).isTrue();
   }
+
+    @Test
+    void withRole_updates_bridged_role_and_confidence() {
+        var state   = new BridgedRoleState("agent-1", COORDINATOR_ROLE, 0.8, 0);
+        var newRole = AgentRole.of("builder", StructuralRole.CONTRACTOR);
+        var updated = state.withRole(newRole, 0.9);
+        assertThat(updated.bridgedRole()).isEqualTo(newRole);
+        assertThat(updated.lastConfidence()).isEqualTo(0.9);
+        assertThat(updated.holdCycles()).isEqualTo(1);
+        assertThat(updated.agentId()).isEqualTo("agent-1");
+    }
+
+  @Test
+  void withRole_preserves_role_when_same() {
+    var state   = new BridgedRoleState("agent-1", COORDINATOR_ROLE, 0.8, 2);
+    var updated = state.withRole(COORDINATOR_ROLE, 0.9);
+    assertThat(updated.bridgedRole()).isEqualTo(COORDINATOR_ROLE);
+    assertThat(updated.lastConfidence()).isEqualTo(0.9);
+    assertThat(updated.holdCycles()).isEqualTo(3);
+  }
+
+
 }
