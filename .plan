@@ -1,7 +1,7 @@
-# Work Plan — issue-575-move-agency-core-tests
+# Work Plan — issue-586-completion-semantics-drain
 
 ## State
-branch: main
+branch: 
 state: scaffolded
 project-sha: 
 date: 
@@ -10,8 +10,7 @@ covers:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
+status: active
 
 ## Queue
-- [ ] casehubio/agency#565 — Make-engine-hosted-pattern-workers-correct (L/Med)
-- [ ] casehubio/agency#578 — Add-checkpoint-deletion-on-terminal-completion (S/Low)
-- [ ] casehubio/agency#566 — Route-all-LLM-response-parsing-through-one-tolerant-invoker (M/Med)
+- [ ] casehubio/agency#586 — Issue #586 ← done on issue-586-completion-semantics-drain

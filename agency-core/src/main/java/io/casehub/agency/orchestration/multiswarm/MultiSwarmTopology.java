@@ -3,15 +3,13 @@ package io.casehub.agency.orchestration.multiswarm;
 import io.casehub.agency.deliberation.belief.Belief;
 import io.casehub.agency.deliberation.belief.BeliefSet;
 import io.casehub.agency.deliberation.belief.ConsistencyChecker;
-import io.casehub.platform.agent.budget.AutonomyBudgetPool;
-import io.casehub.platform.agent.budget.BudgetPriority;
+import io.casehub.agency.orchestration.degradation.DegradedEvent;
 import io.casehub.agency.orchestration.loop.DecisionLoopDescriptor;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
-import io.casehub.agency.orchestration.degradation.DegradedEvent;
 import io.casehub.agency.orchestration.topology.CoordinationFeedback;
-import io.casehub.agency.orchestration.topology.SwarmAwareTopology;
 import io.casehub.agency.orchestration.topology.CoordinationPlan;
 import io.casehub.agency.orchestration.topology.FeedbackSignal;
+import io.casehub.agency.orchestration.topology.SwarmAwareTopology;
 import io.casehub.agency.orchestration.topology.TopologyContext;
 import io.casehub.api.model.coordination.CommunicationMode;
 import io.casehub.api.model.coordination.DecisionScope;
@@ -25,6 +23,8 @@ import io.casehub.api.spi.coordination.CrossSwarmConvergenceEvaluator;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;
 import io.casehub.api.spi.coordination.RegistryListener;
 import io.casehub.platform.agent.AgentProvider;
+import io.casehub.platform.agent.budget.AutonomyBudgetPool;
+import io.casehub.platform.agent.budget.BudgetPriority;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -38,7 +38,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -55,8 +54,10 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     private final @Nullable CrossSwarmConvergenceEvaluator convergenceEvaluator;
     private final ConcurrentHashMap<UUID, SwarmProgress> latestProgress = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Set<String>> resourceClaims = new ConcurrentHashMap<>();
-    private final CopyOnWriteArrayList<CrossSwarmNotification> pendingNotifications = new CopyOnWriteArrayList<>();
+    private final ConcurrentLinkedQueue<CrossSwarmNotification> pendingNotifications = new ConcurrentLinkedQueue<>();
     private final ConcurrentHashMap<UUID, Set<String>>         completedDomains     = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Set<String>>         completedMembers     = new ConcurrentHashMap<>();
+
 
     private final @Nullable AgentProvider agentProvider;
     private final           boolean       evictBeliefsOnCompletion;
@@ -119,9 +120,20 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     @Override
     public void onSwarmEvent(SwarmCoordinationEvent event) {
         var descriptor = registry.get(event.swarmId());
-        if (descriptor == null) return;
+        if (descriptor == null) {return;}
+
+        if (event instanceof SwarmCoordinationEvent.MemberCompleted mc) {
+            completedMembers.computeIfAbsent(mc.swarmId(), k -> ConcurrentHashMap.newKeySet())
+                            .add(mc.agentId());
+            if (completedMembers.get(mc.swarmId()).containsAll(descriptor.agentIds())) {
+                bus.publish(new MultiSwarmSignal.Completion(mc.swarmId(), descriptor.capabilities(),
+                                                            System.currentTimeMillis(), "swarm", "all-members-completed"));
+            }
+            return;
+        }
+
         var signal = toSignal(event, descriptor);
-        if (signal != null) bus.publish(signal);
+        if (signal != null) {bus.publish(signal);}
     }
 
     @Override
@@ -143,6 +155,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         latestProgress.remove(swarmId);
         resourceClaims.remove(swarmId);
         completedDomains.remove(swarmId);
+        completedMembers.remove(swarmId);
         beliefSet.updateAndGet(current -> {
             var updated = current;
             for (var belief : current.all()) {
@@ -357,8 +370,10 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     public boolean isAllComplete() {
         if (relevanceScorers.isEmpty()) {return false;}
         for (UUID swarmId : relevanceScorers.keySet()) {
-            var domains = completedDomains.get(swarmId);
-            if (domains == null || domains.isEmpty()) {return false;}
+            var descriptor = registry.get(swarmId);
+            if (descriptor == null) {return false;}
+            var members = completedMembers.get(swarmId);
+            if (members == null || !members.containsAll(descriptor.agentIds())) {return false;}
         }
         return true;
     }
@@ -398,9 +413,12 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     }
 
     public List<CrossSwarmNotification> drainNotifications() {
-        var drained = List.copyOf(pendingNotifications);
-        pendingNotifications.clear();
-        return drained;
+        var                    drained = new ArrayList<CrossSwarmNotification>();
+        CrossSwarmNotification notification;
+        while ((notification = pendingNotifications.poll()) != null) {
+            drained.add(notification);
+        }
+        return List.copyOf(drained);
     }
 
     @Override
@@ -422,9 +440,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             case SwarmCoordinationEvent.TeamChanged e ->
                     new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
                             System.currentTimeMillis(), e.progress());
-            case SwarmCoordinationEvent.MemberCompleted e ->
-                    new MultiSwarmSignal.Completion(e.swarmId(), descriptor.capabilities(),
-                            System.currentTimeMillis(), "agent", e.agentId());
+            case SwarmCoordinationEvent.MemberCompleted e -> null;
             case SwarmCoordinationEvent.ProvisioningChanged e -> null;
         };
     }

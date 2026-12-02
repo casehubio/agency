@@ -716,9 +716,9 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
-            publishAndAwait(topology, new MultiSwarmSignal.Completion(
-                    analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
-                    "risk-assessment", "done"));
+// Complete only the analysis swarm's member
+            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+                    analysisSwarmId, "agent-1", "done"));
 
             assertThat(topology.isAllComplete()).isFalse();
         }
@@ -728,12 +728,11 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
-            publishAndAwait(topology, new MultiSwarmSignal.Completion(
-                    analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
-                    "risk-assessment", "done"));
-            publishAndAwait(topology, new MultiSwarmSignal.Completion(
-                    remediationSwarmId, REMEDIATION_CAPS, System.currentTimeMillis(),
-                    "health-check", "done"));
+// Complete the single member of each swarm via MemberCompleted events
+            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+                    analysisSwarmId, "agent-1", "done"));
+            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+                    remediationSwarmId, "agent-1", "done"));
 
             assertThat(topology.isAllComplete()).isTrue();
         }

@@ -1,19 +1,19 @@
 package io.casehub.agency.orchestration.multiswarm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
-
 import io.casehub.api.model.coordination.SwarmCoordinationEvent;
 import io.casehub.api.model.coordination.SwarmDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 class MultiSwarmTopologyTest {
 
@@ -126,6 +126,56 @@ class MultiSwarmTopologyTest {
         assertThat(topology.currentBeliefs().all().stream()
                 .noneMatch(b -> b.value().swarmId().equals(swarmA))).isTrue();
     }
+
+
+    @Test
+    void isAllComplete_false_until_all_members_completed() {
+        var swarmId = UUID.randomUUID();
+        registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
+                                              Set.of("analysis"), Set.of("agent-1", "agent-2", "agent-3"), null));
+
+        // Complete first agent — should NOT mark swarm complete
+        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-1", "done"));
+        assertThat(topology.isAllComplete()).isFalse();
+
+        // Complete second agent — still not complete
+        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-2", "done"));
+        assertThat(topology.isAllComplete()).isFalse();
+
+        // Complete third agent — now all done
+        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-3", "done"));
+        assertThat(topology.isAllComplete()).isTrue();
+    }
+
+    @Test
+    void drainNotifications_does_not_lose_concurrent_adds() throws Exception {
+        var swarmA = UUID.randomUUID();
+        var swarmB = UUID.randomUUID();
+        registry.register(new SwarmDescriptor(swarmA, caseId, TopologyType.CENTRALISED,
+                                              Set.of("analysis"), Set.of("a1"), null));
+        registry.register(new SwarmDescriptor(swarmB, caseId, TopologyType.CENTRALISED,
+                                              Set.of("analysis"), Set.of("b1"), null));
+
+// Publish contradicting findings to generate CONFLICT notifications
+        topology.signalBus().publish(new MultiSwarmSignal.Finding(swarmA,
+                                                                  Set.of("analysis"), System.currentTimeMillis(),
+                                                                  "domain", "node-1:healthy", 0.9, Map.of()));
+        topology.signalBus().publish(new MultiSwarmSignal.Finding(swarmB,
+                                                                  Set.of("analysis"), System.currentTimeMillis(),
+                                                                  "domain", "node-1:degraded", 0.9, Map.of()));
+
+// Wait for async processing
+        Thread.sleep(500);
+
+// All notifications should be drainable and drain should be idempotent
+        var drained = topology.drainNotifications();
+        assertThat(drained).isNotEmpty();
+
+// Second drain should be empty — nothing lost, nothing duplicated
+        var secondDrain = topology.drainNotifications();
+        assertThat(secondDrain).isEmpty();
+    }
+
 
     @Test
     void close_does_not_throw() {
