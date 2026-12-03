@@ -12,16 +12,14 @@ import io.casehub.neocortex.memory.reflection.ReflectionSynthesizer;
 import io.casehub.neocortex.memory.reflection.runtime.Trajectory;
 import io.casehub.neocortex.memory.reflection.runtime.TrajectoryGrouper;
 import io.casehub.neocortex.memory.reflection.runtime.TrajectoryOutcome;
-import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
-import jakarta.enterprise.inject.Alternative;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Alternative;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,7 +29,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 
 @Alternative
 @Priority(1)
@@ -105,26 +102,15 @@ public class LlmReflectionSynthesizer implements ReflectionSynthesizer {
 
     private String invokeLlm(String userPrompt) {
         var provider = agentProviderInstance.get();
-        var events = provider.invoke(AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt))
-            .collect().asList()
-            .await().atMost(Duration.ofMinutes(2));
-
-        boolean hasError = events.stream()
-            .filter(AgentEvent.InvocationComplete.class::isInstance)
-            .map(AgentEvent.InvocationComplete.class::cast)
-            .anyMatch(AgentEvent.InvocationComplete::isError);
-        if (hasError) {
-            LOG.warning("LLM reflection invocation completed with error flag");
-            return null;
+        var result = io.casehub.agency.core.invoke.StructuredAgentInvoker.invokeText(provider,
+                                                                                     AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt));
+        if (result instanceof io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult.Success<String> s) {
+            return s.value();
         }
-
-        String text = events.stream()
-            .filter(AgentEvent.TextDelta.class::isInstance)
-            .map(AgentEvent.TextDelta.class::cast)
-            .map(AgentEvent.TextDelta::text)
-            .collect(Collectors.joining());
-
-        return text.isEmpty() ? null : text;
+        if (result instanceof io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult.AgentError<String> e) {
+            LOG.warning("LLM reflection invocation failed: " + e.reason());
+        }
+        return null;
     }
 
     private Map<String, Set<String>> buildTurnIndex(List<Memory> sources) {
@@ -207,7 +193,9 @@ public class LlmReflectionSynthesizer implements ReflectionSynthesizer {
                                          Map<String, TrajectoryOutcome> trajectoryOutcomeIndex) {
         JsonNode root;
         try {
-            root = MAPPER.readTree(json);
+            var cleaned = io.casehub.agency.core.invoke.StructuredAgentInvoker.stripFences(json);
+            var extracted = io.casehub.agency.core.invoke.StructuredAgentInvoker.extractJson(cleaned);
+            root = MAPPER.readTree(extracted);
         } catch (JsonProcessingException e) {
             LOG.warning("Malformed JSON from LLM reflection synthesis: " + e.getMessage());
             return List.of();
