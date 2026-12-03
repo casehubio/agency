@@ -5,10 +5,7 @@ import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.summarisation.ContentSummariser;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
-import jakarta.json.Json;
 import org.jspecify.annotations.Nullable;
-
-import java.io.StringReader;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,11 +53,11 @@ public class DecisionNarrativeSummariser
             List<StepDecisionSummary> items, @Nullable DecisionNarrative previous) {
         if (items.isEmpty()) {
             return CompletableFuture.completedFuture(previous != null ? previous
-                    : new DecisionNarrative("unknown", List.of(), "No signals.", List.of(), 0.0, Instant.now()));
+                                                                      : new DecisionNarrative("unknown", List.of(), "No signals.", List.of(), 0.0, Instant.now()));
         }
 
-        var caseId = items.get(0).caseId();
-        var stepNames = items.stream().map(StepDecisionSummary::stepName).toList();
+        var caseId       = items.get(0).caseId();
+        var stepNames    = items.stream().map(StepDecisionSummary::stepName).toList();
         var allStepNames = new ArrayList<String>();
         if (previous != null) {
             allStepNames.addAll(previous.stepNames());
@@ -70,18 +67,15 @@ public class DecisionNarrativeSummariser
         var userPrompt = assembleUserPrompt(items, previous);
 
         try {
-            var textResult = StructuredAgentInvoker.invokeText(agentProvider,
-                    AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt));
-            if (textResult instanceof InvocationResult.AgentError<?>) {
-                return CompletableFuture.completedFuture(templateFallback(items, previous, caseId, allStepNames));
+            var result = StructuredAgentInvoker.invoke(agentProvider,
+                                                       AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt), NarrativeResponse.class);
+            if (result instanceof InvocationResult.Success<NarrativeResponse> s) {
+                var nr = s.value();
+                return CompletableFuture.completedFuture(
+                        new DecisionNarrative(caseId, allStepNames, nr.explanation(),
+                                              nr.evidenceSources(), nr.confidence(), Instant.now()));
             }
-            var responseText = ((InvocationResult.Success<String>) textResult).value();
-
-            if (responseText == null || responseText.isBlank()) {
-                return CompletableFuture.completedFuture(templateFallback(items, previous, caseId, allStepNames));
-            }
-
-            return CompletableFuture.completedFuture(parseResponse(responseText, caseId, allStepNames));
+            return CompletableFuture.completedFuture(templateFallback(items, previous, caseId, allStepNames));
         } catch (Exception e) {
             LOG.log(Level.WARNING, "LLM invocation failed for case " + caseId, e);
             return CompletableFuture.completedFuture(templateFallback(items, previous, caseId, allStepNames));
@@ -117,24 +111,6 @@ public class DecisionNarrativeSummariser
             }
         }
         return sb.toString();
-    }
-
-    DecisionNarrative parseResponse(String responseText, String caseId, List<String> stepNames) {
-        try (var reader = Json.createReader(new StringReader(responseText))) {
-            var json = reader.readObject();
-            var explanation = json.getString("explanation", "");
-            var sources = new ArrayList<String>();
-            if (json.containsKey("evidenceSources")) {
-                var arr = json.getJsonArray("evidenceSources");
-                for (int i = 0; i < arr.size(); i++) {
-                    sources.add(arr.getString(i));
-                }
-            }
-            var confidence = json.getJsonNumber("confidence") != null
-                    ? json.getJsonNumber("confidence").doubleValue() : 0.5;
-            confidence = Math.max(0.0, Math.min(1.0, confidence));
-            return new DecisionNarrative(caseId, stepNames, explanation, sources, confidence, Instant.now());
-        }
     }
 
     DecisionNarrative templateFallback(List<StepDecisionSummary> items,

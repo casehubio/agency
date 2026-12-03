@@ -92,4 +92,25 @@ class DecisionNarrativeSummariserTest {
 
         assertThat(result.explanation()).contains("step1 COMPLETED");
     }
+
+    @Test
+    void summarise_fencedJsonResponse_parsedCorrectly() throws Exception {
+        var agentProvider  = mock(AgentProvider.class);
+        var fencedResponse = "```json\n{\"explanation\":\"fenced explanation\",\"evidenceSources\":[\"RoutingDecision\"],\"confidence\":0.9}\n```";
+        when(agentProvider.invoke(any(AgentSessionConfig.class)))
+                .thenReturn(Multi.createFrom().items(
+                        new AgentEvent.TextDelta(fencedResponse),
+                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)));
+
+        var summariser = new DecisionNarrativeSummariser(agentProvider);
+        var step = new StepDecisionSummary("case1", "step1",
+                                           List.of(new SignalDigest("RoutingDecision", "Selected agent", Map.of(), 0.9)),
+                                           T1, T1.plusSeconds(1));
+
+        var result = summariser.summarise(List.of(step), null).toCompletableFuture().get();
+
+        assertThat(result.explanation()).isEqualTo("fenced explanation");
+        assertThat(result.confidence()).isEqualTo(0.9);
+    }
+
 }
