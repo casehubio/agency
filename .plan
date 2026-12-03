@@ -13,7 +13,7 @@ flyway-next-v: none
 status: active
 
 ## Queue
-- [ ] casehubio/agency#583 — Issue #583 ← done on issue-571-swarm-topology-fixes
+- [x] casehubio/agency#583 — Issue #583
 - [ ] casehubio/agency#581 — SwarmContext concurrency and builder wiring (S/Low) ← done on issue-571-swarm-topology-fixes
 - [ ] casehubio/agency#587 — CoordinationBus ordering and lifecycle (S/Med) ← done on issue-571-swarm-topology-fixes
 - [ ] casehubio/agency#582 — ListenerBridge per-case (S/Med) ← done on issue-571-swarm-topology-fixes
