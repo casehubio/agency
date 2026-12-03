@@ -63,8 +63,14 @@ public final class LlmSummarisers {
 
                     if (invocationResult instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
                         LOG.log(Level.WARNING, "LLM observation parse error: {0}", pe.parseError());
+                        return new LlmObservationResult(
+                            List.of(), List.of(), 0.0, "",
+                            batchStart, Instant.now(), batchSize, pe.metadata());
                     } else if (invocationResult instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
                         LOG.log(Level.WARNING, "LLM observation agent error: {0}", ae.reason());
+                        return new LlmObservationResult(
+                            List.of(), List.of(), 0.0, "",
+                            batchStart, Instant.now(), batchSize, ae.metadata());
                     }
 
                     return emptyObservationResult(batchStart, batchSize);
@@ -106,6 +112,16 @@ public final class LlmSummarisers {
                         return new InterpretationResult(
                             observations, List.of(), 0.0, "",
                             batchStart, Instant.now(), batchSize, s.metadata());
+                    }
+                    if (obsResult instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
+                        return new InterpretationResult(
+                            List.of(), List.of(), 0.0, "",
+                            batchStart, Instant.now(), batchSize, pe.metadata());
+                    }
+                    if (obsResult instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
+                        return new InterpretationResult(
+                            List.of(), List.of(), 0.0, "",
+                            batchStart, Instant.now(), batchSize, ae.metadata());
                     }
 
                     return emptyInterpretationResult(batchStart, batchSize);
@@ -149,6 +165,12 @@ public final class LlmSummarisers {
                         var avgConf = actions.stream()
                             .mapToDouble(RecommendedAction::confidence).average().orElse(0.0);
                         return new ActionResult(actions, avgConf, "", s.metadata());
+                    }
+                    if (result instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
+                        return new ActionResult(List.of(), 0.0, "", pe.metadata());
+                    }
+                    if (result instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
+                        return new ActionResult(List.of(), 0.0, "", ae.metadata());
                     }
 
                     return new ActionResult(List.of(), 0.0, "",

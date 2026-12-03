@@ -96,6 +96,21 @@ public class CollectiveReasoningAggregation implements AggregationStrategy<Swarm
             return new AggregationResult.Resolved(s.value());
         }
 
+        StructuredAgentInvoker.InvocationMetadata failMeta = StructuredAgentInvoker.InvocationMetadata.EMPTY;
+        if (invResult instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
+            failMeta = pe.metadata();
+        } else if (invResult instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
+            failMeta = ae.metadata();
+        }
+        long failTokens = failMeta.inputTokens() + failMeta.outputTokens();
+        if (failTokens > 0) {
+            if (tokenRecorder != null) {
+                tokenRecorder.accept(failTokens);
+            } else if (budgetPool != null) {
+                budgetPool.recordTokens("aggregation", failTokens);
+            }
+        }
+
         LOG.log(System.Logger.Level.WARNING, "Collective reasoning LLM call failed — collecting without synthesis");
         return collectAllFallback(results);
     }
