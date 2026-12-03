@@ -10,8 +10,8 @@ covers:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: active
+status: drained
 
 ## Queue
 - [x] casehubio/agency#560 — Per-pattern driver state (M/Med)
-- [ ] casehubio/agency#561 — Failure policy degradation (M/Med) ← active
+- [x] casehubio/agency#561 — Failure policy degradation (M/Med)
