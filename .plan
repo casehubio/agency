@@ -13,5 +13,5 @@ flyway-next-v: none
 status: active
 
 ## Queue
-- [ ] casehubio/agency#560 — Per-pattern driver state (M/Med) ← done on issue-560-per-pattern-driver-state
+- [x] casehubio/agency#560 — Per-pattern driver state (M/Med)
 - [ ] casehubio/agency#561 — Failure policy degradation (M/Med) ← active
