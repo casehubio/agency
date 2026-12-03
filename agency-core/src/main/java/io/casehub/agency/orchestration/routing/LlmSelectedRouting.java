@@ -1,12 +1,9 @@
 package io.casehub.agency.orchestration.routing;
 
-import io.casehub.agency.core.invoke.StructuredAgentInvoker;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.core.AgentCardSupport;
 import io.casehub.agency.core.RoutingCandidate;
-import io.casehub.agency.orchestration.routing.RoutingContext;
-import io.casehub.agency.orchestration.routing.RoutingDecision;
-import io.casehub.agency.orchestration.routing.RoutingStrategy;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
 
@@ -67,11 +64,15 @@ public class LlmSelectedRouting<T> implements RoutingStrategy<T> {
             var userPrompt = buildUserPrompt(context);
             var config     = AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt);
 
-            var result = StructuredAgentInvoker.invokeText(agentProvider, config);
-            if (result instanceof InvocationResult.AgentError<String> err) {
+            var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+            if (result instanceof InvocationResult.AgentError<?> err) {
                 return new RoutingDecision.Unresolvable("LLM routing failed: " + err.reason());
             }
-            return parseSelection(((InvocationResult.Success<String>) result).value(), context.candidates());
+            if (result instanceof InvocationResult.ParseError<?>) {
+                return new RoutingDecision.Unresolvable("Could not parse LLM routing response");
+            }
+            var node = ((InvocationResult.Success<com.fasterxml.jackson.databind.JsonNode>) result).value();
+            return parseSelection(node, context.candidates());
         } catch (Exception e) {
             LOG.log(System.Logger.Level.WARNING, "LLM routing failed", e);
             return new RoutingDecision.Unresolvable("LLM routing failed: " + e.getMessage());
@@ -101,16 +102,17 @@ public class LlmSelectedRouting<T> implements RoutingStrategy<T> {
         return AgentCardSupport.candidateName(candidate, index);
     }
 
-    private RoutingDecision parseSelection(String text, List<RoutingCandidate> candidates) {
-        var agentName = extractAgentName(text);
-        if (agentName == null) {
-            return new RoutingDecision.Unresolvable("Could not parse agent name from LLM response: " + text);
+    private RoutingDecision parseSelection(com.fasterxml.jackson.databind.JsonNode node, List<RoutingCandidate> candidates) {
+        var agentNode = node.get("agent");
+        if (agentNode == null || !agentNode.isTextual()) {
+            return new RoutingDecision.Unresolvable("No agent field in LLM response");
         }
+        var agentName = agentNode.asText();
+        var reason    = node.has("reason") ? node.get("reason").asText() : null;
+
         if ("done".equalsIgnoreCase(agentName)) {
-            var reason = extractReason(text);
             return new RoutingDecision.Done(reason);
         }
-        var reason = extractReason(text);
         for (int i = 0; i < candidates.size(); i++) {
             var name = candidateName(candidates.get(i), i);
             if (name.equals(agentName)) {
@@ -120,31 +122,4 @@ public class LlmSelectedRouting<T> implements RoutingStrategy<T> {
         return new RoutingDecision.Unresolvable("LLM selected unknown agent: " + agentName);
     }
 
-    private static String extractAgentName(String text) {
-        if (text == null) return null;
-        var trimmed = text.trim();
-        int agentIdx = trimmed.indexOf("\"agent\"");
-        if (agentIdx < 0) return null;
-        int colonIdx = trimmed.indexOf(':', agentIdx);
-        if (colonIdx < 0) return null;
-        int firstQuote = trimmed.indexOf('"', colonIdx + 1);
-        if (firstQuote < 0) return null;
-        int secondQuote = trimmed.indexOf('"', firstQuote + 1);
-        if (secondQuote < 0) return null;
-        return trimmed.substring(firstQuote + 1, secondQuote);
-    }
-
-    static String extractReason(String text) {
-        if (text == null) return null;
-        var trimmed = text.trim();
-        int reasonIdx = trimmed.indexOf("\"reason\"");
-        if (reasonIdx < 0) return null;
-        int colonIdx = trimmed.indexOf(':', reasonIdx);
-        if (colonIdx < 0) return null;
-        int firstQuote = trimmed.indexOf('"', colonIdx + 1);
-        if (firstQuote < 0) return null;
-        int secondQuote = trimmed.indexOf('"', firstQuote + 1);
-        if (secondQuote < 0) return null;
-        return trimmed.substring(firstQuote + 1, secondQuote);
-    }
 }
