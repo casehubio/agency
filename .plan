@@ -1,8 +1,8 @@
-# Work Plan — issue-571-swarm-topology-fixes
+# Work Plan — issue-560-per-pattern-driver-state
 
 ## State
-branch: issue-571-swarm-topology-fixes
-state: scaffolded
+branch: issue-560-per-pattern-driver-state
+state: active
 project-sha: 
 date: 
 issue-repo: casehubio/agency
@@ -10,14 +10,7 @@ covers:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
+status: active
 
 ## Queue
-- [x] casehubio/agency#583 — Issue #583
-- [x] casehubio/agency#581 — SwarmContext concurrency and builder wiring (S/Low)
-- [x] casehubio/agency#587 — CoordinationBus ordering and lifecycle (S/Med)
-- [x] casehubio/agency#582 — ListenerBridge per-case (S/Med)
-- [x] casehubio/agency#584 — GraduationState fixes (S/Med)
-
-## Deferred
-- [ ] Hive feedback and bridging (M / Med) [] — not started on this branch
+- [ ] casehubio/agency#560 — Per-pattern driver state (M/Med) ← active
