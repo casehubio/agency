@@ -16,7 +16,7 @@ status: active
 - [x] casehubio/agency#583 — Issue #583
 - [x] casehubio/agency#581 — SwarmContext concurrency and builder wiring (S/Low)
 - [x] casehubio/agency#587 — CoordinationBus ordering and lifecycle (S/Med)
-- [ ] casehubio/agency#582 — ListenerBridge per-case (S/Med) ← done on issue-571-swarm-topology-fixes
+- [x] casehubio/agency#582 — ListenerBridge per-case (S/Med)
 - [ ] casehubio/agency#584 — GraduationState fixes (S/Med) ← done on issue-571-swarm-topology-fixes
 
 ## Deferred
