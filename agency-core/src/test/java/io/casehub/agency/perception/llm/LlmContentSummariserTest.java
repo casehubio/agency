@@ -15,7 +15,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class LlmContentSummariserTest {
 
@@ -116,4 +118,24 @@ class LlmContentSummariserTest {
                 .hasCauseInstanceOf(RuntimeException.class)
                 .hasMessageContaining("LLM unavailable");
     }
+
+    @Test
+    void appendMode_llmResponseBecomesNewSummary() {
+        var summariser = new LlmContentSummariser<>(
+                agentProvider, Object::toString, SummaryMode.APPEND);
+        when(agentProvider.invoke(any()))
+                .thenReturn(Multi.createFrom().items(
+                        new AgentEvent.TextDelta("Previous text. New addition."),
+                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)));
+
+        var prev = new SummaryResult("Previous text.", Map.of());
+        var result = summariser.summarise(List.of("new item"), prev)
+                               .toCompletableFuture().join();
+
+        // The LLM is prompted with the previous summary and instructed to append.
+        // The returned text replaces the summary — the LLM is expected to include
+        // the previous portion in its response. This is by design, not a bug (D25).
+        assertThat(result.text()).isEqualTo("Previous text. New addition.");
+    }
+
 }
