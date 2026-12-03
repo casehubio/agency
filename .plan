@@ -10,9 +10,9 @@ covers: casehubio/agency#585
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: active
+status: drained
 
 ## Queue
 - [x] casehubio/agency#560 — Per-pattern driver state (M/Med)
 - [x] casehubio/agency#561 — Failure policy degradation (M/Med)
-- [ ] casehubio/agency#585 — Fix HivePatternAdapter feedback parsing and bridging sync (M/Med) ← active
+- [x] casehubio/agency#585 — Fix HivePatternAdapter feedback parsing and bridging sync (M/Med)
