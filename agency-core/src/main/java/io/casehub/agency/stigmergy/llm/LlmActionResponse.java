@@ -5,6 +5,6 @@ import java.util.List;
 public record LlmActionResponse(List<LlmRecommendation> actions) {
 
     public LlmActionResponse {
-        actions = List.copyOf(actions);
+        actions = actions != null ? List.copyOf(actions) : List.of();
     }
 }

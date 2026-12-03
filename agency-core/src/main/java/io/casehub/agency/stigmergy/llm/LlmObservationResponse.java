@@ -5,6 +5,6 @@ import java.util.List;
 public record LlmObservationResponse(List<LlmObservation> observations) {
 
     public LlmObservationResponse {
-        observations = List.copyOf(observations);
+        observations = observations != null ? List.copyOf(observations) : List.of();
     }
 }

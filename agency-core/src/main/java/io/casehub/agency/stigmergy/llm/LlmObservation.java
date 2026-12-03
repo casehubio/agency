@@ -17,11 +17,9 @@ public record LlmObservation(
         if (patternId.isBlank()) {
             throw new IllegalArgumentException("patternId must not be blank");
         }
-        if (confidence < 0.0 || confidence > 1.0) {
-            throw new IllegalArgumentException("confidence must be in [0.0, 1.0]");
-        }
-        evidence = List.copyOf(evidence);
-        derivedFrom = List.copyOf(derivedFrom);
-        details = Map.copyOf(details);
+        confidence  = Math.max(0.0, Math.min(1.0, confidence));
+        evidence    = evidence != null ? List.copyOf(evidence) : List.of();
+        derivedFrom = derivedFrom != null ? List.copyOf(derivedFrom) : List.of();
+        details     = details != null ? Map.copyOf(details) : Map.of();
     }
 }

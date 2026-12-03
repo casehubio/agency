@@ -1,10 +1,8 @@
 package io.casehub.agency.stigmergy.llm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.api.spi.observation.Observation;
 import io.casehub.api.spi.observation.RuleAction;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -47,12 +45,12 @@ class FoundationTypesTest {
 
     @Test
     void llmObservation_rejectsConfidenceOutOfRange() {
-        assertThatThrownBy(() -> new LlmObservation("p", 1.5,
-            List.of(), List.of(), Map.of(), "x"))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new LlmObservation("p", -0.1,
-            List.of(), List.of(), Map.of(), "x"))
-            .isInstanceOf(IllegalArgumentException.class);
+        var high = new LlmObservation("p", 1.5,
+                                      List.of(), List.of(), Map.of(), "x");
+        assertThat(high.confidence()).isEqualTo(1.0);
+        var low = new LlmObservation("p", -0.1,
+                                     List.of(), List.of(), Map.of(), "x");
+        assertThat(low.confidence()).isEqualTo(0.0);
     }
 
     @Test

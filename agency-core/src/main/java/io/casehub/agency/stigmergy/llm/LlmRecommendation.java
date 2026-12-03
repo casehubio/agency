@@ -13,10 +13,8 @@ public record LlmRecommendation(
 
     public LlmRecommendation {
         Objects.requireNonNull(actionType, "actionType");
-        if (confidence < 0.0 || confidence > 1.0) {
-            throw new IllegalArgumentException("confidence must be in [0.0, 1.0]");
-        }
-        parameters = Map.copyOf(parameters);
-        justifyingPatternIds = List.copyOf(justifyingPatternIds);
+        confidence           = Math.max(0.0, Math.min(1.0, confidence));
+        parameters           = parameters != null ? Map.copyOf(parameters) : Map.of();
+        justifyingPatternIds = justifyingPatternIds != null ? List.copyOf(justifyingPatternIds) : List.of();
     }
 }

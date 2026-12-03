@@ -15,6 +15,6 @@ public record RecommendedAction(
         if (confidence < 0.0 || confidence > 1.0) {
             throw new IllegalArgumentException("confidence must be in [0.0, 1.0]");
         }
-        justifyingPatternIds = List.copyOf(justifyingPatternIds);
+        justifyingPatternIds = justifyingPatternIds != null ? List.copyOf(justifyingPatternIds) : List.of();
     }
 }

@@ -10,9 +10,10 @@ public record SwarmAggregationState(
         List<String> minorityViewpoints) {
 
     public SwarmAggregationState {
-        agreements = List.copyOf(agreements);
-        disagreements = List.copyOf(disagreements);
-        complementaryObservations = List.copyOf(complementaryObservations);
-        minorityViewpoints = List.copyOf(minorityViewpoints);
+        agreements                = agreements != null ? List.copyOf(agreements) : List.of();
+        disagreements             = disagreements != null ? List.copyOf(disagreements) : List.of();
+        complementaryObservations = complementaryObservations != null ? List.copyOf(complementaryObservations) : List.of();
+        confidence                = Math.max(0.0, Math.min(1.0, confidence));
+        minorityViewpoints        = minorityViewpoints != null ? List.copyOf(minorityViewpoints) : List.of();
     }
 }
