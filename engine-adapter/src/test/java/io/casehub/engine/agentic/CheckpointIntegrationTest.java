@@ -51,6 +51,7 @@ class CheckpointIntegrationTest {
   @Inject CheckpointCaseHub caseHub;
   @Inject CaseInstanceCache caseInstanceCache;
   @Inject EventLogRepository eventLogRepository;
+  @Inject RecordingEventLogRepository eventLogHistory;
 
   @Test
   void checkpointEventsWrittenDuringPatternExecution() {
@@ -68,20 +69,29 @@ class CheckpointIntegrationTest {
             });
 
     var instance = caseInstanceCache.get(caseId);
-    var checkpoints =
-        eventLogRepository.findByCaseAndWorkerAndType(
-            caseId, "checkpoint-worker", CaseHubEventType.PATTERN_CHECKPOINT, instance.tenancyId);
 
-    assertThat(checkpoints)
+    // Checkpoints are written on each Continue during the 3-agent sequence ...
+    var written =
+        eventLogHistory.appendedHistory(
+            caseId, "checkpoint-worker", CaseHubEventType.PATTERN_CHECKPOINT);
+    assertThat(written)
         .as("should have written at least one checkpoint during 3-agent sequence")
         .isNotEmpty();
 
-    var lastCheckpoint = checkpoints.get(checkpoints.size() - 1);
+    var lastCheckpoint = written.get(written.size() - 1);
     assertThat(lastCheckpoint.getPayload().has("completedIterations")).isTrue();
     assertThat(lastCheckpoint.getPayload().get("completedIterations").asInt())
         .as(
             "should have checkpointed at least 2 iterations (3-agent sequence, checkpoint on Continue)")
         .isGreaterThanOrEqualTo(2);
+
+    // ... and deleted once the pattern reaches terminal completion (#578).
+    var remaining =
+        eventLogRepository.findByCaseAndWorkerAndType(
+            caseId, "checkpoint-worker", CaseHubEventType.PATTERN_CHECKPOINT, instance.tenancyId);
+    assertThat(remaining)
+        .as("checkpoints should be deleted after terminal completion")
+        .isEmpty();
   }
 
   @ApplicationScoped
