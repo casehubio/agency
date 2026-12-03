@@ -6,6 +6,7 @@ import io.casehub.agency.deliberation.belief.ConsistencyChecker;
 import io.casehub.agency.orchestration.degradation.DegradedEvent;
 import io.casehub.agency.orchestration.loop.DecisionLoopDescriptor;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
+import io.casehub.agency.orchestration.multiswarm.MultiSwarmSignal.Finding;
 import io.casehub.agency.orchestration.topology.CoordinationFeedback;
 import io.casehub.agency.orchestration.topology.CoordinationPlan;
 import io.casehub.agency.orchestration.topology.FeedbackSignal;
@@ -257,37 +258,39 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             double domainMatch = finding.domainTags().stream().anyMatch(targetDescriptor.capabilities()::contains) ? 0.8 : 0.2;
 
             if (scorer.isRelevant(capabilityOverlap, domainMatch, finding.confidence(), 0.0)) {
-                processL2Finding(finding, targetSwarmId);
+                processL2Finding(finding);
             }
         }
     }
 
-    private void processL2Finding(MultiSwarmSignal.Finding finding, UUID targetSwarmId) {
+    private void processL2Finding(Finding finding) {
         var conclusion = new SwarmConclusion(
                 finding.sourceSwarmId(), finding.domain(), finding.conclusion(), finding.confidence());
         var beliefKey = finding.sourceSwarmId() + ":" + finding.domain();
         var newBelief = Belief.of(beliefKey, conclusion, (int) (finding.confidence() * 100));
 
-        BeliefSet<SwarmConclusion> before, after;
+        BeliefSet<SwarmConclusion>    before, after;
         List<Belief<SwarmConclusion>> contracted;
         do {
             before = beliefSet.get();
-            after = before.revise(newBelief, consistencyChecker);
+            after  = before.revise(newBelief, consistencyChecker);
             var revised = after;
             contracted = before.all().stream()
-                    .filter(b -> !revised.contains(b.key()))
-                    .toList();
+                               .filter(b -> !revised.contains(b.key()))
+                               .toList();
         } while (!beliefSet.compareAndSet(before, after));
-        boolean contradicted = !contracted.isEmpty();
 
-        if (contradicted) {
-            var notification = new CrossSwarmNotification(
-                    finding.sourceSwarmId(), targetSwarmId,
-                    NotificationType.CONFLICT, finding, finding.confidence());
-            pendingNotifications.add(notification);
+        if (!contracted.isEmpty()) {
+            for (var contractedBelief : contracted) {
+                UUID beliefOwnerSwarmId = contractedBelief.value().swarmId();
+                var notification = new CrossSwarmNotification(
+                        finding.sourceSwarmId(), beliefOwnerSwarmId,
+                        NotificationType.CONFLICT, finding, finding.confidence());
+                pendingNotifications.add(notification);
 
-            if (conflictMediator != null) {
-                pendingConflicts.add(buildConflictContext(notification, contracted));
+                if (conflictMediator != null) {
+                    pendingConflicts.add(buildConflictContext(notification, List.of(contractedBelief)));
+                }
             }
         }
     }
@@ -303,19 +306,24 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             return;
         }
 
+        UUID progressSwarmId = progress.sourceSwarmId();
         for (var entry : escalationGates.entrySet()) {
             UUID swarmId = entry.getKey();
-            if (swarmId.equals(progress.sourceSwarmId())) {continue;}
+            if (swarmId.equals(progressSwarmId)) {continue;}
 
             var gate = entry.getValue();
-            double conflictLevel = pendingNotifications.isEmpty() ? 0.0 :
-                                   (double) pendingNotifications.size() / Math.max(relevanceScorers.size(), 1);
-            double resourceContention = computeResourceContention(progress.sourceSwarmId(), swarmId);
-            double dependencyStrength = computeDependencyStrength(progress.sourceSwarmId(), swarmId);
+            long pairNotificationCount = pendingNotifications.stream()
+                                                             .filter(n -> (n.sourceSwarmId().equals(progressSwarmId) && n.targetSwarmId().equals(swarmId))
+                                                                          || (n.sourceSwarmId().equals(swarmId) && n.targetSwarmId().equals(progressSwarmId)))
+                                                             .count();
+            double conflictLevel = pairNotificationCount == 0 ? 0.0 :
+                                   (double) pairNotificationCount / Math.max(relevanceScorers.size(), 1);
+            double resourceContention = computeResourceContention(progressSwarmId, swarmId);
+            double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
 
             if (gate.shouldEscalate(conflictLevel, resourceContention, dependencyStrength)) {
                 var notification = new CrossSwarmNotification(
-                        progress.sourceSwarmId(), swarmId,
+                        progressSwarmId, swarmId,
                         NotificationType.DEPENDENCY, progress, 0.5);
                 pendingNotifications.add(notification);
             }

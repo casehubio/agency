@@ -9,6 +9,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.Objects;
 
 public class BudgetGatedConflictMediator implements ConflictMediator {
+    private static final System.Logger LOG = System.getLogger(BudgetGatedConflictMediator.class.getName());
+
 
     private final ConflictMediator primary;
     private final ConflictMediator fallback;
@@ -36,6 +38,7 @@ public class BudgetGatedConflictMediator implements ConflictMediator {
         try {
             return primary.mediate(context);
         } catch (Exception e) {
+            LOG.log(System.Logger.Level.WARNING, "Primary mediator failed, falling back to heuristic", e);
             return fallback.mediate(context);
         }
     }

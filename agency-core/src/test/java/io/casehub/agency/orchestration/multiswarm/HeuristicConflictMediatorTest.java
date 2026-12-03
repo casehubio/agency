@@ -94,6 +94,23 @@ class HeuristicConflictMediatorTest {
             var applied = (MediationResult.FallbackApplied) result;
             assertThat(applied.fallbackAction()).isEqualTo("first_claimer_wins");
         }
+
+        @Test
+        void loser_notification_targets_new_claimer_not_first() {
+            // source = new claimer (swarmA), target = first claimer (swarmB)
+            var claim = new MultiSwarmSignal.ResourceClaim(swarmA, Set.of("analysis"),
+                                                           System.currentTimeMillis(), Set.of("agent-1"), Set.of("analysis"));
+            var result = mediator.mediate(contextFor(NotificationType.RESOURCE_CONTENTION, claim));
+
+            var applied = (MediationResult.FallbackApplied) result;
+            assertThat(applied.notifications()).hasSize(1);
+            var loserNotification = applied.notifications().get(0);
+            // The loser notification should be sent TO the new claimer (source/swarmA),
+            // because first claimer (target/swarmB) wins and keeps the resource
+            assertThat(loserNotification.targetSwarmId()).isEqualTo(swarmA);
+            assertThat(loserNotification.sourceSwarmId()).isEqualTo(swarmB);
+        }
+
     }
 
     @Nested

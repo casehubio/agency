@@ -21,7 +21,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LlmConflictMediatorTest {
 
@@ -138,18 +137,53 @@ class LlmConflictMediatorTest {
     }
 
     @Test
-    void throws_mediation_exception_on_agent_error() {
-        var mediator = new LlmConflictMediator(failing());
+    void clamps_out_of_range_confidence_above_one() {
+        var mediator = new LlmConflictMediator(returning("""
+                                                         {"resolution": "node-7:healthy", "updatedConclusion": "node-7:healthy",
+                                                          "confidence": 1.5, "justification": "over-confident"}
+                                                         """));
 
-        assertThatThrownBy(() -> mediator.mediate(conflictContext()))
-                .isInstanceOf(MediationException.class);
+        var result = mediator.mediate(conflictContext());
+
+        assertThat(result).isInstanceOf(MediationResult.Resolved.class);
+        var resolved = (MediationResult.Resolved) result;
+        assertThat(resolved.updatedBelief().value().confidence()).isLessThanOrEqualTo(1.0);
     }
 
     @Test
-    void throws_mediation_exception_on_unparseable_response() {
+    void clamps_negative_confidence() {
+        var mediator = new LlmConflictMediator(returning("""
+                                                         {"resolution": "node-7:healthy", "updatedConclusion": "node-7:healthy",
+                                                          "confidence": -0.3, "justification": "negative"}
+                                                         """));
+
+        var result = mediator.mediate(conflictContext());
+
+        assertThat(result).isInstanceOf(MediationResult.Resolved.class);
+        var resolved = (MediationResult.Resolved) result;
+        assertThat(resolved.updatedBelief().value().confidence()).isGreaterThanOrEqualTo(0.0);
+    }
+
+    @Test
+    void returns_fallback_on_agent_error_instead_of_throwing() {
+        var mediator = new LlmConflictMediator(failing());
+
+        var result = mediator.mediate(conflictContext());
+
+        assertThat(result).isInstanceOf(MediationResult.FallbackApplied.class);
+        var applied = (MediationResult.FallbackApplied) result;
+        assertThat(applied.fallbackAction()).isEqualTo("llm_agent_error");
+    }
+
+
+    @Test
+    void falls_back_on_unparseable_response() {
         var mediator = new LlmConflictMediator(returning("I cannot help with that"));
 
-        assertThatThrownBy(() -> mediator.mediate(conflictContext()))
-                .isInstanceOf(MediationException.class);
+        var result = mediator.mediate(conflictContext());
+
+        assertThat(result).isInstanceOf(MediationResult.FallbackApplied.class);
+        var applied = (MediationResult.FallbackApplied) result;
+        assertThat(applied.fallbackAction()).isEqualTo("llm_parse_error");
     }
 }

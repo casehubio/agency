@@ -120,24 +120,33 @@ public class LlmConflictMediator implements ConflictMediator {
     }
 
     private static MediationResult toMediationResult(InvocationResult<JsonNode> result,
-                                                      ConflictContext context) {
+                                                     ConflictContext context) {
         if (result instanceof InvocationResult.Success<JsonNode> success) {
             return parseResolution(success.value(), context);
         }
         if (result instanceof InvocationResult.ParseError<JsonNode> parseError) {
-            throw new MediationException("LLM response parse error: " + parseError.parseError());
+            return new MediationResult.FallbackApplied(
+                    "llm_parse_error",
+                    "LLM response parse error: " + parseError.parseError(),
+                    List.of());
         }
         if (result instanceof InvocationResult.AgentError<JsonNode> agentError) {
-            throw new MediationException("LLM invocation error: " + agentError.reason());
+            return new MediationResult.FallbackApplied(
+                    "llm_agent_error",
+                    "LLM invocation error: " + agentError.reason(),
+                    List.of());
         }
-        throw new MediationException("Unknown invocation result type");
+        return new MediationResult.FallbackApplied(
+                "llm_unknown_error",
+                "Unknown invocation result type",
+                List.of());
     }
 
     private static MediationResult parseResolution(JsonNode node, ConflictContext context) {
-        var resolution = node.path("resolution").asText("resolved");
-        var justification = node.path("justification").asText("");
+        var resolution        = node.path("resolution").asText("resolved");
+        var justification     = node.path("justification").asText("");
         var updatedConclusion = node.path("updatedConclusion").asText(null);
-        var confidence = node.path("confidence").asDouble(0.5);
+        var confidence        = Math.max(0.0, Math.min(1.0, node.path("confidence").asDouble(0.5)));
 
         Belief<SwarmConclusion> updatedBelief = null;
         if (updatedConclusion != null && !updatedConclusion.isEmpty()) {

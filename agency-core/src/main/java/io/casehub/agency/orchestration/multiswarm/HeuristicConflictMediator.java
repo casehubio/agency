@@ -35,11 +35,11 @@ public class HeuristicConflictMediator implements ConflictMediator {
     private MediationResult resolveResourceHeuristic(ConflictContext context) {
         var notification = context.notification();
         var loserNotification = new CrossSwarmNotification(
-                notification.sourceSwarmId(), notification.targetSwarmId(),
+                notification.targetSwarmId(), notification.sourceSwarmId(),
                 NotificationType.RESOURCE_CONTENTION, notification.trigger(), notification.confidence());
         return new MediationResult.FallbackApplied(
                 "first_claimer_wins",
-                "Source swarm retains contested agents — first-claimer priority",
+                "First claimer retains contested agents — new claimer yields",
                 List.of(loserNotification));
     }
 
