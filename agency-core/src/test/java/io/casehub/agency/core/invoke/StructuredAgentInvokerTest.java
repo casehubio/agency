@@ -16,6 +16,7 @@
 package io.casehub.agency.core.invoke;
 
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationMetadata;
+import java.util.List;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
@@ -107,6 +108,57 @@ class StructuredAgentInvokerTest {
         assertThat(success.value()).isEqualTo("response");
         assertThat(success.metadata()).isEqualTo(InvocationMetadata.EMPTY);
     }
+
+    @Test
+    void invokeTextReturnsAgentErrorWhenIsErrorTrue() {
+        when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
+                new AgentEvent.TextDelta("partial output"),
+                new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, 0.001, 200L, 150L,
+                                                  "s1", 1, true, null, null)
+                                                                        ));
+
+        var result = StructuredAgentInvoker.invokeText(provider,
+                                                       AgentSessionConfig.of("system", "user"));
+
+        assertThat(result).isInstanceOf(InvocationResult.AgentError.class);
+        var error = (InvocationResult.AgentError<String>) result;
+        assertThat(error.reason()).contains("error");
+        assertThat(error.metadata().inputTokens()).isEqualTo(10);
+        assertThat(error.metadata().outputTokens()).isEqualTo(5);
+    }
+
+    record TolerantDto(String name, List<String> items) {}
+
+    @Test
+    void invokeTypedIgnoresUnknownFields() {
+        when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
+                new AgentEvent.TextDelta("{\"name\": \"test\", \"items\": [\"a\"], \"extraField\": 42}"),
+                new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)
+                                                                        ));
+
+        var result = StructuredAgentInvoker.invoke(provider,
+                                                   AgentSessionConfig.of("system", "user"), TolerantDto.class);
+
+        assertThat(result).isInstanceOf(InvocationResult.Success.class);
+        assertThat(((InvocationResult.Success<TolerantDto>) result).value().name()).isEqualTo("test");
+    }
+
+    @Test
+    void invokeTypedDefaultsMissingListToNull() {
+        when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
+                new AgentEvent.TextDelta("{\"name\": \"test\"}"),
+                new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)
+                                                                        ));
+
+        var result = StructuredAgentInvoker.invoke(provider,
+                                                   AgentSessionConfig.of("system", "user"), TolerantDto.class);
+
+        assertThat(result).isInstanceOf(InvocationResult.Success.class);
+        var dto = ((InvocationResult.Success<TolerantDto>) result).value();
+        assertThat(dto.name()).isEqualTo("test");
+        assertThat(dto.items()).isNull();
+    }
+
 
     // --- invoke (typed JSON) ---
 

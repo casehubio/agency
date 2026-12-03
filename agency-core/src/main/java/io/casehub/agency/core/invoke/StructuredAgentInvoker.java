@@ -15,6 +15,7 @@
  */
 package io.casehub.agency.core.invoke;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.platform.agent.AgentEvent;
@@ -22,19 +23,19 @@ import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
 import org.jspecify.annotations.Nullable;
 
-import java.util.stream.Collectors;
-
 public final class StructuredAgentInvoker {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+                                                       .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private StructuredAgentInvoker() {}
 
     public static InvocationResult<String> invokeText(AgentProvider provider,
-                                                       AgentSessionConfig config) {
+                                                      AgentSessionConfig config) {
         try {
             var textBuilder = new StringBuilder();
-            var metadata = new InvocationMetadata[1];
+            var metadata    = new InvocationMetadata[1];
+            var errorFlag   = new boolean[1];
 
             provider.invoke(config)
                     .subscribe().asStream()
@@ -42,15 +43,22 @@ public final class StructuredAgentInvoker {
                         if (event instanceof AgentEvent.TextDelta td) {
                             textBuilder.append(td.text());
                         } else if (event instanceof AgentEvent.InvocationComplete ic) {
-                            metadata[0] = toMetadata(ic);
+                            metadata[0]  = toMetadata(ic);
+                            errorFlag[0] = ic.isError();
                         }
                     });
 
-            var text = textBuilder.toString();
             var meta = metadata[0] != null ? metadata[0] : InvocationMetadata.EMPTY;
 
+            if (errorFlag[0]) {
+                var text = textBuilder.toString();
+                return new InvocationResult.AgentError<>(
+                        "LLM invocation error" + (text.isBlank() ? "" : ": " + text), meta);
+            }
+
+            var text = textBuilder.toString();
             if (text.isBlank()) {
-                return new InvocationResult.AgentError<>("Empty response");
+                return new InvocationResult.AgentError<>("Empty response", meta);
             }
 
             return new InvocationResult.Success<>(text, meta);
@@ -64,7 +72,7 @@ public final class StructuredAgentInvoker {
                                                   Class<T> responseType) {
         var textResult = invokeText(provider, config);
         if (textResult instanceof InvocationResult.AgentError<String> err) {
-            return new InvocationResult.AgentError<>(err.reason());
+            return new InvocationResult.AgentError<>(err.reason(), err.metadata());
         }
 
         var success = (InvocationResult.Success<String>) textResult;
@@ -84,7 +92,7 @@ public final class StructuredAgentInvoker {
                                                         AgentSessionConfig config) {
         var textResult = invokeText(provider, config);
         if (textResult instanceof InvocationResult.AgentError<String> err) {
-            return new InvocationResult.AgentError<>(err.reason());
+            return new InvocationResult.AgentError<>(err.reason(), err.metadata());
         }
 
         var success = (InvocationResult.Success<String>) textResult;
@@ -177,7 +185,12 @@ public final class StructuredAgentInvoker {
         record Success<T>(T value, InvocationMetadata metadata) implements InvocationResult<T> {}
         record ParseError<T>(String rawResponse, String parseError,
                              InvocationMetadata metadata) implements InvocationResult<T> {}
-        record AgentError<T>(String reason) implements InvocationResult<T> {}
+
+        record AgentError<T>(String reason, InvocationMetadata metadata) implements InvocationResult<T> {
+            public AgentError(String reason) {
+                this(reason, InvocationMetadata.EMPTY);
+            }
+        }
     }
 
     public record InvocationMetadata(
