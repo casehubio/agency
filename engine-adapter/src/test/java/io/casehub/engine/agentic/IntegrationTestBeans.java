@@ -60,8 +60,8 @@ public class IntegrationTestBeans {
 
   @Produces
   @Singleton
-  InMemoryEventLogRepository eventLogRepository() {
-    return new InMemoryEventLogRepository();
+  RecordingEventLogRepository eventLogRepository() {
+    return new RecordingEventLogRepository();
   }
 
   @Produces
