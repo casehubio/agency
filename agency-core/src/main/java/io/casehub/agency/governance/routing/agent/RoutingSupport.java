@@ -16,6 +16,8 @@
 package io.casehub.agency.governance.routing.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker;
+import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.api.spi.routing.AgentCandidate;
 import io.casehub.api.spi.routing.AgentRoutingContext;
 import io.casehub.api.spi.routing.EscalationReason;
@@ -28,8 +30,6 @@ import io.casehub.ledger.routing.TrustCandidateClassifier;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ClassifiedCandidate;
 import io.casehub.ledger.routing.TrustCandidateClassifier.Phase;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ScoredCandidate;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker;
-import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
 import org.jspecify.annotations.Nullable;
@@ -163,17 +163,11 @@ final class RoutingSupport {
     }
 
     static @Nullable String extractAgentName(@Nullable String text) {
-        if (text == null || text.isBlank()) return null;
-        var trimmed = text.trim();
-        if (trimmed.startsWith("```")) {
-            int start = trimmed.indexOf('\n');
-            int end = trimmed.lastIndexOf("```");
-            if (start >= 0 && end > start) {
-                trimmed = trimmed.substring(start + 1, end).trim();
-            }
-        }
+        if (text == null || text.isBlank()) {return null;}
+        var cleaned = io.casehub.agency.core.invoke.StructuredAgentInvoker.stripFences(text);
+        var json    = io.casehub.agency.core.invoke.StructuredAgentInvoker.extractJson(cleaned);
         try {
-            var node = MAPPER.readTree(trimmed);
+            var node      = MAPPER.readTree(json);
             var agentNode = node.get("agent");
             return agentNode != null && agentNode.isTextual() ? agentNode.asText() : null;
         } catch (Exception e) {
