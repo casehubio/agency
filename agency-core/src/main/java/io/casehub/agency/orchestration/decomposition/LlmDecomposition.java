@@ -129,11 +129,16 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
             var userPrompt   = buildUserPrompt(goal, agenticCtx);
             var config       = AgentSessionConfig.of(systemPrompt, userPrompt);
 
-            var result = StructuredAgentInvoker.invokeText(agentProvider, config);
-            if (result instanceof InvocationResult.AgentError<String> err) {
+            var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+            if (result instanceof InvocationResult.AgentError<?> err) {
                 throw new RuntimeException("LLM decomposition failed: " + err.reason());
             }
-            return resolveEntries(((InvocationResult.Success<String>) result).value(), goal.name(), agenticCtx);
+            if (result instanceof InvocationResult.ParseError<?> pe) {
+                throw new IllegalStateException(
+                        "LLM returned unparseable plan for '" + goal.name() + "': " + pe.parseError());
+            }
+            var root = ((InvocationResult.Success<JsonNode>) result).value();
+            return resolveEntries(root, goal.name(), agenticCtx);
         } catch (Exception e) {
             LOG.log(System.Logger.Level.WARNING,
                     "LLM decomposition failed for ''{0}'' at depth {1}",
@@ -204,54 +209,36 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
     }
 
 
-    private DagPlan<TaskNode.LeafTask<T>> resolveEntries(@Nullable String text, String taskName,
+    private DagPlan<TaskNode.LeafTask<T>> resolveEntries(JsonNode root, String taskName,
                                                          AgenticDecompositionContext<T> ctx) {
-        if (text == null || text.isBlank()) {
+        if (!root.isArray()) {
             throw new IllegalStateException(
                     "LLM returned empty plan for '" + taskName + "' at depth " + ctx.depth());
         }
 
-        var trimmed = stripCodeFence(text);
+        var entryNames = collectEntryNames(root);
+        var subPlans   = new ArrayList<DagPlan<TaskNode.LeafTask<T>>>();
 
-        try {
-            var root = MAPPER.readTree(trimmed);
-            if (!root.isArray()) {
-                throw new IllegalStateException(
-                        "LLM returned empty plan for '" + taskName + "' at depth " + ctx.depth());
-            }
-
-            var entryNames = collectEntryNames(root);
-            var subPlans   = new ArrayList<DagPlan<TaskNode.LeafTask<T>>>();
-
-            for (JsonNode node : root) {
-                if (node.has("agent")) {
-                    var leaf = resolveAgentEntry(node, taskName, ctx);
-                    if (leaf != null) {
-                        subPlans.add(DagPlan.singleton(leaf));
-                    }
-                } else if (node.has("subtask")) {
-                    var subPlan = resolveSubtaskEntry(node, taskName, ctx, entryNames);
-                    if (subPlan != null) {
-                        subPlans.add(subPlan);
-                    }
+        for (JsonNode node : root) {
+            if (node.has("agent")) {
+                var leaf = resolveAgentEntry(node, taskName, ctx);
+                if (leaf != null) {
+                    subPlans.add(DagPlan.singleton(leaf));
+                }
+            } else if (node.has("subtask")) {
+                var subPlan = resolveSubtaskEntry(node, taskName, ctx, entryNames);
+                if (subPlan != null) {
+                    subPlans.add(subPlan);
                 }
             }
-
-            if (subPlans.isEmpty()) {
-                throw new IllegalStateException(
-                        "LLM returned empty plan for '" + taskName + "' at depth " + ctx.depth());
-            }
-
-            return subPlans.size() == 1 ? subPlans.get(0) : DagPlan.sequentialMerge(subPlans);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "Failed to parse LLM decomposition response for ''{0}'' at depth {1}",
-                    taskName, ctx.depth());
-            throw new IllegalStateException(
-                    "LLM returned empty plan for '" + taskName + "' at depth " + ctx.depth(), e);
         }
+
+        if (subPlans.isEmpty()) {
+            throw new IllegalStateException(
+                    "LLM returned empty plan for '" + taskName + "' at depth " + ctx.depth());
+        }
+
+        return subPlans.size() == 1 ? subPlans.get(0) : DagPlan.sequentialMerge(subPlans);
     }
 
     private TaskNode.@Nullable LeafTask<T> resolveAgentEntry(JsonNode node, String taskName,
@@ -310,15 +297,4 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
         return List.copyOf(names);
     }
 
-    private static String stripCodeFence(String text) {
-        var trimmed = text.trim();
-        if (trimmed.startsWith("```")) {
-            int start = trimmed.indexOf('\n');
-            int end   = trimmed.lastIndexOf("```");
-            if (start >= 0 && end > start) {
-                return trimmed.substring(start + 1, end).trim();
-            }
-        }
-        return trimmed;
-    }
 }
