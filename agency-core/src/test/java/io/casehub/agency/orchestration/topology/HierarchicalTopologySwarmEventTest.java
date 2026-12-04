@@ -40,6 +40,7 @@ class HierarchicalTopologySwarmEventTest {
     private static final UUID CASE_ID = UUID.randomUUID();
 
     private HierarchicalTopology topology;
+    private HierarchicalTopology.HierarchicalRuntime runtime;
     private final List<DecisionLoopEvent> capturedEvents = new CopyOnWriteArrayList<>();
 
     @BeforeEach
@@ -61,11 +62,16 @@ class HierarchicalTopologySwarmEventTest {
         ContentSummariser<ObservationEvent, DecisionOutcome> noOp = new NoOpHeuristicSummariser<>();
         DegradationTrigger noOpTrigger = () -> false;
 
-        topology.registerLoop("root", createLoop(factory, "hierarchical-root", "root",
+        var topologyContext = new TopologyContext(CASE_ID, topologyDesc,
+                TestAgentProviders.noOp(), factory, AutonomyBudgetPolicy.defaults(),
+                io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
+        runtime = (HierarchicalTopology.HierarchicalRuntime) topology.configure(topologyContext);
+
+        runtime.registerLoop("root", createLoop(factory, "hierarchical-root", "root",
                 DecisionScope.FULL_AUTONOMY, topologyDesc, pool, noOp, noOpTrigger));
-        topology.registerLoop("middle", createLoop(factory, "hierarchical-middle", "middle",
+        runtime.registerLoop("middle", createLoop(factory, "hierarchical-middle", "middle",
                 DecisionScope.TASK_ADAPTATION, topologyDesc, pool, noOp, noOpTrigger));
-        topology.registerLoop("leaf", createLoop(factory, "hierarchical-leaf", "leaf",
+        runtime.registerLoop("leaf", createLoop(factory, "hierarchical-leaf", "leaf",
                 DecisionScope.STIMULUS_DRIVEN, topologyDesc, pool, noOp, noOpTrigger));
     }
 
@@ -107,7 +113,7 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void swarm_initialised_routes_to_root_only() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.SwarmInitialised(
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.SwarmInitialised(
                 SWARM_ID, List.of(), SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
@@ -115,7 +121,7 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void team_changed_routes_to_root_only() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.TeamChanged(
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.TeamChanged(
                 SWARM_ID, List.of(), SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
@@ -123,14 +129,14 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void provisioning_changed_routes_to_root_only() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(SWARM_ID, 3, 5));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(SWARM_ID, 3, 5));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
     }
 
     @Test
     void role_changed_routes_to_root_and_non_leaf() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(
                 SWARM_ID, List.of(), SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactlyInAnyOrder("root", "middle");
@@ -138,16 +144,16 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void progress_updated_broadcasts_to_all_loops() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactlyInAnyOrder("root", "middle", "leaf");
     }
 
     @Test
     void progress_broadcast_skips_collapsed_loop_and_redirects_to_absorber() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactlyInAnyOrder("root", "leaf");
     }
@@ -155,28 +161,28 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void member_completed_routes_to_parent_of_completed_agent() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("middle");
     }
 
     @Test
     void member_completed_for_root_agent_is_silent() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "root", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "root", "done"));
 
         assertThat(agentIdsFromCaptured()).isEmpty();
     }
 
     @Test
     void member_completed_for_unknown_agent_is_silent() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "unknown", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "unknown", "done"));
 
         assertThat(agentIdsFromCaptured()).isEmpty();
     }
 
     @Test
     void event_key_contains_event_type() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.SwarmInitialised(
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.SwarmInitialised(
                 SWARM_ID, List.of(), SwarmProgress.EMPTY));
 
         assertThat(eventKeysFromCaptured()).containsExactly("swarm-initialised");
@@ -186,28 +192,28 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void leaf_degradation_does_not_affect_parent_routing() {
-        topology.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("middle");
     }
 
     @Test
     void collapsed_middle_reroutes_to_root() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
     }
 
     @Test
     void multi_level_collapse_walks_up_to_root() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
-        topology.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true, true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(
                 SWARM_ID, List.of(), SwarmProgress.EMPTY));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
@@ -216,38 +222,38 @@ class HierarchicalTopologySwarmEventTest {
 
     @Test
     void degradation_without_collapse_does_not_trigger_absorption() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("middle");
     }
 
     @Test
     void explicit_collapse_triggers_absorption() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("root");
     }
 
     @Test
     void collapse_recovery_restores_routing() {
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
-        topology.onDegradation(new DegradedEvent("hierarchical-middle", "recovered", false, false));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "latency", true, true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-middle", "recovered", false, false));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("middle");
     }
 
     @Test
     void recovery_from_degradation_restores_normal_routing() {
-        topology.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true));
-        topology.onDegradation(new DegradedEvent("hierarchical-leaf", "recovered", false));
+        runtime.onDegradation(new DegradedEvent("hierarchical-leaf", "latency", true));
+        runtime.onDegradation(new DegradedEvent("hierarchical-leaf", "recovered", false));
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(SWARM_ID, "leaf", "done"));
 
         assertThat(agentIdsFromCaptured()).containsExactly("middle");
     }
@@ -260,6 +266,14 @@ class HierarchicalTopologySwarmEventTest {
                 Map.of("root", AgentRole.of("root", StructuralRole.INITIATOR)),
                 Map.of());
 
-        fresh.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
+        var freshCtx = new TopologyContext(CASE_ID,
+                new TopologyDescriptor(TopologyType.HIERARCHICAL,
+                        Map.of("root", AgentRole.of("root", StructuralRole.INITIATOR))),
+                TestAgentProviders.noOp(),
+                new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
+                AutonomyBudgetPolicy.defaults(),
+                io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
+        var freshRuntime = fresh.configure(freshCtx);
+        freshRuntime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(SWARM_ID, SwarmProgress.EMPTY));
     }
 }

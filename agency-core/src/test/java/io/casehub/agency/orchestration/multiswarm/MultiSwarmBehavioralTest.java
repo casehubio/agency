@@ -579,7 +579,7 @@ class MultiSwarmBehavioralTest {
 
         @Test
         void unknown_swarm_event_silently_ignored() {
-            topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+            topology.handleSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                     UUID.randomUUID(),
                     new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
             assertThat(topology.signalBus().replayBuffer()).isEmpty();
@@ -717,7 +717,7 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
 // Complete only the analysis swarm's member
-            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     analysisSwarmId, "agent-1", "done"));
 
             assertThat(topology.isAllComplete()).isFalse();
@@ -729,9 +729,9 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
 // Complete the single member of each swarm via MemberCompleted events
-            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     analysisSwarmId, "agent-1", "done"));
-            topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     remediationSwarmId, "agent-1", "done"));
 
             assertThat(topology.isAllComplete()).isTrue();

@@ -96,7 +96,7 @@ public class GraduatedTopology implements CoordinationTopology {
 
     public GraduationState graduationState() {return graduationState;}
 
-    static class GraduatedRuntime implements TopologyRuntime {
+    public static class GraduatedRuntime implements TopologyRuntime {
 
         private final CascadeHandler   cascadeHandler;
         private final GraduationState  graduationState;

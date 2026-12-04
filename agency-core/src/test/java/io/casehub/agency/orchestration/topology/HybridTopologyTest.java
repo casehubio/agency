@@ -54,14 +54,14 @@ class HybridTopologyTest {
 
     @Test
     void configure_returns_global_plus_local_loops() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
     }
 
     @Test
     void configure_global_loop_has_full_autonomy() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor global = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor global = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("hybrid-coordinator"))
             .findFirst().orElseThrow();
         assertThat(global.scope()).isEqualTo(DecisionScope.FULL_AUTONOMY);
@@ -72,8 +72,8 @@ class HybridTopologyTest {
 
     @Test
     void configure_local_loops_have_task_adaptation() {
-        var plan = topology.configure(topologyContext);
-        var locals = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        var locals = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().startsWith("hybrid-local-"))
             .toList();
         assertThat(locals).hasSize(2);
@@ -87,10 +87,10 @@ class HybridTopologyTest {
 
     @Test
     void executor_routes_coordinator_centrally() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var wb = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
 
-        var fb = plan.executor()
+        var fb = runtime.plan().executor()
             .execute("hybrid-coordinator", wb, topologyContext)
             .toCompletableFuture().get();
         assertThat(fb.signal()).isEqualTo(FeedbackSignal.SUCCESS);
@@ -98,10 +98,10 @@ class HybridTopologyTest {
 
     @Test
     void executor_routes_worker_locally() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var wb = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
 
-        var fb = plan.executor()
+        var fb = runtime.plan().executor()
             .execute("worker-1", wb, topologyContext)
             .toCompletableFuture().get();
         assertThat(fb.signal()).isEqualTo(FeedbackSignal.SUCCESS);
@@ -109,9 +109,9 @@ class HybridTopologyTest {
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-HYBRID");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-HYBRID");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 }

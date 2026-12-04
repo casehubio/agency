@@ -43,17 +43,28 @@ class DistributedCoordinationIntegrationTest {
 
     @Test
     void topologyRoutesSwarmEventsWithoutError() {
+        var roles = Map.of(
+                "a1", AgentRole.of("role-a", StructuralRole.PEER),
+                "a2", AgentRole.of("role-b", StructuralRole.PEER));
         var topology = new DistributedTopologyBuilder()
                 .agentProvider(returning("{}"))
-                .agentRoles(Map.of(
-                        "a1", AgentRole.of("role-a", StructuralRole.PEER),
-                        "a2", AgentRole.of("role-b", StructuralRole.PEER)))
+                .agentRoles(roles)
                 .buildTopology();
 
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 2, 10));
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), 
+        var ctx = new io.casehub.agency.orchestration.topology.TopologyContext(
+                UUID.randomUUID(),
+                new io.casehub.api.model.coordination.TopologyDescriptor(TopologyType.DISTRIBUTED, roles),
+                returning("{}"),
+                new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                        name -> c -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
+        var runtime = topology.configure(ctx);
+
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 2, 10));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), 
                 new SwarmProgress(0.5, 0.3, 0.4, Instant.now())));
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "a1", null));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "a1", null));
     }
 
     @Test

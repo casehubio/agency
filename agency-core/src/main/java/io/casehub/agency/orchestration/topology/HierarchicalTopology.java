@@ -187,7 +187,7 @@ public class HierarchicalTopology implements SwarmAwareTopology {
         }
     }
 
-    static class HierarchicalRuntime implements SwarmAwareRuntime {
+    public static class HierarchicalRuntime implements SwarmAwareRuntime {
 
         private final CascadeHandler                               cascadeHandler;
         private final Map<String, AgentRole>                       agentRoles;

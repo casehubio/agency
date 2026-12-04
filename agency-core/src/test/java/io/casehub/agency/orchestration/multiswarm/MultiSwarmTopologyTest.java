@@ -69,14 +69,14 @@ class MultiSwarmTopologyTest {
         var swarmId = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
                 Set.of("analysis"), Set.of("a1"), null));
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+        topology.handleSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                 swarmId, new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
         assertThat(topology.signalBus().replayBuffer()).isNotEmpty();
     }
 
     @Test
     void onSwarmEvent_ignores_unknown_swarm() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+        topology.handleSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                 UUID.randomUUID(), new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
         assertThat(topology.signalBus().replayBuffer()).isEmpty();
     }
@@ -135,15 +135,15 @@ class MultiSwarmTopologyTest {
                                               Set.of("analysis"), Set.of("agent-1", "agent-2", "agent-3"), null));
 
         // Complete first agent — should NOT mark swarm complete
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-1", "done"));
+        topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-1", "done"));
         assertThat(topology.isAllComplete()).isFalse();
 
         // Complete second agent — still not complete
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-2", "done"));
+        topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-2", "done"));
         assertThat(topology.isAllComplete()).isFalse();
 
         // Complete third agent — now all done
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-3", "done"));
+        topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(swarmId, "agent-3", "done"));
         assertThat(topology.isAllComplete()).isTrue();
     }
 
@@ -226,7 +226,7 @@ class MultiSwarmTopologyTest {
 // pendingNotifications now has A↔C conflict notifications but nothing involving B.
 // Fire progress from B — the gate records the conflictLevel it receives.
         recordedLevels.clear();
-        recordingTopology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+        recordingTopology.handleSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                 sB, new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
 
         Thread.sleep(100);

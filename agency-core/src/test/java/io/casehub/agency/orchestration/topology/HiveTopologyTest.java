@@ -59,14 +59,14 @@ class HiveTopologyTest {
 
     @Test
     void configure_returns_coordinator_plus_worker_loops() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
     }
 
     @Test
     void configure_coordinator_has_full_autonomy() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor coord = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor coord = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("hive-coordinator"))
             .findFirst().orElseThrow();
         assertThat(coord.scope()).isEqualTo(DecisionScope.FULL_AUTONOMY);
@@ -77,8 +77,8 @@ class HiveTopologyTest {
 
     @Test
     void configure_workers_have_task_adaptation_and_demand_driven() {
-        var plan = topology.configure(topologyContext);
-        var workers = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        var workers = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().startsWith("hive-worker-"))
             .toList();
         assertThat(workers).hasSize(2);
@@ -109,10 +109,10 @@ class HiveTopologyTest {
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-CENTRALISED");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-CENTRALISED");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 
     @Test
@@ -126,27 +126,27 @@ class HiveTopologyTest {
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults(),
                 null, "group-42", "tenant-1", null);
 
-        topology.configure(ctxWithGroup);
+        var runtime = (HiveTopology.HiveRuntime) topology.configure(ctxWithGroup);
 
-        assertThat(topology.groupId()).isEqualTo("group-42");
-        assertThat(topology.tenancyId()).isEqualTo("tenant-1");
+        assertThat(runtime.groupId()).isEqualTo("group-42");
+        assertThat(runtime.tenancyId()).isEqualTo("tenant-1");
     }
 
     @Test
     void configure_withoutGroupId_storesNull() {
-        topology.configure(topologyContext);
+        var runtime = (HiveTopology.HiveRuntime) topology.configure(topologyContext);
 
-        assertThat(topology.groupId()).isNull();
-        assertThat(topology.tenancyId()).isNull();
+        assertThat(runtime.groupId()).isNull();
+        assertThat(runtime.tenancyId()).isNull();
     }
 
     @Test
     void onSwarmEvent_noop_when_no_strategy() {
-        topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var roles = java.util.List.of(new DetectedRole(
                 "cluster-1", java.util.Set.of("builder"), BehavioralFingerprint.EMPTY,
                 java.util.List.of("coordination"), 5, 0.1));
-        topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), roles, SwarmProgress.EMPTY));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), roles, SwarmProgress.EMPTY));
 
         var descriptor = topology.describeTopology(UUID.randomUUID());
         assertThat(descriptor.agentRoles()).isEqualTo(agentRoles);
@@ -175,18 +175,18 @@ class HiveTopologyTest {
                 io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults(),
                 bridgingPolicy, null, null, null);
-        topo.configure(ctxWithBridging);
+        var topoRuntime = topo.configure(ctxWithBridging);
 
         // First event: builder gets INITIATOR role
         var roles1 = java.util.List.of(new io.casehub.api.model.stigmergy.DetectedRole(
                 "leader-role", java.util.Set.of("builder"),
                 io.casehub.api.model.stigmergy.BehavioralFingerprint.EMPTY,
                 java.util.List.of("initiator"), 5, 0.1));
-        topo.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
+        topoRuntime.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
                 java.util.UUID.randomUUID(), roles1,
                 io.casehub.api.model.stigmergy.SwarmProgress.EMPTY));
 
-        var desc1        = topo.describeTopology(java.util.UUID.randomUUID());
+        var desc1        = ((HiveTopology.HiveRuntime) topoRuntime).describeTopology();
         var builderRole1 = desc1.agentRoles().get("builder");
         assertThat(builderRole1).isNotNull();
         assertThat(builderRole1.structuralRole()).isEqualTo(StructuralRole.INITIATOR);
@@ -196,11 +196,11 @@ class HiveTopologyTest {
                 "worker-role", java.util.Set.of("builder"),
                 io.casehub.api.model.stigmergy.BehavioralFingerprint.EMPTY,
                 java.util.List.of("worker"), 5, 0.1));
-        topo.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
+        topoRuntime.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
                 java.util.UUID.randomUUID(), roles2,
                 io.casehub.api.model.stigmergy.SwarmProgress.EMPTY));
 
-        var desc2        = topo.describeTopology(java.util.UUID.randomUUID());
+        var desc2        = ((HiveTopology.HiveRuntime) topoRuntime).describeTopology();
         var builderRole2 = desc2.agentRoles().get("builder");
         assertThat(builderRole2).isNotNull();
         assertThat(builderRole2.structuralRole()).isEqualTo(StructuralRole.CONTRACTOR);
@@ -227,7 +227,7 @@ class HiveTopologyTest {
                 io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults(),
                 bridgingPolicy, null, null, null);
-        topo.configure(ctxWithBridging);
+        var topoRuntime = topo.configure(ctxWithBridging);
 
         int threadCount = 8;
         int iterations  = 200;
@@ -246,12 +246,12 @@ class HiveTopologyTest {
                                 "role-" + threadId, java.util.Set.of(agentId),
                                 io.casehub.api.model.stigmergy.BehavioralFingerprint.EMPTY,
                                 java.util.List.of("feature-" + threadId), 5, 0.1));
-                        topo.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
+                        topoRuntime.onSwarmEvent(new io.casehub.api.model.coordination.SwarmCoordinationEvent.RoleChanged(
                                 java.util.UUID.randomUUID(), roles,
                                 io.casehub.api.model.stigmergy.SwarmProgress.EMPTY));
 
                         // Read state concurrently to stress read/write interleaving
-                        topo.describeTopology(java.util.UUID.randomUUID());
+                        ((HiveTopology.HiveRuntime) topoRuntime).describeTopology();
                     }
                 } catch (Throwable e) {
                     errors.compareAndSet(null, e);
@@ -267,7 +267,7 @@ class HiveTopologyTest {
         }
 
         // State must be consistent: describeTopology should not throw
-        var descriptor = topo.describeTopology(java.util.UUID.randomUUID());
+        var descriptor = ((HiveTopology.HiveRuntime) topoRuntime).describeTopology();
         assertThat(descriptor).isNotNull();
         assertThat(descriptor.agentRoles()).isNotNull();
     }

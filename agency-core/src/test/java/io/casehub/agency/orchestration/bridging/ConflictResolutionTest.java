@@ -66,12 +66,12 @@ class ConflictResolutionTest {
         new DecisionLoopFactory(name -> c -> "", new EventStreamBus<>()),
         AutonomyBudgetPolicy.defaults(), DegradationPolicy.defaults(),
         policy, null, null, null);
-    topology.configure(ctx);
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(ctx);
 
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
         List.of(clusterA, clusterB), SwarmProgress.EMPTY));
 
-    var updatedRoles = topology.describeTopology(UUID.randomUUID()).agentRoles();
+    var updatedRoles = runtime.describeTopology().agentRoles();
     assertThat(updatedRoles.get("agent-b").platformRole()).isEqualTo(PlatformRole.COORDINATOR);
     assertThat(updatedRoles.get("agent-a")).isEqualTo(roles.get("agent-a"));
   }
@@ -105,12 +105,12 @@ class ConflictResolutionTest {
         new DecisionLoopFactory(name -> c -> "", new EventStreamBus<>()),
         AutonomyBudgetPolicy.defaults(), DegradationPolicy.defaults(),
         policy, null, null, null);
-    topology.configure(ctx);
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(ctx);
 
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
         List.of(clusterA, clusterB), SwarmProgress.EMPTY));
 
-    var updatedRoles = topology.describeTopology(UUID.randomUUID()).agentRoles();
+    var updatedRoles = runtime.describeTopology().agentRoles();
     assertThat(updatedRoles.get("agent-a").platformRole()).isEqualTo(PlatformRole.COORDINATOR);
     assertThat(updatedRoles.get("agent-b")).isEqualTo(roles.get("agent-b"));
   }
@@ -144,12 +144,12 @@ class ConflictResolutionTest {
         new DecisionLoopFactory(name -> c -> "", new EventStreamBus<>()),
         AutonomyBudgetPolicy.defaults(), DegradationPolicy.defaults(),
         policy, null, null, null);
-    topology.configure(ctx);
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(ctx);
 
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), 
         List.of(clusterA, clusterB), SwarmProgress.EMPTY));
 
-    var updatedRoles = topology.describeTopology(UUID.randomUUID()).agentRoles();
+    var updatedRoles = runtime.describeTopology().agentRoles();
     assertThat(updatedRoles.get("agent-a").structuralRole()).isEqualTo(StructuralRole.CONTRACTOR);
     assertThat(updatedRoles.get("agent-b").structuralRole()).isEqualTo(StructuralRole.CONTRACTOR);
   }

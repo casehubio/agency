@@ -130,7 +130,7 @@ public class DistributedTopology implements SwarmAwareTopology {
         };
     }
 
-    static class DistributedRuntime implements SwarmAwareRuntime {
+    public static class DistributedRuntime implements SwarmAwareRuntime {
 
         private final ConcurrentHashMap<String, AgentDecisionLoop> activeLoops = new ConcurrentHashMap<>();
         private       CoordinationPlan                             plan;

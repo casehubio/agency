@@ -200,7 +200,7 @@ public class CentralisedTopology<C> implements SwarmAwareTopology {
         }
     }
 
-    static class CentralisedRuntime implements SwarmAwareRuntime {
+    public static class CentralisedRuntime implements SwarmAwareRuntime {
 
         private final           CascadeHandler                   cascadeHandler;
         private final @Nullable Consumer<SwarmCoordinationEvent> swarmEventHandler;

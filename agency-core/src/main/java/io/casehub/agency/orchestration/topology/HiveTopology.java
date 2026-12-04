@@ -144,7 +144,7 @@ public class HiveTopology implements SwarmAwareTopology {
         return runtime;
     }
 
-    static class HiveRuntime implements SwarmAwareRuntime {
+    public static class HiveRuntime implements SwarmAwareRuntime {
 
         private final                                       HivePatternAdapter            patternAdapter;
         private final @org.jspecify.annotations.Nullable    RoleBridgingStrategy          bridgingStrategy;

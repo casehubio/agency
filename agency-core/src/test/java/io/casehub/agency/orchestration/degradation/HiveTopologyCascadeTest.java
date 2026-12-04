@@ -55,25 +55,25 @@ class HiveTopologyCascadeTest {
 
     @Test
     void onDegradation_simplifiesPattern_debateToVoting() {
-        topology.configure(topologyContext);
-        assertThat(topology.patternType()).isEqualTo(OrchestrationPatternType.DEBATE);
+        var runtime = (HiveTopology.HiveRuntime) topology.configure(topologyContext);
+        assertThat(runtime.patternType()).isEqualTo(OrchestrationPatternType.DEBATE);
 
-        topology.onDegradation(new DegradedEvent("hive-coordinator", "budget", true));
-        topology.onDegradation(new DegradedEvent("hive-worker-worker-1", "budget", true));
+        runtime.onDegradation(new DegradedEvent("hive-coordinator", "budget", true));
+        runtime.onDegradation(new DegradedEvent("hive-worker-worker-1", "budget", true));
 
-        assertThat(topology.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
+        assertThat(runtime.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
     }
 
     @Test
     void onDegradation_cascadeIsOneWayRatchet() {
-        topology.configure(topologyContext);
+        var runtime = (HiveTopology.HiveRuntime) topology.configure(topologyContext);
 
-        topology.onDegradation(new DegradedEvent("hive-coordinator", "budget", true));
-        topology.onDegradation(new DegradedEvent("hive-worker-worker-1", "budget", true));
-        assertThat(topology.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
+        runtime.onDegradation(new DegradedEvent("hive-coordinator", "budget", true));
+        runtime.onDegradation(new DegradedEvent("hive-worker-worker-1", "budget", true));
+        assertThat(runtime.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
 
-        topology.onDegradation(new DegradedEvent("hive-coordinator", "cleared", false));
-        topology.onDegradation(new DegradedEvent("hive-worker-worker-1", "cleared", false));
-        assertThat(topology.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
+        runtime.onDegradation(new DegradedEvent("hive-coordinator", "cleared", false));
+        runtime.onDegradation(new DegradedEvent("hive-worker-worker-1", "cleared", false));
+        assertThat(runtime.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
     }
 }

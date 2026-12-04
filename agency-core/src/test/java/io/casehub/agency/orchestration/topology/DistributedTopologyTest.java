@@ -60,14 +60,14 @@ class DistributedTopologyTest {
 
     @Test
     void configure_returns_one_loop_per_agent() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
     }
 
     @Test
     void configure_loops_have_correct_properties() {
-        var plan = topology.configure(topologyContext);
-        for (DecisionLoopDescriptor d : plan.loopDescriptors()) {
+        var runtime = topology.configure(topologyContext);
+        for (DecisionLoopDescriptor d : runtime.plan().loopDescriptors()) {
             assertThat(d.name()).startsWith("distributed-");
             assertThat(d.scope()).isEqualTo(DecisionScope.FULL_AUTONOMY);
             assertThat(d.observationStrategy()).isEqualTo(ObservationStrategy.EVENT_DRIVEN);
@@ -78,27 +78,27 @@ class DistributedTopologyTest {
 
     @Test
     void configure_returns_non_null_executor() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.executor()).isNotNull();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().executor()).isNotNull();
     }
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-DISTRIBUTED");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-DISTRIBUTED");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 
 
     @Test
     void executor_handles_scope_gated() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var gated = new DecisionOutcome.ScopeGated(
             DecisionType.PROVISIONING,
             new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()));
 
-        var fb = plan.executor()
+        var fb = runtime.plan().executor()
             .execute("agent-a", gated, topologyContext)
             .toCompletableFuture().get();
         assertThat(fb.signal()).isEqualTo(FeedbackSignal.SCOPE_VIOLATION);
@@ -106,10 +106,10 @@ class DistributedTopologyTest {
 
     @Test
     void executor_handles_writeback() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var wb = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
 
-        var fb = plan.executor()
+        var fb = runtime.plan().executor()
             .execute("agent-a", wb, topologyContext)
             .toCompletableFuture().get();
         assertThat(fb.signal()).isEqualTo(FeedbackSignal.SUCCESS);
@@ -117,13 +117,15 @@ class DistributedTopologyTest {
 
     @Test
     void onSwarmEvent_does_not_throw() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(),
+        var runtime = topology.configure(topologyContext);
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(),
             new SwarmProgress(0.5, 0.3, 0.8, Instant.now())));
     }
 
     @Test
     void onFeedback_does_not_throw() {
-        topology.onFeedback(new CoordinationFeedback(
+        var runtime = topology.configure(topologyContext);
+        runtime.onFeedback(new CoordinationFeedback(
             "agent-a",
             new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
             FeedbackSignal.SUCCESS));

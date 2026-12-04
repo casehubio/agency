@@ -442,7 +442,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         };
     }
 
-    static class MultiSwarmRuntime implements SwarmAwareRuntime {
+    public static class MultiSwarmRuntime implements SwarmAwareRuntime {
 
         private final CoordinationPlan   plan;
         private final MultiSwarmTopology topology;

@@ -62,28 +62,28 @@ class CentralisedTopologyCascadeTest {
 
     @Test
     void configure_wiresThreeLoopsWithCascadeTriggers() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
     }
 
     @Test
     void onDegradation_cascadesAllHeuristic_whenThresholdBreached() {
-        topology.configure(topologyContext);
+        var runtime = (CentralisedTopology.CentralisedRuntime) topology.configure(topologyContext);
 
-        topology.onDegradation(new DegradedEvent("centralised-team-formation", "budget exhausted", true));
-        topology.onDegradation(new DegradedEvent("centralised-collective-reasoning", "budget exhausted", true));
+        runtime.onDegradation(new DegradedEvent("centralised-team-formation", "budget exhausted", true));
+        runtime.onDegradation(new DegradedEvent("centralised-collective-reasoning", "budget exhausted", true));
 
-        assertThat(topology.loops()).isNotEmpty();
+        assertThat(runtime.loops()).isNotEmpty();
     }
 
     @Test
     void onDegradation_recoveryRemovesFromDegradedSet() {
-        topology.configure(topologyContext);
+        var runtime = (CentralisedTopology.CentralisedRuntime) topology.configure(topologyContext);
 
-        topology.onDegradation(new DegradedEvent("centralised-team-formation", "latency", true));
-        topology.onDegradation(new DegradedEvent("centralised-team-formation", "cleared", false));
+        runtime.onDegradation(new DegradedEvent("centralised-team-formation", "latency", true));
+        runtime.onDegradation(new DegradedEvent("centralised-team-formation", "cleared", false));
 
-        topology.onDegradation(new DegradedEvent("centralised-collective-reasoning", "budget", true));
-        assertThat(topology.loops()).isNotEmpty();
+        runtime.onDegradation(new DegradedEvent("centralised-collective-reasoning", "budget", true));
+        assertThat(runtime.loops()).isNotEmpty();
     }
 }

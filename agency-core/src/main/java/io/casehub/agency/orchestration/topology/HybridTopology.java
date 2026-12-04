@@ -120,7 +120,7 @@ public class HybridTopology implements CoordinationTopology {
         return runtime;
     }
 
-    static class HybridRuntime implements TopologyRuntime {
+    public static class HybridRuntime implements TopologyRuntime {
 
         private final CascadeHandler   cascadeHandler;
         private       CoordinationPlan plan;

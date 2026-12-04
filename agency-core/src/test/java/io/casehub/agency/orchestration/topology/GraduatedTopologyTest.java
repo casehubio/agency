@@ -58,19 +58,19 @@ class GraduatedTopologyTest {
 
     @Test
     void configure_returns_one_loop_per_agent() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(2);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(2);
     }
 
     @Test
     void configure_uses_graduation_state_for_scope() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor d1 = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor d1 = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("graduated-agent-1"))
             .findFirst().orElseThrow();
         assertThat(d1.scope()).isEqualTo(DecisionScope.STIMULUS_DRIVEN);
 
-        DecisionLoopDescriptor d2 = plan.loopDescriptors().stream()
+        DecisionLoopDescriptor d2 = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("graduated-agent-2"))
             .findFirst().orElseThrow();
         assertThat(d2.scope()).isEqualTo(DecisionScope.TASK_ADAPTATION);
@@ -78,8 +78,8 @@ class GraduatedTopologyTest {
 
     @Test
     void configure_all_loops_use_event_driven_and_stigmergy() {
-        var plan = topology.configure(topologyContext);
-        for (var d : plan.loopDescriptors()) {
+        var runtime = topology.configure(topologyContext);
+        for (var d : runtime.plan().loopDescriptors()) {
             assertThat(d.observationStrategy()).isEqualTo(ObservationStrategy.EVENT_DRIVEN);
             assertThat(d.communicationMode()).isEqualTo(CommunicationMode.STIGMERGY);
             assertThat(d.budgetPriority()).isEqualTo(BudgetPriority.NORMAL);
@@ -88,7 +88,8 @@ class GraduatedTopologyTest {
 
     @Test
     void onFeedback_adjusts_graduation_state() {
-        topology.onFeedback(new CoordinationFeedback(
+        var runtime = topology.configure(topologyContext);
+        runtime.onFeedback(new CoordinationFeedback(
             "agent-1",
             new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
             FeedbackSignal.SCOPE_VIOLATION));
@@ -100,8 +101,8 @@ class GraduatedTopologyTest {
         for (int i = 0; i < 4; i++) {
             graduationState.recordFeedback("agent-1", FeedbackSignal.SUCCESS);
         }
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor d1 = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor d1 = runtime.plan().loopDescriptors().stream()
                                         .filter(d -> d.name().equals("graduated-agent-1"))
                                         .findFirst().orElseThrow();
         assertThat(d1.scope()).isEqualTo(DecisionScope.TASK_ADAPTATION);
@@ -109,9 +110,9 @@ class GraduatedTopologyTest {
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-GRADUATED");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-GRADUATED");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 }

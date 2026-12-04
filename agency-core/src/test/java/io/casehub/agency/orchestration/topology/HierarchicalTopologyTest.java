@@ -56,14 +56,14 @@ class HierarchicalTopologyTest {
 
     @Test
     void configure_returns_one_loop_per_agent() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
     }
 
     @Test
     void root_has_full_autonomy_and_broadcast() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor root = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor root = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("hierarchical-root"))
             .findFirst().orElseThrow();
         assertThat(root.scope()).isEqualTo(DecisionScope.FULL_AUTONOMY);
@@ -74,8 +74,8 @@ class HierarchicalTopologyTest {
 
     @Test
     void intermediate_has_task_adaptation() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor middle = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor middle = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("hierarchical-middle"))
             .findFirst().orElseThrow();
         assertThat(middle.scope()).isEqualTo(DecisionScope.TASK_ADAPTATION);
@@ -86,8 +86,8 @@ class HierarchicalTopologyTest {
 
     @Test
     void leaf_has_stimulus_driven() {
-        var plan = topology.configure(topologyContext);
-        DecisionLoopDescriptor leaf = plan.loopDescriptors().stream()
+        var runtime = topology.configure(topologyContext);
+        DecisionLoopDescriptor leaf = runtime.plan().loopDescriptors().stream()
             .filter(d -> d.name().equals("hierarchical-leaf"))
             .findFirst().orElseThrow();
         assertThat(leaf.scope()).isEqualTo(DecisionScope.STIMULUS_DRIVEN);
@@ -98,10 +98,10 @@ class HierarchicalTopologyTest {
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-HIERARCHICAL");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-HIERARCHICAL");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 
 

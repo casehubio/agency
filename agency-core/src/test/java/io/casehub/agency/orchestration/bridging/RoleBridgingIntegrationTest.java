@@ -68,11 +68,11 @@ class RoleBridgingIntegrationTest {
   @Test
   void advisory_mode_does_not_modify_roles() {
     var topology = createTopology(testStrategy);
-    topology.configure(createContext(RoleChangePolicy.ADVISORY));
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(createContext(RoleChangePolicy.ADVISORY));
 
     var detected = List.of(new DetectedRole("cluster-1", Set.of("builder"),
         BehavioralFingerprint.EMPTY, List.of("coordination"), 5, 0.1));
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
 
     assertThat(topology.describeTopology(UUID.randomUUID()).agentRoles())
         .isEqualTo(agentRoles);
@@ -83,13 +83,13 @@ class RoleBridgingIntegrationTest {
     var topology = createTopology(testStrategy);
     var policy = new RoleChangePolicy(
         RoleChangePolicy.Mode.AUTO_ABOVE_THRESHOLD, 0.8, 0.5, 3);
-    topology.configure(createContext(policy));
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(createContext(policy));
 
     var detected = List.of(new DetectedRole("cluster-1", Set.of("builder"),
         BehavioralFingerprint.EMPTY, List.of("coordination"), 5, 0.1));
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
 
-    var roles = topology.describeTopology(UUID.randomUUID()).agentRoles();
+    var roles = runtime.describeTopology().agentRoles();
     assertThat(roles.get("builder").platformRole()).isEqualTo(PlatformRole.COORDINATOR);
     assertThat(roles.get("builder").structuralRole()).isEqualTo(StructuralRole.INITIATOR);
   }
@@ -104,11 +104,11 @@ class RoleBridgingIntegrationTest {
     var topology = createTopology(lowConfidence);
     var policy = new RoleChangePolicy(
         RoleChangePolicy.Mode.AUTO_ABOVE_THRESHOLD, 0.8, 0.5, 3);
-    topology.configure(createContext(policy));
+    var runtime = (HiveTopology.HiveRuntime) topology.configure(createContext(policy));
 
     var detected = List.of(new DetectedRole("cluster-1", Set.of("builder"),
         BehavioralFingerprint.EMPTY, List.of("coordination"), 5, 0.1));
-    topology.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
+    runtime.onSwarmEvent(new SwarmCoordinationEvent.RoleChanged(UUID.randomUUID(), detected, SwarmProgress.EMPTY));
 
     assertThat(topology.describeTopology(UUID.randomUUID()).agentRoles())
         .isEqualTo(agentRoles);
