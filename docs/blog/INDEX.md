@@ -55,3 +55,4 @@
 | [2026-12-03-mdp01-the-parser-that-forgives.md](2026-12-03-mdp01-the-parser-that-forgives.md) | 2026-12-03 | Centralising LLM response parsing through one tolerant invoker — why eight ad-hoc parsers broke and how clamping, defaulting, and fence-stripping fixed them |
 | [2026-12-04-mdp01-the-queue-that-counted-everything.md](2026-12-04-mdp01-the-queue-that-counted-everything.md) | 2026-12-04 | Four multi-swarm bugs sharing a theme: global state used where local state belongs |
 | [2026-12-04-mdp17-topology-runtime-extraction.md](2026-12-04-mdp17-topology-runtime-extraction.md) | 2026-12-04 | Per-case topology state extraction — TopologyRuntime interface, 7 inner runtime classes, covariant returns |
+| [2026-12-04-mdp18-two-cancellation-mechanisms.md](2026-12-04-mdp18-two-cancellation-mechanisms.md) | 2026-12-04 | TurnExecutor cancellation: volatile flag + Future.cancel(true) across three paths — mid-streaming, pre-LLM interrupt, concurrent thread |
