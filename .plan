@@ -14,7 +14,7 @@ flyway-next-v: none
 ## Queue
 - [x] casehubio/agency#593 — Issue #593
 - [x] casehubio/agency#554 — Add TurnExecutor cancellation tests (S/Med)
-- [ ] casehubio/agency#574 — Define the route through the audit epic (XS/Low) ← done on issue-574-audit-epic-route
+- [x] casehubio/agency#574 — Define the route through the audit epic (XS/Low)
 - [ ] casehubio/agency#563 — Compile YAML front end to canonical pattern model (XL/High) ← active
 - [ ] casehubio/agency#564 — Activate Quarkus extensions annotation front end CDI/Spring wiring (L/High)
 - [ ] casehubio/agency#567 — Make summarisation runners tenant-safe failure-safe bounded (L/High)
