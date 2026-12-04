@@ -10,7 +10,8 @@ covers:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
+status: drained
 
 ## Queue
 - [x] casehubio/agency#580 — Issue #580
-- [ ] casehubio/agency#579 — issue 579 (XS/Low) ← done on issue-579-llm-decomposition-variant-slot
+- [x] casehubio/agency#579 — issue 579 (XS/Low)
