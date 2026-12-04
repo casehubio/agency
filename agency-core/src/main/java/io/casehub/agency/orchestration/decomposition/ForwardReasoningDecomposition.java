@@ -4,6 +4,7 @@ import io.casehub.engine.plan.DagPlan;
 import io.casehub.engine.plan.DecompositionContext;
 import io.casehub.engine.plan.DecompositionMethod;
 import io.casehub.engine.plan.DecompositionStrategy;
+import io.casehub.engine.plan.PlanningConstraints;
 import io.casehub.engine.plan.TaskNode;
 
 import java.util.ArrayList;
@@ -44,8 +45,12 @@ public class ForwardReasoningDecomposition<T> implements DecompositionStrategy<T
             }
             return;
         }
-        var ct = (TaskNode.CompoundTask<T>) node;
+        var ct          = (TaskNode.CompoundTask<T>) node;
+        var constraints = ctx.constraints();
         for (var method : ct.methods()) {
+            if (exceedsConstraints(method, constraints)) {
+                continue;
+            }
             if (method.guard().test(state)) {
                 expandMethod(method, ct, state, result, ctx);
                 return;
@@ -75,4 +80,22 @@ public class ForwardReasoningDecomposition<T> implements DecompositionStrategy<T
             }
         }
     }
+
+    private boolean exceedsConstraints(DecompositionMethod<T> method,
+                                       PlanningConstraints constraints) {
+        if (method.estimatedDuration() != null && constraints.timeBudget() != null
+            && method.estimatedDuration().compareTo(constraints.timeBudget()) > 0) {
+            return true;
+        }
+        if (method.estimatedCost() != null && !constraints.costBudgets().isEmpty()) {
+            for (var entry : method.estimatedCost().entrySet()) {
+                var budget = constraints.costBudgets().get(entry.getKey());
+                if (budget != null && entry.getValue() > budget) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
 }

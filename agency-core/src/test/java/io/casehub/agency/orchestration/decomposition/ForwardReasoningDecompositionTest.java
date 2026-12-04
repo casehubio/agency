@@ -160,4 +160,35 @@ class ForwardReasoningDecompositionTest {
         assertThat(agenticCtx.agents()).hasSize(2);
     }
 
+    @Test
+    void sequencePath_skipsMethodExceedingConstraints() {
+        PrimitiveTask<MutableState> expensive = primitive(agent("expensive"));
+        PrimitiveTask<MutableState> cheap     = primitive(agent("cheap"));
+
+        var expensiveMethod = new io.casehub.engine.plan.DecompositionMethod<>(
+                "expensive-path", s -> true,
+                new SequenceStrategy<>(java.util.List.of(expensive)),
+                null, Map.of("tokens", 500), null);
+        var cheapMethod = new io.casehub.engine.plan.DecompositionMethod<>(
+                "cheap-path", s -> true,
+                new SequenceStrategy<>(java.util.List.of(cheap)),
+                null, Map.of("tokens", 10), null);
+
+        var tree = new TaskNode.CompoundTask<MutableState>("goal",
+                                                           java.util.List.of(expensiveMethod, cheapMethod));
+
+        var constraints = new io.casehub.engine.plan.PlanningConstraints(
+                null, null, Map.of(), Map.of("tokens", 100));
+        var constrainedCtx = new AgenticDecompositionContext<>(
+                new MutableState(), java.util.List.of(), 0,
+                null, null, null, null, null, constraints);
+
+        var plan = new ForwardReasoningDecomposition<>(COPIER).decompose(tree, constrainedCtx);
+
+        var sorted = plan.topologicalSort();
+        assertThat(sorted).hasSize(1);
+        assertThat(sorted.get(0).task().executor().name()).isEqualTo("cheap");
+    }
+
+
 }
