@@ -271,4 +271,28 @@ class CentralisedTopologyTest {
     }
 
 
+    @Test
+    void two_configures_produce_independent_runtimes() {
+        var ctx1 = new TopologyContext(
+                UUID.randomUUID(),
+                new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
+                topologyContext.agentProvider(),
+                topologyContext.loopFactory(),
+                AutonomyBudgetPolicy.defaults(),
+                io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
+        var ctx2 = new TopologyContext(
+                UUID.randomUUID(),
+                new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
+                topologyContext.agentProvider(),
+                topologyContext.loopFactory(),
+                AutonomyBudgetPolicy.defaults(),
+                io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
+
+        SwarmAwareRuntime runtime1 = topology.configure(ctx1);
+        SwarmAwareRuntime runtime2 = topology.configure(ctx2);
+
+        assertThat(runtime1).isNotSameAs(runtime2);
+        assertThat(runtime1.plan().pool().topologyId())
+                .isNotEqualTo(runtime2.plan().pool().topologyId());
+    }
 }

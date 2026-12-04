@@ -4,5 +4,6 @@ import io.casehub.api.model.coordination.SwarmCoordinationEvent;
 
 public interface SwarmAwareTopology extends CoordinationTopology {
 
-    void onSwarmEvent(SwarmCoordinationEvent event);
+    @Override
+    SwarmAwareRuntime configure(TopologyContext context);
 }
