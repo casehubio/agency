@@ -1,16 +1,15 @@
-# Work Plan — issue-588-fix-multiswarm-escalation
+# Work Plan — issue-580-forward-reasoning-constraints
 
 ## State
-branch: issue-588-fix-multiswarm-escalation
+branch: issue-580-forward-reasoning-constraints
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#588
+covers: casehubio/agency#580
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
 
 ## Queue
-- [x] casehubio/agency#588 — Issue #588
+- [ ] casehubio/agency#580 — Issue #580 ← active
