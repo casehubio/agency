@@ -1,12 +1,13 @@
 package io.casehub.agency.speech.ws;
 
+import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.speech.GestureEntry;
 import io.casehub.agency.speech.MoodEntry;
 import io.casehub.agency.speech.PerformanceVocabulary;
 import io.casehub.agency.speech.ws.protocol.Cue;
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.connectors.voice.model.SynthesisResult;
 import io.casehub.connectors.voice.spi.TextToSpeech;
+import io.casehub.eidos.api.AssembledPrompt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -436,4 +441,166 @@ class TurnExecutorTest {
         var estimated = TurnExecutor.estimateMarkTiming(cues, 40, 4000L);
         assertThat(((Cue.MoodCue) estimated.get(0)).offsetMs()).isEqualTo(2000L);
     }
+
+    @Test
+    void cancelMidStreamingStopsFurtherSegmentsAndSignalsCancelled() throws Exception {
+        var firstSentenceDispatched = new CountDownLatch(1);
+        var turnDone                = new CompletableFuture<Void>();
+
+        SpeechSession.StreamingResponseGenerator streamGen = (prompt, onSentence) -> {
+            onSentence.accept("First sentence.");
+            firstSentenceDispatched.countDown();
+            try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled via interrupt */ }
+            onSentence.accept("Second sentence.");
+            return "First sentence. Second sentence.";
+        };
+
+        executor = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                null, streamGen,
+                ttsService, Map.of(),
+                json -> {
+                    sentText.add(json);
+                    if (json.contains("\"type\":\"turnComplete\"")) {turnDone.complete(null);}
+                },
+                sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(firstSentenceDispatched.await(2, TimeUnit.SECONDS)).isTrue();
+        executor.cancelCurrentTurn();
+        turnDone.get(5, TimeUnit.SECONDS);
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        assertThat(sentText).noneSatisfy(json ->
+                                                 assertThat(json).contains("\"type\":\"error\""));
+    }
+
+    @Test
+    void cancelBeforeLlmSkipsResponseAndSignalsCancelled() throws Exception {
+        var assemblerReached = new CountDownLatch(1);
+        var turnDone         = new CompletableFuture<Void>();
+        var llmCalled        = new AtomicBoolean(false);
+
+        executor = new TurnExecutor(
+                (text, hist) -> {
+                    assemblerReached.countDown();
+                    try {Thread.sleep(5000);} catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                    return new AssembledPrompt("system", text);
+                },
+                prompt -> {
+                    llmCalled.set(true);
+                    return "response";
+                },
+                null,
+                ttsService, Map.of(),
+                json -> {
+                    sentText.add(json);
+                    if (json.contains("\"type\":\"turnComplete\"")) {turnDone.complete(null);}
+                },
+                sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(assemblerReached.await(2, TimeUnit.SECONDS)).isTrue();
+        executor.cancelCurrentTurn();
+        turnDone.get(5, TimeUnit.SECONDS);
+
+        assertThat(llmCalled.get()).isFalse();
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        assertThat(sentText).noneSatisfy(json ->
+                                                 assertThat(json).contains("\"type\":\"error\""));
+        assertThat(sentBinary).isEmpty();
+    }
+
+    @Test
+    void concurrentCancelDuringNonStreamingTurnSkipsTtsProcessing() throws Exception {
+        var llmStarted = new CountDownLatch(1);
+        var turnDone   = new CompletableFuture<Void>();
+
+        executor = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                prompt -> {
+                    llmStarted.countDown();
+                    try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled */ }
+                    return "LLM response text.";
+                },
+                null,
+                ttsService, Map.of(),
+                json -> {
+                    sentText.add(json);
+                    if (json.contains("\"type\":\"turnComplete\"")) {turnDone.complete(null);}
+                },
+                sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(llmStarted.await(2, TimeUnit.SECONDS)).isTrue();
+        executor.cancelCurrentTurn();
+        turnDone.get(5, TimeUnit.SECONDS);
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        assertThat(sentText).noneSatisfy(json ->
+                                                 assertThat(json).contains("\"type\":\"error\""));
+        assertThat(sentText).noneSatisfy(json ->
+                                                 assertThat(json).contains("\"type\":\"segment\""));
+        assertThat(sentBinary).isEmpty();
+    }
+
+    @Test
+    void turnAfterCancellationExecutesNormally() throws Exception {
+        var llmStarted = new CountDownLatch(1);
+        var firstTurnDone = new CompletableFuture<Void>();
+
+        executor = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                prompt -> {
+                    if (llmStarted.getCount() > 0) {
+                        llmStarted.countDown();
+                        try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled */ }
+                    }
+                    return "response";
+                },
+                null,
+                ttsService, Map.of(),
+                json -> {
+                    sentText.add(json);
+                    if (json.contains("\"type\":\"turnComplete\"") && !firstTurnDone.isDone()) {
+                        firstTurnDone.complete(null);
+                    }
+                },
+                sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("first", null, null, null));
+        assertThat(llmStarted.await(2, TimeUnit.SECONDS)).isTrue();
+        executor.cancelCurrentTurn();
+        firstTurnDone.get(5, TimeUnit.SECONDS);
+
+        sentText.clear();
+        sentBinary.clear();
+
+        executor.executeUserTurnBlocking(new UserTurn("second", null, null, null));
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":false");
+        });
+        assertThat(sentText).anySatisfy(json ->
+                                                assertThat(json).contains("\"type\":\"segment\""));
+        assertThat(sentBinary).isNotEmpty();
+    }
+
+
 }
