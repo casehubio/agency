@@ -54,3 +54,4 @@
 | [2026-12-02-mdp01-the-noop-that-accumulates.md](2026-12-02-mdp01-the-noop-that-accumulates.md) | 2026-12-02 | Completing the checkpoint cleanup path -- stale checkpoints accumulated because EventLogRepository had no delete API |
 | [2026-12-03-mdp01-the-parser-that-forgives.md](2026-12-03-mdp01-the-parser-that-forgives.md) | 2026-12-03 | Centralising LLM response parsing through one tolerant invoker — why eight ad-hoc parsers broke and how clamping, defaulting, and fence-stripping fixed them |
 | [2026-12-04-mdp01-the-queue-that-counted-everything.md](2026-12-04-mdp01-the-queue-that-counted-everything.md) | 2026-12-04 | Four multi-swarm bugs sharing a theme: global state used where local state belongs |
+| [2026-12-04-mdp17-topology-runtime-extraction.md](2026-12-04-mdp17-topology-runtime-extraction.md) | 2026-12-04 | Per-case topology state extraction — TopologyRuntime interface, 7 inner runtime classes, covariant returns |
