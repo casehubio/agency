@@ -33,12 +33,11 @@ import java.util.concurrent.CompletionStage;
 public class GraduatedTopology implements CoordinationTopology {
 
     private final Map<String, AgentRole> agentRoles;
-    private final GraduationState graduationState;
-    private CascadeHandler cascadeHandler = new CascadeHandler(null, Map.of(), List.of());
+    private final GraduationState        graduationState;
 
     public GraduatedTopology(Map<String, AgentRole> agentRoles,
                              GraduationState graduationState) {
-        this.agentRoles = Map.copyOf(Objects.requireNonNull(agentRoles));
+        this.agentRoles      = Map.copyOf(Objects.requireNonNull(agentRoles));
         this.graduationState = Objects.requireNonNull(graduationState);
     }
 
@@ -48,7 +47,7 @@ public class GraduatedTopology implements CoordinationTopology {
     }
 
     @Override
-    public CoordinationPlan configure(TopologyContext context) {
+    public TopologyRuntime configure(TopologyContext context) {
         var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-GRADUATED");
         var dp   = context.degradationPolicy();
 
@@ -72,44 +71,63 @@ public class GraduatedTopology implements CoordinationTopology {
             loopPriorities.put(d.name(), d.budgetPriority());
         }
 
-        this.cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.of(), () -> {
+        var cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.of(), () -> {
             for (String agentId : agentRoles.keySet()) {
                 graduationState.forceScope(agentId, DecisionScope.STIMULUS_DRIVEN);
             }
         });
 
         var defaultPolicy = LlmInvocationPolicy.of(java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(8), java.time.Duration.ofSeconds(10));
-        var triggers   = new LinkedHashMap<String, DegradationTrigger>();
-        var heuristics = new LinkedHashMap<String, ContentSummariser<ObservationEvent, DecisionOutcome>>();
+        var triggers      = new LinkedHashMap<String, DegradationTrigger>();
+        var heuristics    = new LinkedHashMap<String, ContentSummariser<ObservationEvent, DecisionOutcome>>();
         for (var d : descriptors) {
             triggers.put(d.name(), LatencyDegradationTrigger.builder(defaultPolicy, dp.toLatencyConfig()).build());
             heuristics.put(d.name(), new NoOpHeuristicSummariser<>());
         }
 
-        DecisionOutcomeExecutor executor = this::executeGraduated;
-        return new CoordinationPlan(descriptors, executor, pool, triggers, heuristics);
+        var runtime = new GraduatedRuntime(cascadeHandler, graduationState);
+
+        DecisionOutcomeExecutor executor = runtime::executeGraduated;
+        var                     plan     = new CoordinationPlan(descriptors, executor, pool, triggers, heuristics);
+        runtime.setPlan(plan);
+
+        return runtime;
     }
 
-    private CompletionStage<CoordinationFeedback> executeGraduated(
-            String agentId, DecisionOutcome outcome, TopologyContext ctx) {
-        return switch (outcome) {
-            case DecisionOutcome.ScopeGated sg ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
-            default ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
-        };
+    public GraduationState graduationState() {return graduationState;}
+
+    static class GraduatedRuntime implements TopologyRuntime {
+
+        private final CascadeHandler   cascadeHandler;
+        private final GraduationState  graduationState;
+        private       CoordinationPlan plan;
+
+        GraduatedRuntime(CascadeHandler cascadeHandler, GraduationState graduationState) {
+            this.cascadeHandler  = cascadeHandler;
+            this.graduationState = graduationState;
+        }
+
+        void setPlan(CoordinationPlan plan) {this.plan = plan;}
+
+        @Override
+        public CoordinationPlan plan() {return plan;}
+
+        @Override
+        public void onFeedback(CoordinationFeedback feedback) {
+            graduationState.recordFeedback(feedback.agentId(), feedback.signal());
+        }
+
+        @Override
+        public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
+
+        CompletionStage<CoordinationFeedback> executeGraduated(
+                String agentId, DecisionOutcome outcome, TopologyContext ctx) {
+            return switch (outcome) {
+                case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
+                default -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
+            };
+        }
     }
-
-    @Override
-    public void onFeedback(CoordinationFeedback feedback) {
-        graduationState.recordFeedback(feedback.agentId(), feedback.signal());
-    }
-
-    @Override
-    public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
-
-
-    public GraduationState graduationState() { return graduationState; }
 }

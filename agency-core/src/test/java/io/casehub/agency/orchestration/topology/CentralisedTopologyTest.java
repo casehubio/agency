@@ -89,10 +89,10 @@ class CentralisedTopologyTest {
 
     @Test
     void configure_returns_single_loop_descriptor() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.loopDescriptors()).hasSize(3);
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().loopDescriptors()).hasSize(3);
 
-        DecisionLoopDescriptor teamFormation = plan.loopDescriptors().stream()
+        DecisionLoopDescriptor teamFormation = runtime.plan().loopDescriptors().stream()
                                                    .filter(d -> d.name().equals("centralised-team-formation"))
                                                    .findFirst().orElseThrow();
         assertThat(teamFormation.observationStrategy()).isEqualTo(ObservationStrategy.EVENT_DRIVEN);
@@ -101,13 +101,13 @@ class CentralisedTopologyTest {
         assertThat(teamFormation.budgetPriority()).isEqualTo(BudgetPriority.RESERVED);
         assertThat(teamFormation.promptSectionNames()).containsExactly("experience-replay");
 
-        DecisionLoopDescriptor reasoning = plan.loopDescriptors().stream()
+        DecisionLoopDescriptor reasoning = runtime.plan().loopDescriptors().stream()
                                                .filter(d -> d.name().equals("centralised-collective-reasoning"))
                                                .findFirst().orElseThrow();
         assertThat(reasoning.scope()).isEqualTo(DecisionScope.FULL_AUTONOMY);
         assertThat(reasoning.budgetPriority()).isEqualTo(BudgetPriority.RESERVED);
 
-        DecisionLoopDescriptor provisioning = plan.loopDescriptors().stream()
+        DecisionLoopDescriptor provisioning = runtime.plan().loopDescriptors().stream()
                                                   .filter(d -> d.name().equals("centralised-provisioning"))
                                                   .findFirst().orElseThrow();
         assertThat(provisioning.observationStrategy()).isEqualTo(ObservationStrategy.TICK_DRIVEN);
@@ -116,24 +116,24 @@ class CentralisedTopologyTest {
 
     @Test
     void configure_returns_non_null_executor() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.executor()).isNotNull();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().executor()).isNotNull();
     }
 
     @Test
     void configure_pool_has_correct_topologyId_and_policy() {
-        var plan = topology.configure(topologyContext);
-        assertThat(plan.pool()).isNotNull();
-        assertThat(plan.pool().topologyId()).endsWith("-CENTRALISED");
-        assertThat(plan.pool().callsUsed()).isZero();
+        var runtime = topology.configure(topologyContext);
+        assertThat(runtime.plan().pool()).isNotNull();
+        assertThat(runtime.plan().pool().topologyId()).endsWith("-CENTRALISED");
+        assertThat(runtime.plan().pool().callsUsed()).isZero();
     }
 
 
     @Test
     void configure_creates_three_loops() {
-        var plan = topology.configure(topologyContext);
-        assertThat(topology.loops()).hasSize(3);
-        assertThat(topology.loops().stream().map(l -> l.descriptor().name()))
+        var runtime = (CentralisedTopology.CentralisedRuntime) topology.configure(topologyContext);
+        assertThat(runtime.loops()).hasSize(3);
+        assertThat(runtime.loops().stream().map(l -> l.descriptor().name()))
                 .containsExactly(
                         "centralised-team-formation",
                         "centralised-collective-reasoning",
@@ -142,65 +142,68 @@ class CentralisedTopologyTest {
 
     @Test
     void onSwarmEvent_feeds_provisioning_observation_after_configure() {
-        topology.configure(topologyContext);
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 5, 10));
+        var runtime = topology.configure(topologyContext);
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 5, 10));
         assertThat(swarmContext.currentSize()).isEqualTo(5);
         assertThat(swarmContext.maxSize()).isEqualTo(10);
     }
 
     @Test
     void onSwarmEvent_feeds_progress_to_all_loops_after_configure() {
-        topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var progress = new SwarmProgress(0.5, 0.3, 0.8, java.time.Instant.now());
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), progress));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), progress));
         assertThat(swarmContext.swarmProgress()).isEqualTo(progress);
     }
 
     @Test
     void onSwarmEvent_feeds_member_completed_after_configure() {
-        topology.configure(topologyContext);
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "agent-x", null));
+        var runtime = topology.configure(topologyContext);
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "agent-x", null));
         assertThat(swarmContext.completedMembers()).contains("agent-x");
     }
 
-
     @Test
     void onSwarmEvent_updates_context_on_progress() {
+        var runtime = topology.configure(topologyContext);
         var progress = new SwarmProgress(0.5, 0.3, 0.8, java.time.Instant.now());
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), progress));
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(UUID.randomUUID(), progress));
         assertThat(swarmContext.swarmProgress()).isEqualTo(progress);
     }
 
     @Test
     void onSwarmEvent_updates_context_on_member_completed() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "agent-x", null));
+        var runtime = topology.configure(topologyContext);
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(UUID.randomUUID(), "agent-x", null));
         assertThat(swarmContext.completedMembers()).contains("agent-x");
     }
 
     @Test
     void onSwarmEvent_updates_context_on_provisioning_changed() {
-        topology.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 3, 10));
+        var runtime = topology.configure(topologyContext);
+        runtime.onSwarmEvent(new SwarmCoordinationEvent.ProvisioningChanged(UUID.randomUUID(), 3, 10));
         assertThat(swarmContext.currentSize()).isEqualTo(3);
         assertThat(swarmContext.maxSize()).isEqualTo(10);
     }
 
     @Test
     void onFeedback_does_not_throw() {
+        var runtime = topology.configure(topologyContext);
         var feedback = new CoordinationFeedback(
                 "agent-1",
                 new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
                 FeedbackSignal.SUCCESS);
-        topology.onFeedback(feedback);
+        runtime.onFeedback(feedback);
     }
 
     @Test
     void executor_handles_scope_gated_outcome() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var gated = new DecisionOutcome.ScopeGated(
                 io.casehub.api.model.coordination.DecisionType.PROVISIONING,
                 new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()));
 
-        var feedback = plan.executor()
+        var feedback = runtime.plan().executor()
                            .execute("coordinator", gated, topologyContext)
                            .toCompletableFuture().get();
 
@@ -210,12 +213,12 @@ class CentralisedTopologyTest {
 
     @Test
     void executor_handles_provision_outcome() throws Exception {
-        var plan = topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
         var advice = new io.casehub.api.spi.stigmergy.SwarmProvisioningAdvisor.ProvisioningAdvice(
                 true, null, null, "scale up");
         var provision = new DecisionOutcome.Provision(advice);
 
-        var feedback = plan.executor()
+        var feedback = runtime.plan().executor()
                            .execute("coordinator", provision, topologyContext)
                            .toCompletableFuture().get();
 
@@ -225,7 +228,7 @@ class CentralisedTopologyTest {
 
     @Test
     void configure_wires_tokenRecorder_on_routing_strategy() {
-        topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
 
         assertThat(topology.routingStrategy())
                 .extracting("tokenRecorder")
@@ -234,7 +237,7 @@ class CentralisedTopologyTest {
 
     @Test
     void configure_wires_tokenRecorder_on_aggregation() {
-        topology.configure(topologyContext);
+        var runtime = topology.configure(topologyContext);
 
         assertThat(topology.aggregationStrategy())
                 .extracting("tokenRecorder")

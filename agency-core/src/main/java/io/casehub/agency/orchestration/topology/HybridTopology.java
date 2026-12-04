@@ -37,7 +37,6 @@ import java.util.concurrent.CompletionStage;
 public class HybridTopology implements CoordinationTopology {
 
     private final Map<String, AgentRole> agentRoles;
-    private CascadeHandler cascadeHandler = new CascadeHandler(null, Map.of(), List.of());
 
     public HybridTopology(Map<String, AgentRole> agentRoles) {
         this.agentRoles = Map.copyOf(Objects.requireNonNull(agentRoles));
@@ -49,7 +48,7 @@ public class HybridTopology implements CoordinationTopology {
     }
 
     @Override
-    public CoordinationPlan configure(TopologyContext context) {
+    public TopologyRuntime configure(TopologyContext context) {
         var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-HYBRID");
         var dp   = context.degradationPolicy();
 
@@ -92,12 +91,10 @@ public class HybridTopology implements CoordinationTopology {
         var heuristics  = new LinkedHashMap<String, ContentSummariser<ObservationEvent, DecisionOutcome>>();
         var cascadeList = new ArrayList<CascadeDegradationTrigger>();
 
-        // Coordinator: latency only, no cascade trigger
         var coordLatency = LatencyDegradationTrigger.builder(defaultPolicy, dp.toLatencyConfig()).build();
         triggers.put(globalDescriptor.name(), coordLatency);
         heuristics.put(globalDescriptor.name(), new NoOpHeuristicSummariser<>());
 
-        // Local loops: cascade + latency triggers
         for (var ld : localDescriptors) {
             var cascade = new CascadeDegradationTrigger();
             cascadeList.add(cascade);
@@ -106,47 +103,61 @@ public class HybridTopology implements CoordinationTopology {
             heuristics.put(ld.name(), new NoOpHeuristicSummariser<>());
         }
 
-        this.cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.copyOf(cascadeList));
+        var cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.copyOf(cascadeList));
+
+        var runtime = new HybridRuntime(cascadeHandler);
 
         DecisionOutcomeExecutor executor = (agentId, outcome, ctx) -> {
             if ("hybrid-coordinator".equals(agentId)) {
-                return executeCentrally(agentId, outcome);
+                return runtime.executeCentrally(agentId, outcome);
             }
-            return executeLocally(agentId, outcome);
+            return runtime.executeLocally(agentId, outcome);
         };
 
-        return new CoordinationPlan(allDescriptors, executor, pool, triggers, heuristics);
+        var plan = new CoordinationPlan(allDescriptors, executor, pool, triggers, heuristics);
+        runtime.setPlan(plan);
+
+        return runtime;
     }
 
-    private CompletionStage<CoordinationFeedback> executeCentrally(
-            String agentId, DecisionOutcome outcome) {
-        return switch (outcome) {
-            case DecisionOutcome.ScopeGated sg ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
-            default ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
-        };
+    static class HybridRuntime implements TopologyRuntime {
+
+        private final CascadeHandler   cascadeHandler;
+        private       CoordinationPlan plan;
+
+        HybridRuntime(CascadeHandler cascadeHandler) {
+            this.cascadeHandler = cascadeHandler;
+        }
+
+        void setPlan(CoordinationPlan plan) {this.plan = plan;}
+
+        @Override
+        public CoordinationPlan plan() {return plan;}
+
+        @Override
+        public void onFeedback(CoordinationFeedback feedback) {}
+
+        @Override
+        public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
+
+        CompletionStage<CoordinationFeedback> executeCentrally(
+                String agentId, DecisionOutcome outcome) {
+            return switch (outcome) {
+                case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
+                default -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
+            };
+        }
+
+        CompletionStage<CoordinationFeedback> executeLocally(
+                String agentId, DecisionOutcome outcome) {
+            return switch (outcome) {
+                case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
+                default -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
+            };
+        }
     }
-
-    private CompletionStage<CoordinationFeedback> executeLocally(
-            String agentId, DecisionOutcome outcome) {
-        return switch (outcome) {
-            case DecisionOutcome.ScopeGated sg ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
-            default ->
-                CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
-        };
-    }
-
-    @Override
-    public void onFeedback(CoordinationFeedback feedback) {
-    }
-
-    @Override
-    public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
-
 }

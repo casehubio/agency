@@ -43,22 +43,18 @@ import java.util.function.Supplier;
 
 public class CentralisedTopology<C> implements SwarmAwareTopology {
 
-    private final C                                                              coordinationContext;
-    private final RoutingStrategy<C>                                             routingStrategy;
-    private final AggregationStrategy<C>                                         aggregationStrategy;
-    private final TerminationCondition<C>                                        terminationCondition;
-    private final List<String>                                                   promptSectionNames;
-    private final SwarmProvisioningAdvisor                                       provisioningAdvisor;
-    private final Supplier<List<RoutingCandidate>>                               candidateSupplier;
-    private final ContentSummariser<ObservationEvent, DecisionOutcome>           routingHeuristic;
-    private final ContentSummariser<ObservationEvent, DecisionOutcome>           aggregationHeuristic;
-    private final ContentSummariser<ObservationEvent, DecisionOutcome>           provisioningHeuristic;
+    private final           C                                                    coordinationContext;
+    private final           RoutingStrategy<C>                                   routingStrategy;
+    private final           AggregationStrategy<C>                               aggregationStrategy;
+    private final           TerminationCondition<C>                              terminationCondition;
+    private final           List<String>                                         promptSectionNames;
+    private final           SwarmProvisioningAdvisor                             provisioningAdvisor;
+    private final           Supplier<List<RoutingCandidate>>                     candidateSupplier;
+    private final           ContentSummariser<ObservationEvent, DecisionOutcome> routingHeuristic;
+    private final           ContentSummariser<ObservationEvent, DecisionOutcome> aggregationHeuristic;
+    private final           ContentSummariser<ObservationEvent, DecisionOutcome> provisioningHeuristic;
     private final @Nullable Consumer<SwarmCoordinationEvent>                     swarmEventHandler;
-    private       List<AgentDecisionLoop>                                        loops = List.of();
-    private @Nullable Consumer<DecisionLoopEvent>                                loopEventSink;
-
-
-    private CascadeHandler cascadeHandler = new CascadeHandler(null, Map.of(), List.of());
+    private @Nullable       Consumer<DecisionLoopEvent>                          loopEventSink;
 
     public CentralisedTopology(
             C coordinationContext,
@@ -91,9 +87,9 @@ public class CentralisedTopology<C> implements SwarmAwareTopology {
     }
 
     @Override
-    public CoordinationPlan configure(TopologyContext context) {
-        var loopEventSink = this.loopEventSink != null ? this.loopEventSink : context.loopEventSinkOrDefault();
-        var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-CENTRALISED");
+    public SwarmAwareRuntime configure(TopologyContext context) {
+        var effectiveSink = this.loopEventSink != null ? this.loopEventSink : context.loopEventSinkOrDefault();
+        var pool          = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-CENTRALISED");
 
         wireTokenRecorder(routingStrategy, "routing", pool);
         wireTokenRecorder(aggregationStrategy, "aggregation", pool);
@@ -144,11 +140,13 @@ public class CentralisedTopology<C> implements SwarmAwareTopology {
         var routingCascade      = new CascadeDegradationTrigger();
         var aggregationCascade  = new CascadeDegradationTrigger();
         var provisioningCascade = new CascadeDegradationTrigger();
-        var cascadeTriggers = List.of(routingCascade, aggregationCascade, provisioningCascade);
+        var cascadeTriggers     = List.of(routingCascade, aggregationCascade, provisioningCascade);
 
-        this.cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, cascadeTriggers);
+        var cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, cascadeTriggers);
 
-        Consumer<DegradedEvent> degradationSink = this::onDegradation;
+        var runtime = new CentralisedRuntime(cascadeHandler, swarmEventHandler);
+
+        Consumer<DegradedEvent> degradationSink = runtime::onDegradation;
 
         var defaultLlmPolicy    = io.casehub.agency.stigmergy.llm.LlmInvocationPolicy.of(java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(8), java.time.Duration.ofSeconds(10));
         var routingLatency      = LatencyDegradationTrigger.builder(defaultLlmPolicy, dp.toLatencyConfig()).build();
@@ -156,135 +154,150 @@ public class CentralisedTopology<C> implements SwarmAwareTopology {
         var provisioningLatency = LatencyDegradationTrigger.builder(defaultLlmPolicy, dp.toLatencyConfig()).build();
 
         DegradationTrigger routingAdditional      = new CompositeDegradationTrigger(List.of(routingCascade, routingLatency));
-        DegradationTrigger aggregationAdditional   = new CompositeDegradationTrigger(List.of(aggregationCascade, aggregationLatency));
-        DegradationTrigger provisioningAdditional  = new CompositeDegradationTrigger(List.of(provisioningCascade, provisioningLatency));
+        DegradationTrigger aggregationAdditional  = new CompositeDegradationTrigger(List.of(aggregationCascade, aggregationLatency));
+        DegradationTrigger provisioningAdditional = new CompositeDegradationTrigger(List.of(provisioningCascade, provisioningLatency));
 
-        this.loops = List.of(
+        var loops = List.of(
                 factory.create(teamFormation,
                                new DecisionContext(context.caseId(), teamFormation.name(), DecisionScope.FULL_AUTONOMY,
                                                    CommunicationMode.BROADCAST, topologyDesc),
-                               routingReasoner, routingHeuristic, pool, routingAdditional, degradationSink, routingLatency, loopEventSink),
+                               routingReasoner, routingHeuristic, pool, routingAdditional, degradationSink, routingLatency, effectiveSink),
                 factory.create(collectiveReasoning,
                                new DecisionContext(context.caseId(), collectiveReasoning.name(), DecisionScope.FULL_AUTONOMY,
                                                    CommunicationMode.BROADCAST, topologyDesc),
-                               aggregationReasoner, aggregationHeuristic, pool, aggregationAdditional, degradationSink, aggregationLatency, loopEventSink),
+                               aggregationReasoner, aggregationHeuristic, pool, aggregationAdditional, degradationSink, aggregationLatency, effectiveSink),
                 factory.create(provisioning,
                                new DecisionContext(context.caseId(), provisioning.name(), DecisionScope.FULL_AUTONOMY,
                                                    CommunicationMode.BROADCAST, topologyDesc),
-                               provisioningReasoner, provisioningHeuristic, pool, provisioningAdditional, degradationSink, provisioningLatency, loopEventSink)
-                            );
+                               provisioningReasoner, provisioningHeuristic, pool, provisioningAdditional, degradationSink, provisioningLatency, effectiveSink));
 
-        DecisionOutcomeExecutor executor = (agentId, outcome, ctx) ->
-                                                   executeCentralised(agentId, outcome, ctx);
+        runtime.setLoops(loops);
 
-        return new CoordinationPlan(
+        DecisionOutcomeExecutor executor = runtime::executeCentralised;
+
+        var plan = new CoordinationPlan(
                 List.of(teamFormation, collectiveReasoning, provisioning), executor, pool);
+        runtime.setPlan(plan);
+
+        return runtime;
     }
 
-    private CompletionStage<CoordinationFeedback> executeCentralised(
-            String agentId, DecisionOutcome outcome, TopologyContext ctx) {
-        return switch (outcome) {
-            case DecisionOutcome.Route r -> executeRouting(agentId, r, ctx);
-            case DecisionOutcome.Aggregate a -> executeAggregation(agentId, a, ctx);
-            case DecisionOutcome.WriteBack w -> executeWriteBack(agentId, w);
-            case DecisionOutcome.Composite c -> executeComposite(agentId, c, ctx);
-            case DecisionOutcome.Provision p -> CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, p, FeedbackSignal.SUCCESS));
-            case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
-        };
-    }
+    public C coordinationContext()                              {return coordinationContext;}
 
-    private CompletionStage<CoordinationFeedback> executeRouting(
-            String agentId, DecisionOutcome.Route route, TopologyContext ctx) {
-        return CompletableFuture.completedFuture(
-                new CoordinationFeedback(agentId, route, FeedbackSignal.SUCCESS));
-    }
+    public RoutingStrategy<C> routingStrategy()                 {return routingStrategy;}
 
-    private CompletionStage<CoordinationFeedback> executeAggregation(
-            String agentId, DecisionOutcome.Aggregate agg, TopologyContext ctx) {
-        return CompletableFuture.completedFuture(
-                new CoordinationFeedback(agentId, agg, FeedbackSignal.SUCCESS));
-    }
+    public AggregationStrategy<C> aggregationStrategy()         {return aggregationStrategy;}
 
-    private CompletionStage<CoordinationFeedback> executeWriteBack(
-            String agentId, DecisionOutcome.WriteBack wb) {
-        return CompletableFuture.completedFuture(
-                new CoordinationFeedback(agentId, wb, FeedbackSignal.SUCCESS));
-    }
-
-    private CompletionStage<CoordinationFeedback> executeComposite(
-            String agentId, DecisionOutcome.Composite composite, TopologyContext ctx) {
-        CompletionStage<CoordinationFeedback> chain =
-                CompletableFuture.completedFuture(
-                        new CoordinationFeedback(agentId, composite, FeedbackSignal.SUCCESS));
-        for (var sub : composite.outcomes()) {
-            chain = chain.thenCompose(prev -> {
-                if (prev.signal() == FeedbackSignal.FAILURE) {
-                    return CompletableFuture.completedFuture(prev);
-                }
-                return executeCentralised(agentId, sub, ctx);
-            });
-        }
-        return chain;
-    }
-
-    @Override
-    public void onSwarmEvent(SwarmCoordinationEvent event) {
-        if (swarmEventHandler != null) {
-            swarmEventHandler.accept(event);
-        }
-        switch (event) {
-            case SwarmCoordinationEvent.SwarmInitialised e ->
-                feedLoop("centralised-team-formation", ObservationEvent.of("candidates-available", e));
-            case SwarmCoordinationEvent.RoleChanged e ->
-                feedLoop("centralised-team-formation", ObservationEvent.of("roles-changed", e));
-            case SwarmCoordinationEvent.TeamChanged e ->
-                feedLoop("centralised-collective-reasoning", ObservationEvent.of("team-changed", e));
-            case SwarmCoordinationEvent.ProgressUpdated e -> {
-                for (var loop : loops) { loop.collect(ObservationEvent.of("progress-updated", e)); }
-            }
-            case SwarmCoordinationEvent.MemberCompleted e ->
-                feedLoop("centralised-collective-reasoning", ObservationEvent.of("member-completed", e));
-            case SwarmCoordinationEvent.ProvisioningChanged e ->
-                feedLoop("centralised-provisioning", ObservationEvent.of("provisioning-changed", e));
-        }
-    }
-
-    private void feedLoop(String loopName, ObservationEvent event) {
-        loops.stream()
-             .filter(l -> l.descriptor().name().equals(loopName))
-             .findFirst()
-             .ifPresent(loop -> loop.collect(event));
-    }
-
-
-    @Override
-    public void onFeedback(CoordinationFeedback feedback) {
-    }
-
-    @Override
-    public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
-
-
-    public C coordinationContext()                       {return coordinationContext;}
-
-    public RoutingStrategy<C> routingStrategy()           {return routingStrategy;}
-
-    public AggregationStrategy<C> aggregationStrategy()   {return aggregationStrategy;}
-
-    public TerminationCondition<C> terminationCondition() {return terminationCondition;}
+    public TerminationCondition<C> terminationCondition()       {return terminationCondition;}
 
     public Supplier<List<RoutingCandidate>> candidateSupplier() {return candidateSupplier;}
 
-    public List<AgentDecisionLoop> loops()                {return loops;}
-
     public void loopEventSink(Consumer<DecisionLoopEvent> sink) {this.loopEventSink = sink;}
-
 
     private static void wireTokenRecorder(Object target, String label, AutonomyBudgetPool pool) {
         if (target instanceof TokenRecordable tr) {
             tr.setTokenRecorder(t -> pool.recordTokens(label, t));
+        }
+    }
+
+    static class CentralisedRuntime implements SwarmAwareRuntime {
+
+        private final           CascadeHandler                   cascadeHandler;
+        private final @Nullable Consumer<SwarmCoordinationEvent> swarmEventHandler;
+        private                 List<AgentDecisionLoop>          loops = List.of();
+        private                 CoordinationPlan                 plan;
+
+        CentralisedRuntime(CascadeHandler cascadeHandler,
+                           @Nullable Consumer<SwarmCoordinationEvent> swarmEventHandler) {
+            this.cascadeHandler    = cascadeHandler;
+            this.swarmEventHandler = swarmEventHandler;
+        }
+
+        void setLoops(List<AgentDecisionLoop> loops) {this.loops = loops;}
+
+        void setPlan(CoordinationPlan plan)          {this.plan = plan;}
+
+        @Override
+        public CoordinationPlan plan() {return plan;}
+
+        public List<AgentDecisionLoop> loops() {return loops;}
+
+        @Override
+        public void onSwarmEvent(SwarmCoordinationEvent event) {
+            if (swarmEventHandler != null) {
+                swarmEventHandler.accept(event);
+            }
+            switch (event) {
+                case SwarmCoordinationEvent.SwarmInitialised e -> feedLoop("centralised-team-formation", ObservationEvent.of("candidates-available", e));
+                case SwarmCoordinationEvent.RoleChanged e -> feedLoop("centralised-team-formation", ObservationEvent.of("roles-changed", e));
+                case SwarmCoordinationEvent.TeamChanged e -> feedLoop("centralised-collective-reasoning", ObservationEvent.of("team-changed", e));
+                case SwarmCoordinationEvent.ProgressUpdated e -> {
+                    for (var loop : loops) {loop.collect(ObservationEvent.of("progress-updated", e));}
+                }
+                case SwarmCoordinationEvent.MemberCompleted e -> feedLoop("centralised-collective-reasoning", ObservationEvent.of("member-completed", e));
+                case SwarmCoordinationEvent.ProvisioningChanged e -> feedLoop("centralised-provisioning", ObservationEvent.of("provisioning-changed", e));
+            }
+        }
+
+        private void feedLoop(String loopName, ObservationEvent event) {
+            loops.stream()
+                 .filter(l -> l.descriptor().name().equals(loopName))
+                 .findFirst()
+                 .ifPresent(loop -> loop.collect(event));
+        }
+
+        @Override
+        public void onFeedback(CoordinationFeedback feedback) {}
+
+        @Override
+        public void onDegradation(DegradedEvent event) {cascadeHandler.onDegradation(event);}
+
+        CompletionStage<CoordinationFeedback> executeCentralised(
+                String agentId, DecisionOutcome outcome, TopologyContext ctx) {
+            return switch (outcome) {
+                case DecisionOutcome.Route r -> executeRouting(agentId, r, ctx);
+                case DecisionOutcome.Aggregate a -> executeAggregation(agentId, a, ctx);
+                case DecisionOutcome.WriteBack w -> executeWriteBack(agentId, w);
+                case DecisionOutcome.Composite c -> executeComposite(agentId, c, ctx);
+                case DecisionOutcome.Provision p -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, p, FeedbackSignal.SUCCESS));
+                case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
+            };
+        }
+
+        private CompletionStage<CoordinationFeedback> executeRouting(
+                String agentId, DecisionOutcome.Route route, TopologyContext ctx) {
+            return CompletableFuture.completedFuture(
+                    new CoordinationFeedback(agentId, route, FeedbackSignal.SUCCESS));
+        }
+
+        private CompletionStage<CoordinationFeedback> executeAggregation(
+                String agentId, DecisionOutcome.Aggregate agg, TopologyContext ctx) {
+            return CompletableFuture.completedFuture(
+                    new CoordinationFeedback(agentId, agg, FeedbackSignal.SUCCESS));
+        }
+
+        private CompletionStage<CoordinationFeedback> executeWriteBack(
+                String agentId, DecisionOutcome.WriteBack wb) {
+            return CompletableFuture.completedFuture(
+                    new CoordinationFeedback(agentId, wb, FeedbackSignal.SUCCESS));
+        }
+
+        private CompletionStage<CoordinationFeedback> executeComposite(
+                String agentId, DecisionOutcome.Composite composite, TopologyContext ctx) {
+            CompletionStage<CoordinationFeedback> chain =
+                    CompletableFuture.completedFuture(
+                            new CoordinationFeedback(agentId, composite, FeedbackSignal.SUCCESS));
+            for (var sub : composite.outcomes()) {
+                chain = chain.thenCompose(prev -> {
+                    if (prev.signal() == FeedbackSignal.FAILURE) {
+                        return CompletableFuture.completedFuture(prev);
+                    }
+                    return executeCentralised(agentId, sub, ctx);
+                });
+            }
+            return chain;
         }
     }
 }

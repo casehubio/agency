@@ -40,11 +40,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class HierarchicalTopology implements SwarmAwareTopology {
 
-    private final Map<String, AgentRole>                       agentRoles;
-    private final Map<String, String>                          parentMap;
-    private final Set<String>                                  collapsedLoops   = ConcurrentHashMap.newKeySet();
-    private final ConcurrentHashMap<String, AgentDecisionLoop> loops            = new ConcurrentHashMap<>();
-    private       CascadeHandler                               cascadeHandler = new CascadeHandler(null, Map.of(), List.of());
+    private final Map<String, AgentRole> agentRoles;
+    private final Map<String, String>    parentMap;
 
     public HierarchicalTopology(Map<String, AgentRole> agentRoles,
                                 Map<String, String> parentMap) {
@@ -54,17 +51,13 @@ public class HierarchicalTopology implements SwarmAwareTopology {
         validateKnownParents(this.parentMap, this.agentRoles);
     }
 
-    public void registerLoop(String agentId, AgentDecisionLoop loop) {
-        loops.put(agentId, loop);
-    }
-
     @Override
     public TopologyDescriptor describeTopology(UUID caseId) {
         return new TopologyDescriptor(TopologyType.HIERARCHICAL, agentRoles);
     }
 
     @Override
-    public CoordinationPlan configure(TopologyContext context) {
+    public SwarmAwareRuntime configure(TopologyContext context) {
         var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-HIERARCHICAL");
         var dp   = context.degradationPolicy();
 
@@ -134,30 +127,18 @@ public class HierarchicalTopology implements SwarmAwareTopology {
             heuristics.put(loopName, new NoOpHeuristicSummariser<>());
         }
 
-        this.cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.copyOf(cascadeList));
+        var cascadeHandler = new CascadeHandler(cascadeThreshold, loopPriorities, List.copyOf(cascadeList));
 
-        DecisionOutcomeExecutor executor = this::executeDelegated;
-        return new CoordinationPlan(descriptors, executor, pool, triggers, heuristics);
+        var runtime = new HierarchicalRuntime(cascadeHandler, agentRoles, parentMap);
+
+        DecisionOutcomeExecutor executor = runtime::executeDelegated;
+        var                     plan     = new CoordinationPlan(descriptors, executor, pool, triggers, heuristics);
+        runtime.setPlan(plan);
+
+        return runtime;
     }
 
-    @Override
-    public void onSwarmEvent(SwarmCoordinationEvent event) {
-        switch (event) {
-            case SwarmCoordinationEvent.SwarmInitialised e -> feedLoop(rootAgentId(), ObservationEvent.of("swarm-initialised", e));
-            case SwarmCoordinationEvent.TeamChanged e -> feedLoop(rootAgentId(), ObservationEvent.of("team-changed", e));
-            case SwarmCoordinationEvent.ProvisioningChanged e -> feedLoop(rootAgentId(), ObservationEvent.of("provisioning-changed", e));
-            case SwarmCoordinationEvent.RoleChanged e -> feedNonLeafLoops(ObservationEvent.of("roles-changed", e));
-            case SwarmCoordinationEvent.ProgressUpdated e -> feedAllLoops(ObservationEvent.of("progress-updated", e));
-            case SwarmCoordinationEvent.MemberCompleted e -> {
-                String parent = parentMap.get(e.agentId());
-                if (parent != null) {
-                    feedLoop(resolveAbsorber(parent), ObservationEvent.of("member-completed", e));
-                }
-            }
-        }
-    }
-
-    private int computeDepth(String agentId) {
+    int computeDepth(String agentId) {
         int    depth   = 0;
         String current = agentId;
         while (parentMap.containsKey(current)) {
@@ -167,59 +148,18 @@ public class HierarchicalTopology implements SwarmAwareTopology {
         return depth;
     }
 
-    private boolean isLeaf(String agentId, Set<String> allAgents) {
+    boolean isLeaf(String agentId, Set<String> allAgents) {
         return allAgents.stream()
                         .noneMatch(other -> agentId.equals(parentMap.get(other)));
     }
 
-    private String rootAgentId() {
+    String rootAgentId() {
         for (String agentId : agentRoles.keySet()) {
             if (!parentMap.containsKey(agentId)) {
                 return agentId;
             }
         }
         return null;
-    }
-
-    private void feedLoop(String agentId, ObservationEvent event) {
-        if (agentId == null) {return;}
-        AgentDecisionLoop loop = loops.get(agentId);
-        if (loop != null) {
-            loop.collect(event);
-        }
-    }
-
-    private void feedNonLeafLoops(ObservationEvent event) {
-        Set<String> delivered = new HashSet<>();
-        for (String agentId : agentRoles.keySet()) {
-            if (!isLeaf(agentId, agentRoles.keySet())) {
-                String target = resolveAbsorber(agentId);
-                if (delivered.add(target)) {
-                    feedLoop(target, event);
-                }
-            }
-        }
-    }
-
-    private void feedAllLoops(ObservationEvent event) {
-        Set<String> delivered = new HashSet<>();
-        for (String agentId : agentRoles.keySet()) {
-            String target = resolveAbsorber(agentId);
-            if (delivered.add(target)) {
-                feedLoop(target, event);
-            }
-        }
-    }
-
-
-    private String resolveAbsorber(String agentId) {
-        String current = agentId;
-        while (collapsedLoops.contains("hierarchical-" + current)) {
-            String parent = parentMap.get(current);
-            if (parent == null) {break;}
-            current = parent;
-        }
-        return current;
     }
 
     private static void validateAcyclic(Map<String, String> parentMap) {
@@ -247,29 +187,124 @@ public class HierarchicalTopology implements SwarmAwareTopology {
         }
     }
 
+    static class HierarchicalRuntime implements SwarmAwareRuntime {
 
-    private CompletionStage<CoordinationFeedback> executeDelegated(
-            String agentId, DecisionOutcome outcome, TopologyContext ctx) {
-        return switch (outcome) {
-            case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
-            default -> CompletableFuture.completedFuture(
-                    new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
-        };
-    }
+        private final CascadeHandler                               cascadeHandler;
+        private final Map<String, AgentRole>                       agentRoles;
+        private final Map<String, String>                          parentMap;
+        private final Set<String>                                  collapsedLoops = ConcurrentHashMap.newKeySet();
+        private final ConcurrentHashMap<String, AgentDecisionLoop> loops          = new ConcurrentHashMap<>();
+        private       CoordinationPlan                             plan;
 
-    @Override
-    public void onFeedback(CoordinationFeedback feedback) {
-    }
-
-    @Override
-    public void onDegradation(DegradedEvent event) {
-        if (event.collapsed()) {
-            collapsedLoops.add(event.capability());
-        } else if (!event.fallbackActive()) {
-            collapsedLoops.remove(event.capability());
+        HierarchicalRuntime(CascadeHandler cascadeHandler,
+                            Map<String, AgentRole> agentRoles,
+                            Map<String, String> parentMap) {
+            this.cascadeHandler = cascadeHandler;
+            this.agentRoles     = agentRoles;
+            this.parentMap      = parentMap;
         }
-        cascadeHandler.onDegradation(event);
-    }
 
+        void setPlan(CoordinationPlan plan) {this.plan = plan;}
+
+        @Override
+        public CoordinationPlan plan() {return plan;}
+
+        public void registerLoop(String agentId, AgentDecisionLoop loop) {
+            loops.put(agentId, loop);
+        }
+
+        @Override
+        public void onSwarmEvent(SwarmCoordinationEvent event) {
+            switch (event) {
+                case SwarmCoordinationEvent.SwarmInitialised e -> feedLoop(rootAgentId(), ObservationEvent.of("swarm-initialised", e));
+                case SwarmCoordinationEvent.TeamChanged e -> feedLoop(rootAgentId(), ObservationEvent.of("team-changed", e));
+                case SwarmCoordinationEvent.ProvisioningChanged e -> feedLoop(rootAgentId(), ObservationEvent.of("provisioning-changed", e));
+                case SwarmCoordinationEvent.RoleChanged e -> feedNonLeafLoops(ObservationEvent.of("roles-changed", e));
+                case SwarmCoordinationEvent.ProgressUpdated e -> feedAllLoops(ObservationEvent.of("progress-updated", e));
+                case SwarmCoordinationEvent.MemberCompleted e -> {
+                    String parent = parentMap.get(e.agentId());
+                    if (parent != null) {
+                        feedLoop(resolveAbsorber(parent), ObservationEvent.of("member-completed", e));
+                    }
+                }
+            }
+        }
+
+        @Override
+        public void onFeedback(CoordinationFeedback feedback) {}
+
+        @Override
+        public void onDegradation(DegradedEvent event) {
+            if (event.collapsed()) {
+                collapsedLoops.add(event.capability());
+            } else if (!event.fallbackActive()) {
+                collapsedLoops.remove(event.capability());
+            }
+            cascadeHandler.onDegradation(event);
+        }
+
+        CompletionStage<CoordinationFeedback> executeDelegated(
+                String agentId, DecisionOutcome outcome, TopologyContext ctx) {
+            return switch (outcome) {
+                case DecisionOutcome.ScopeGated sg -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, sg, FeedbackSignal.SCOPE_VIOLATION));
+                default -> CompletableFuture.completedFuture(
+                        new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
+            };
+        }
+
+        private String rootAgentId() {
+            for (String agentId : agentRoles.keySet()) {
+                if (!parentMap.containsKey(agentId)) {
+                    return agentId;
+                }
+            }
+            return null;
+        }
+
+        private boolean isLeaf(String agentId, Set<String> allAgents) {
+            return allAgents.stream()
+                            .noneMatch(other -> agentId.equals(parentMap.get(other)));
+        }
+
+        private void feedLoop(String agentId, ObservationEvent event) {
+            if (agentId == null) {return;}
+            AgentDecisionLoop loop = loops.get(agentId);
+            if (loop != null) {
+                loop.collect(event);
+            }
+        }
+
+        private void feedNonLeafLoops(ObservationEvent event) {
+            Set<String> delivered = new HashSet<>();
+            for (String agentId : agentRoles.keySet()) {
+                if (!isLeaf(agentId, agentRoles.keySet())) {
+                    String target = resolveAbsorber(agentId);
+                    if (delivered.add(target)) {
+                        feedLoop(target, event);
+                    }
+                }
+            }
+        }
+
+        private void feedAllLoops(ObservationEvent event) {
+            Set<String> delivered = new HashSet<>();
+            for (String agentId : agentRoles.keySet()) {
+                String target = resolveAbsorber(agentId);
+                if (delivered.add(target)) {
+                    feedLoop(target, event);
+                }
+            }
+        }
+
+        private String resolveAbsorber(String agentId) {
+            String current = agentId;
+            while (collapsedLoops.contains("hierarchical-" + current)) {
+                String parent = parentMap.get(current);
+                if (parent == null) {break;}
+                current = parent;
+            }
+            return current;
+        }
+    }
 }
