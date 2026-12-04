@@ -1,13 +1,15 @@
-# Work Plan — issue-589-per-case-topology-state
+# Work Plan — issue-593-escalation-gate-undercount
 
 ## State
+branch: issue-593-escalation-gate-undercount
 state: scaffolded
 project-sha: 
 date: 
+issue-repo: casehubio/agency
+covers: casehubio/agency#593
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
 
 ## Queue
-- [x] casehubio/agency#589 — Issue #589
+- [ ] casehubio/agency#593 — Issue #593 ← active
