@@ -1,15 +1,17 @@
 # Work Plan — issue-593-escalation-gate-undercount
 
 ## State
-branch: issue-593-escalation-gate-undercount
+branch: issue-554-turn-executor-cancel-tests
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#593
+covers: casehubio/agency#554
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
 
 ## Queue
-- [ ] casehubio/agency#593 — Issue #593 ← active
+- [ ] casehubio/agency#593 — Issue #593 ← done on issue-593-escalation-gate-undercount
+- [ ] casehubio/agency#554 — Add TurnExecutor cancellation tests (S/Med) ← active
+- [ ] casehubio/agency#574 — Define the route through the audit epic (XS/Low)
