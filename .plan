@@ -15,3 +15,13 @@ flyway-next-v: none
 - [ ] casehubio/agency#593 — Issue #593 ← done on issue-593-escalation-gate-undercount
 - [ ] casehubio/agency#554 — Add TurnExecutor cancellation tests (S/Med) ← done on issue-554-turn-executor-cancel-tests
 - [ ] casehubio/agency#574 — Define the route through the audit epic (XS/Low) ← active
+- [ ] casehubio/agency#563 — Compile YAML front end to canonical pattern model (XL/High)
+- [ ] casehubio/agency#564 — Activate Quarkus extensions annotation front end CDI/Spring wiring (L/High)
+- [ ] casehubio/agency#567 — Make summarisation runners tenant-safe failure-safe bounded (L/High)
+- [ ] casehubio/agency#568 — Correct conversation projection turn-taking convergence (L/Med)
+- [ ] casehubio/agency#569 — Make negotiation judgment intention state machines reach terminal states (L/Med)
+- [ ] casehubio/agency#570 — Correct routing signal scoring prompt optimisation lifecycle (L/High)
+- [ ] casehubio/agency#571 — Make swarm topology multi-swarm coordination correct per case (XL/High)
+- [ ] casehubio/agency#572 — Correct stigmergy observation dispatch per-agent cognition state (M/Med)
+- [ ] casehubio/agency#573 — Make avatar turn pipeline ordered interruptible bounded (XL/High)
+- [ ] casehubio/agency#577 — speech-ws session lifecycle speaker identity defects (M/Med)
