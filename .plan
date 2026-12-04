@@ -1,17 +1,15 @@
-# Work Plan — issue-580-forward-reasoning-constraints
+# Work Plan — issue-592-pattern-handler-execute
 
 ## State
-branch: 
+branch: issue-592-pattern-handler-execute
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: 
+covers: casehubio/agency#592
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
 
 ## Queue
-- [x] casehubio/agency#580 — Issue #580
-- [x] casehubio/agency#579 — issue 579 (XS/Low)
+- [ ] casehubio/agency#592 — Issue #592 ← active
