@@ -1,7 +1,5 @@
 package io.casehub.agency.orchestration.topology;
 
-import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
-import io.casehub.platform.agent.budget.BudgetPriority;
 import io.casehub.agency.orchestration.loop.DecisionLoopDescriptor;
 import io.casehub.agency.orchestration.loop.DecisionLoopFactory;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
@@ -13,6 +11,8 @@ import io.casehub.api.model.coordination.ObservationStrategy;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
+import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
+import io.casehub.platform.agent.budget.BudgetPriority;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -93,7 +93,8 @@ class GraduatedTopologyTest {
             "agent-1",
             new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
             FeedbackSignal.SCOPE_VIOLATION));
-        assertThat(graduationState.scopeFor("agent-1")).isEqualTo(DecisionScope.STIMULUS_DRIVEN);
+        var graduated = (GraduatedTopology.GraduatedRuntime) runtime;
+        assertThat(graduated.graduationState().scopeFor("agent-1")).isEqualTo(DecisionScope.STIMULUS_DRIVEN);
     }
 
     @Test
@@ -114,5 +115,31 @@ class GraduatedTopologyTest {
         assertThat(runtime.plan().pool()).isNotNull();
         assertThat(runtime.plan().pool().topologyId()).endsWith("-GRADUATED");
         assertThat(runtime.plan().pool().callsUsed()).isZero();
+    }
+
+    @Test
+    void factory_constructor_produces_independent_graduation_states() {
+        var factoryTopology = new GraduatedTopology(agentRoles,
+                                                    () -> new GraduationState(
+                                                            Map.of("agent-1", DecisionScope.STIMULUS_DRIVEN,
+                                                                   "agent-2", DecisionScope.TASK_ADAPTATION), 5));
+
+        var runtime1 = (GraduatedTopology.GraduatedRuntime) factoryTopology.configure(topologyContext);
+        var runtime2 = (GraduatedTopology.GraduatedRuntime) factoryTopology.configure(topologyContext);
+
+        // Upgrade agent-1 in runtime1 by recording multiple SUCCESS signals
+        for (int i = 0; i < 4; i++) {
+            runtime1.onFeedback(new CoordinationFeedback(
+                    "agent-1",
+                    new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
+                    FeedbackSignal.SUCCESS));
+        }
+
+        assertThat(runtime1.graduationState().scopeFor("agent-1"))
+                .as("runtime1 should have upgraded agent-1")
+                .isEqualTo(DecisionScope.TASK_ADAPTATION);
+        assertThat(runtime2.graduationState().scopeFor("agent-1"))
+                .as("runtime2 should still have initial scope — independent state")
+                .isEqualTo(DecisionScope.STIMULUS_DRIVEN);
     }
 }

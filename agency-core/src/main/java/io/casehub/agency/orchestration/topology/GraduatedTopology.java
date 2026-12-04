@@ -27,18 +27,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 public class GraduatedTopology implements CoordinationTopology {
 
-    private final Map<String, AgentRole> agentRoles;
-    private final GraduationState        graduationState;
+    private final Map<String, AgentRole>    agentRoles;
+    private final Supplier<GraduationState> graduationStateFactory;
+
+    public GraduatedTopology(Map<String, AgentRole> agentRoles,
+                             Supplier<GraduationState> graduationStateFactory) {
+        this.agentRoles             = Map.copyOf(Objects.requireNonNull(agentRoles));
+        this.graduationStateFactory = Objects.requireNonNull(graduationStateFactory);
+    }
 
     public GraduatedTopology(Map<String, AgentRole> agentRoles,
                              GraduationState graduationState) {
-        this.agentRoles      = Map.copyOf(Objects.requireNonNull(agentRoles));
-        this.graduationState = Objects.requireNonNull(graduationState);
+        this(agentRoles, () -> Objects.requireNonNull(graduationState));
     }
 
     @Override
@@ -48,8 +54,9 @@ public class GraduatedTopology implements CoordinationTopology {
 
     @Override
     public TopologyRuntime configure(TopologyContext context) {
-        var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-GRADUATED");
-        var dp   = context.degradationPolicy();
+        var graduationState = graduationStateFactory.get();
+        var pool            = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-GRADUATED");
+        var dp              = context.degradationPolicy();
 
         CascadeThreshold cascadeThreshold = switch (dp.thresholdType()) {
             case SIMPLE_FRACTION -> new SimpleFractionThreshold(dp.cascadeThreshold());
@@ -94,8 +101,6 @@ public class GraduatedTopology implements CoordinationTopology {
         return runtime;
     }
 
-    public GraduationState graduationState() {return graduationState;}
-
     public static class GraduatedRuntime implements TopologyRuntime {
 
         private final CascadeHandler   cascadeHandler;
@@ -111,6 +116,8 @@ public class GraduatedTopology implements CoordinationTopology {
 
         @Override
         public CoordinationPlan plan() {return plan;}
+
+        public GraduationState graduationState() {return graduationState;}
 
         @Override
         public void onFeedback(CoordinationFeedback feedback) {
