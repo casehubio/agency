@@ -13,14 +13,14 @@ flyway-next-v: none
 
 ## Queue
 - [ ] casehubio/agency#563 — Issue #563 ← active
-  - [ ] Batch 1: Foundation
-    - [ ] Task 1: PatternModel hierarchy + records
-    - [ ] Task 2: PatternModelValidator
-  - [ ] Batch 2: Compilation
-    - [ ] Task 3: PatternModelCompiler
-    - [ ] Task 4: PatternModels DSL builders
+  - [x] Batch 1: Foundation
+    - [x] Task 1: PatternModel hierarchy + records
+    - [x] Task 2: PatternModelValidator
+  - [x] Batch 2: Compilation
+    - [x] Task 3: PatternModelCompiler
+    - [x] Task 4: PatternModels DSL builders
   - [ ] Batch 3: YAML frontend
-    - [ ] Task 5: PatternDefinitionMapper
+    - [x] Task 5: PatternDefinitionMapper
     - [ ] Task 6: Schema fix E12
     - [ ] Task 7: Equality tests
   - [ ] Batch 4: Integration
