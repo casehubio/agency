@@ -1,12 +1,12 @@
 # Work Plan — issue-593-escalation-gate-undercount
 
 ## State
-branch: issue-574-audit-epic-route
+branch: 
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#574
+covers: casehubio/agency#563
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
@@ -14,8 +14,8 @@ flyway-next-v: none
 ## Queue
 - [ ] casehubio/agency#593 — Issue #593 ← done on issue-593-escalation-gate-undercount
 - [ ] casehubio/agency#554 — Add TurnExecutor cancellation tests (S/Med) ← done on issue-554-turn-executor-cancel-tests
-- [ ] casehubio/agency#574 — Define the route through the audit epic (XS/Low) ← active
-- [ ] casehubio/agency#563 — Compile YAML front end to canonical pattern model (XL/High)
+- [ ] casehubio/agency#574 — Define the route through the audit epic (XS/Low) ← done on issue-574-audit-epic-route
+- [ ] casehubio/agency#563 — Compile YAML front end to canonical pattern model (XL/High) ← active
 - [ ] casehubio/agency#564 — Activate Quarkus extensions annotation front end CDI/Spring wiring (L/High)
 - [ ] casehubio/agency#567 — Make summarisation runners tenant-safe failure-safe bounded (L/High)
 - [ ] casehubio/agency#568 — Correct conversation projection turn-taking convergence (L/Med)
