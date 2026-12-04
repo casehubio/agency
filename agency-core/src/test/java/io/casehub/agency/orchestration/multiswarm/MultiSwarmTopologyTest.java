@@ -232,12 +232,12 @@ class MultiSwarmTopologyTest {
         Thread.sleep(100);
 
 // Gate is called for A and C (the other two swarms).
-// With the global bug: conflictLevel = pendingNotifications.size() / 3 > 0
-// With per-swarm fix: B has no notifications, so conflictLevel for each should be 0.
+// A is targeted by a CONFLICT notification (C→A), so its conflict level > 0.
+// C has no notifications targeting it, so its conflict level = 0.
         assertThat(recordedLevels).hasSize(2);
         assertThat(recordedLevels)
-                .as("Conflict level seen by B's gates should be 0 — B has no conflicts")
-                .allMatch(level -> level == 0.0);
+                .as("One swarm (A) is targeted by a conflict, the other (C) is not")
+                .containsExactlyInAnyOrder(1.0 / 3, 0.0);
 
         recordingTopology.close();
     }

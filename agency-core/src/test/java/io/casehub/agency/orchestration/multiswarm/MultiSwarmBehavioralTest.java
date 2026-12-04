@@ -838,6 +838,25 @@ class MultiSwarmBehavioralTest {
         }
 
         @Test
+        void third_party_conflict_escalates_target_when_uninvolved_swarm_publishes_progress() throws InterruptedException {
+            UUID billingSwarmId = UUID.randomUUID();
+            registry.register(descriptor(billingSwarmId, BILLING_CAPS));
+
+            publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
+                                              "system-health", "node-7:healthy", 0.9));
+            publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
+                                              "system-health", "node-7:degraded", 0.9));
+
+            publishAndAwait(topology, progress(billingSwarmId, BILLING_CAPS, 0.5, 0.5));
+
+            var notifications = topology.drainNotifications();
+            assertThat(notifications)
+                    .as("Swarm targeted by third-party conflict should be escalated even when progress publisher is uninvolved")
+                    .anyMatch(n -> n.type() == NotificationType.DEPENDENCY
+                                   && n.targetSwarmId().equals(analysisSwarmId));
+        }
+
+        @Test
         void progress_from_non_completed_swarm_can_trigger_escalation() throws InterruptedException {
             // Create conflict notifications (don't drain — leave them as gate input)
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,

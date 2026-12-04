@@ -304,12 +304,11 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             if (swarmId.equals(progressSwarmId)) {continue;}
 
             var gate = entry.getValue();
-            long pairNotificationCount = pendingNotifications.stream()
-                                                             .filter(n -> (n.sourceSwarmId().equals(progressSwarmId) && n.targetSwarmId().equals(swarmId))
-                                                                          || (n.sourceSwarmId().equals(swarmId) && n.targetSwarmId().equals(progressSwarmId)))
-                                                             .count();
-            double conflictLevel = pairNotificationCount == 0 ? 0.0 :
-                                   (double) pairNotificationCount / Math.max(relevanceScorers.size(), 1);
+            long perSwarmCount = pendingNotifications.stream()
+                                                     .filter(n -> n.targetSwarmId().equals(swarmId))
+                                                     .count();
+            double conflictLevel = perSwarmCount == 0 ? 0.0 :
+                                   (double) perSwarmCount / Math.max(relevanceScorers.size(), 1);
             double resourceContention = computeResourceContention(progressSwarmId, swarmId);
             double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
 
