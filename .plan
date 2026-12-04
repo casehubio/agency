@@ -1,15 +1,16 @@
 # Work Plan — issue-580-forward-reasoning-constraints
 
 ## State
-branch: issue-580-forward-reasoning-constraints
+branch: issue-579-llm-decomposition-variant-slot
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#580
+covers: casehubio/agency#579
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
 
 ## Queue
-- [ ] casehubio/agency#580 — Issue #580 ← active
+- [ ] casehubio/agency#580 — Issue #580 ← done on issue-580-forward-reasoning-constraints
+- [ ] casehubio/agency#579 — issue 579 (XS/Low) ← active
