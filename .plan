@@ -12,5 +12,5 @@ design-section-hashes:
 flyway-next-v: none
 
 ## Queue
-- [ ] casehubio/agency#580 — Issue #580 ← done on issue-580-forward-reasoning-constraints
+- [x] casehubio/agency#580 — Issue #580
 - [ ] casehubio/agency#579 — issue 579 (XS/Low) ← done on issue-579-llm-decomposition-variant-slot
