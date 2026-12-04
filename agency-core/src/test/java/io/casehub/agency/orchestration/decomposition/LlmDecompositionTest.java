@@ -588,5 +588,37 @@ class LlmDecompositionTest {
         }
     }
 
+    @Nested
+    class VariantSlotSelection {
+        @Test
+        void usesVariantSelectorSlotInsteadOfHardcodedControl() {
+            var capturedSlot = new AtomicReference<String>();
+            io.casehub.agency.optimisation.prompt.SystemPromptCustomiser customiser =
+                    (base, capability, slot) -> {
+                        capturedSlot.set(slot);
+                        return base;
+                    };
+
+            // 100% experiment ratio, circuit breaker at 100 — always selects "experiment"
+            var selector = new io.casehub.agency.optimisation.prompt.VariantSelector(1.0, 100);
+
+            var json = """
+                       [{"agent": "analyst", "task": "work"}]
+                       """;
+            var decomp = new LlmDecomposition<String>(
+                    providerReturning(json), Object::toString, 1,
+                    customiser, selector, null);
+            var agents = List.of(candidate("analyst", "a"));
+            var ctx    = new AgenticDecompositionContext<>("s", agents, 0);
+
+            decomp.decompose(new TaskNode.CompoundTask<>(
+                    java.util.UUID.randomUUID().toString(), "goal", List.of()), ctx);
+
+            assertThat(capturedSlot.get())
+                    .as("VariantSelector should be used, not hardcoded 'control'")
+                    .isEqualTo("experiment");
+        }
+    }
+
 
 }

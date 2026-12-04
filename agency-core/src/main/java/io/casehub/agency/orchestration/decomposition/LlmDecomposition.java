@@ -150,9 +150,13 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
     private String selectSystemPrompt(int currentDepth) {
         var base = currentDepth < maxDepth - 1 ? RECURSIVE_SYSTEM_PROMPT : FLAT_SYSTEM_PROMPT;
         if (systemPromptCustomiser != null) {
-            return systemPromptCustomiser.customise(base, "llm-decomposition", "control");
+            var slot = variantSelector != null
+                       ? variantSelector.selectSlot(UUID.nameUUIDFromBytes("llm-decomposition".getBytes()), "llm-decomposition")
+                       : "control";
+            return systemPromptCustomiser.customise(base, "llm-decomposition", slot);
         }
-        return base;}
+        return base;
+    }
 
     private String buildUserPrompt(TaskNode.CompoundTask<T> goal,
                                    AgenticDecompositionContext<T> context) {
@@ -195,7 +199,7 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
 
     private void appendFewShotExamples(StringBuilder sb) {
         if (variantStore == null || variantSelector == null) {return;}
-        var slot    = "control";
+        var slot    = variantSelector.selectSlot(UUID.nameUUIDFromBytes("llm-decomposition".getBytes()), "llm-decomposition");
         var variant = variantStore.getActive("llm-decomposition", slot);
         if (variant == null || variant.examples().isEmpty()) {return;}
         sb.append("\nSuccessful decomposition examples from similar past cases:\n");
