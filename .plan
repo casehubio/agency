@@ -1,7 +1,7 @@
-# Work Plan — issue-593-escalation-gate-undercount
+# Work Plan — issue-563-compile-yaml-to-pattern-model
 
 ## State
-branch: 
+branch: issue-563-compile-yaml-to-pattern-model
 state: scaffolded
 project-sha: 
 date: 
@@ -12,16 +12,20 @@ design-section-hashes:
 flyway-next-v: none
 
 ## Queue
-- [x] casehubio/agency#593 — Issue #593
-- [x] casehubio/agency#554 — Add TurnExecutor cancellation tests (S/Med)
-- [x] casehubio/agency#574 — Define the route through the audit epic (XS/Low)
-- [ ] casehubio/agency#563 — Compile YAML front end to canonical pattern model (XL/High) ← active
-- [ ] casehubio/agency#564 — Activate Quarkus extensions annotation front end CDI/Spring wiring (L/High)
-- [ ] casehubio/agency#567 — Make summarisation runners tenant-safe failure-safe bounded (L/High)
-- [ ] casehubio/agency#568 — Correct conversation projection turn-taking convergence (L/Med)
-- [ ] casehubio/agency#569 — Make negotiation judgment intention state machines reach terminal states (L/Med)
-- [ ] casehubio/agency#570 — Correct routing signal scoring prompt optimisation lifecycle (L/High)
-- [ ] casehubio/agency#571 — Make swarm topology multi-swarm coordination correct per case (XL/High)
-- [ ] casehubio/agency#572 — Correct stigmergy observation dispatch per-agent cognition state (M/Med)
-- [ ] casehubio/agency#573 — Make avatar turn pipeline ordered interruptible bounded (XL/High)
-- [ ] casehubio/agency#577 — speech-ws session lifecycle speaker identity defects (M/Med)
+- [ ] casehubio/agency#563 — Issue #563 ← active
+  - [ ] Batch 1: Foundation
+    - [ ] Task 1: PatternModel hierarchy + records
+    - [ ] Task 2: PatternModelValidator
+  - [ ] Batch 2: Compilation
+    - [ ] Task 3: PatternModelCompiler
+    - [ ] Task 4: PatternModels DSL builders
+  - [ ] Batch 3: YAML frontend
+    - [ ] Task 5: PatternDefinitionMapper
+    - [ ] Task 6: Schema fix E12
+    - [ ] Task 7: Equality tests
+  - [ ] Batch 4: Integration
+    - [ ] Task 8: PatternDescriptorMapper
+    - [ ] Task 9: Engine adapter delegation
+    - [ ] Task 10: Agent invocation test
+  - [ ] Batch 5: Docs
+    - [ ] Task 11: Guides + CLAUDE.md + hygiene
