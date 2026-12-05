@@ -38,17 +38,17 @@ import io.casehub.neocortex.cognition.drive.DriveConfig;
 import io.casehub.neocortex.cognition.drive.DriveIntensity;
 import io.casehub.neocortex.cognition.drive.DriveOrchestrator;
 import io.casehub.neocortex.cognition.drive.DriveSource;
-import io.casehub.neocortex.cognition.goal.CrossAxisGoalEnricher;
-import io.casehub.neocortex.cognition.goal.DriveGoalFormationStrategy;
 import io.casehub.neocortex.cognition.emergence.NormDetectionConfig;
 import io.casehub.neocortex.cognition.emergence.SocialNormDetector;
-import io.casehub.neocortex.cognition.goal.LlmCrossAxisGoalEnricher;
-import io.casehub.neocortex.cognition.goal.NarrativeGoalEscalationPolicy;
+import io.casehub.neocortex.cognition.goal.CrossAxisGoalEnricher;
+import io.casehub.neocortex.cognition.goal.DriveGoalFormationStrategy;
 import io.casehub.neocortex.cognition.goal.DriveGoalMapper;
 import io.casehub.neocortex.cognition.goal.GoalEscalationConfig;
 import io.casehub.neocortex.cognition.goal.GoalEscalationPolicy;
 import io.casehub.neocortex.cognition.goal.GoalProposalConfig;
 import io.casehub.neocortex.cognition.goal.GoalProposalOrchestrator;
+import io.casehub.neocortex.cognition.goal.LlmCrossAxisGoalEnricher;
+import io.casehub.neocortex.cognition.goal.NarrativeGoalEscalationPolicy;
 import io.casehub.neocortex.cognition.innerlife.CivilityConstraint;
 import io.casehub.neocortex.cognition.innerlife.InnerLifeConfig;
 import io.casehub.neocortex.cognition.innerlife.InnerLifeOrchestrator;
@@ -111,14 +111,14 @@ public class AgencyAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public NoOpAttestationIntentWriter noOpAttestationIntentWriter() {
+    @ConditionalOnMissingBean(io.casehub.agency.governance.attestation.AttestationIntentWriter.class)
+    public io.casehub.agency.governance.attestation.AttestationIntentWriter noOpAttestationIntentWriter() {
         return new NoOpAttestationIntentWriter();
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public NoOpThreadSummaryStore noOpThreadSummaryStore() {
+    @ConditionalOnMissingBean(io.casehub.qhorus.api.store.ThreadSummaryStore.class)
+    public io.casehub.qhorus.api.store.ThreadSummaryStore noOpThreadSummaryStore() {
         return new NoOpThreadSummaryStore();
     }
 
@@ -166,25 +166,25 @@ public class AgencyAutoConfiguration {
     // ── DefaultBean weights / pure logic ──
 
     @Bean
-    @ConditionalOnMissingBean
-    public DefaultCbrCaseOutcomeWeights defaultCbrCaseOutcomeWeights() {
+    @ConditionalOnMissingBean(CbrCaseOutcomeWeights.class)
+    public CbrCaseOutcomeWeights defaultCbrCaseOutcomeWeights() {
         return new DefaultCbrCaseOutcomeWeights();
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public DefaultCoordinationOutcomeWeights defaultCoordinationOutcomeWeights() {
+    @ConditionalOnMissingBean(CoordinationOutcomeWeights.class)
+    public CoordinationOutcomeWeights defaultCoordinationOutcomeWeights() {
         return new DefaultCoordinationOutcomeWeights();
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public DefaultCbrOutcomeWeights defaultCbrOutcomeWeights() {
+    @ConditionalOnMissingBean(CbrOutcomeWeights.class)
+    public CbrOutcomeWeights defaultCbrOutcomeWeights() {
         return new DefaultCbrOutcomeWeights();
     }
 
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(HeuristicMessageSummariser.class)
     public HeuristicMessageSummariser heuristicMessageSummariser() {
         return new HeuristicMessageSummariser();
     }
