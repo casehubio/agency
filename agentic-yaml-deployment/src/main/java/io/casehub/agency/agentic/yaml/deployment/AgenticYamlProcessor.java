@@ -167,29 +167,31 @@ public class AgenticYamlProcessor {
     @Record(RUNTIME_INIT)
     List<SyntheticBeanBuildItem> registerHiveTopologies(
             AgenticRecorder recorder,
-            TopologyBuildItem topologies) {
+            TopologyBuildItem topologies,
+            io.quarkus.arc.deployment.BeanContainerBuildItem beanContainer) {
         return topologies.hiveTopologies().stream()
-                .map(spec -> {
-                    RuntimeValue<HiveTopologyCompiler.CompiledHive> rv =
-                            recorder.compileHiveTopology(spec);
-                    return SyntheticBeanBuildItem
-                            .configure(HiveTopologyCompiler.CompiledHive.class)
-                            .scope(Singleton.class)
-                            .runtimeValue(rv)
-                            .done();
-                })
-                .toList();
+                         .map(spec -> {
+                             RuntimeValue<HiveTopologyCompiler.CompiledHive> rv =
+                                     recorder.compileHiveTopology(spec, beanContainer.getValue());
+                             return SyntheticBeanBuildItem
+                                            .configure(HiveTopologyCompiler.CompiledHive.class)
+                                            .scope(Singleton.class)
+                                            .runtimeValue(rv)
+                                            .done();
+                         })
+                         .toList();
     }
 
     @BuildStep
     @Record(RUNTIME_INIT)
     List<SyntheticBeanBuildItem> registerDistributedTopologies(
             AgenticRecorder recorder,
-            TopologyBuildItem topologies) {
+            TopologyBuildItem topologies,
+            io.quarkus.arc.deployment.BeanContainerBuildItem beanContainer) {
         return topologies.distributedTopologies().stream()
                          .map(spec -> {
                              RuntimeValue<io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler.CompiledDistributed> rv =
-                                     recorder.compileDistributedTopology(spec);
+                                     recorder.compileDistributedTopology(spec, beanContainer.getValue());
                              return SyntheticBeanBuildItem
                                             .configure(io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler.CompiledDistributed.class)
                                             .scope(Singleton.class)
