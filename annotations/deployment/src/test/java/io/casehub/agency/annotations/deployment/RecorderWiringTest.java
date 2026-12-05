@@ -27,7 +27,7 @@ class RecorderWiringTest {
                 new PatternDescriptor.AgentParticipant("advocate", "advocate", "Defend", "", false),
                 new PatternDescriptor.AgentParticipant("judge", "judge", "Judge", "", true)
         );
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -47,7 +47,7 @@ class RecorderWiringTest {
                 new PatternDescriptor.AgentParticipant("critic", "critic", "Challenge", "", false),
                 new PatternDescriptor.AgentParticipant("advocate", "advocate", "Defend", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -61,7 +61,7 @@ class RecorderWiringTest {
         var participants = List.of(
                 new PatternDescriptor.AgentParticipant("triage", "triage", "Triage the incident", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage");
+        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -78,7 +78,7 @@ class RecorderWiringTest {
                 new PatternDescriptor.AgentParticipant("step1", "step1", "First step", "", false),
                 new PatternDescriptor.AgentParticipant("step2", "step2", "Second step", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "pipeline");
+        var desc = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "pipeline", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -95,7 +95,7 @@ class RecorderWiringTest {
         var participants = List.of(
                 new PatternDescriptor.AgentParticipant("worker", "worker", "Do work", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.LOOP, attrs, participants, "retry");
+        var desc = new PatternDescriptor(PatternType.LOOP, attrs, participants, "retry", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -110,7 +110,7 @@ class RecorderWiringTest {
                 new PatternDescriptor.AgentParticipant("a", "a", "Agent A", "", false),
                 new PatternDescriptor.AgentParticipant("b", "b", "Agent B", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.PARALLEL, Map.of(), participants, "fanout");
+        var desc = new PatternDescriptor(PatternType.PARALLEL, Map.of(), participants, "fanout", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -125,7 +125,7 @@ class RecorderWiringTest {
                 new PatternDescriptor.AgentParticipant("voter1", "voter1", "Vote A", "", false),
                 new PatternDescriptor.AgentParticipant("voter2", "voter2", "Vote B", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.VOTING, Map.of(), participants, "consensus");
+        var desc = new PatternDescriptor(PatternType.VOTING, Map.of(), participants, "consensus", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -139,7 +139,7 @@ class RecorderWiringTest {
         var participants = List.of(
                 new PatternDescriptor.AgentParticipant("planner", "planner", "Plan tasks", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.HTN, Map.of(), participants, "planner");
+        var desc = new PatternDescriptor(PatternType.HTN, Map.of(), participants, "planner", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -152,7 +152,7 @@ class RecorderWiringTest {
         var participants = List.of(
                 new PatternDescriptor.AgentParticipant("branch", "branch", "Handle branch", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.CONDITIONAL, Map.of(), participants, "router");
+        var desc = new PatternDescriptor(PatternType.CONDITIONAL, Map.of(), participants, "router", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -166,7 +166,7 @@ class RecorderWiringTest {
         var participants = List.of(
                 new PatternDescriptor.AgentParticipant("triage", "triage", "Triage the incident", "", false)
         );
-        var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 10), participants, "triage");
+        var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 10), participants, "triage", null);
 
         var model = recorder.createExecutionModel(desc).get();
         var candidates = model.candidateSupplier().get();
@@ -178,8 +178,7 @@ class RecorderWiringTest {
     @Test
     void recorder_sets_task_to_beanName() {
         var recorder = new AgencyAnnotationsRecorder();
-        var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 5),
-                List.of(new PatternDescriptor.AgentParticipant("a", "a", "prompt", "", false)), "myCustomName");
+        var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 5), List.of(new PatternDescriptor.AgentParticipant("a", "a", "prompt", "", false)), "myCustomName", null);
 
         var model = recorder.createExecutionModel(desc).get();
 

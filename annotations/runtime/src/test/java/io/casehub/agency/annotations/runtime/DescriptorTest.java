@@ -13,8 +13,7 @@ class DescriptorTest {
     @Test
     void patternDescriptor_holds_type_and_attributes() {
         var attrs = Map.<String, Object>of("maxRounds", 5);
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs,
-                List.of(), "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, List.of(), "review", null);
 
         assertThat(desc.patternType()).isEqualTo(PatternType.DEBATE);
         assertThat(desc.attributes().get("maxRounds")).isEqualTo(5);
@@ -26,8 +25,7 @@ class DescriptorTest {
     void patternDescriptor_holds_participants() {
         var participant = new PatternDescriptor.AgentParticipant(
                 "critic", "critic", "Challenge claims", "", false);
-        var desc = new PatternDescriptor(PatternType.DEBATE,
-                Map.of(), List.of(participant), "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, Map.of(), List.of(participant), "review", null);
 
         assertThat(desc.participants()).hasSize(1);
         assertThat(desc.participants().get(0).label()).isEqualTo("critic");

@@ -1,14 +1,18 @@
 package io.casehub.agency.annotations.runtime;
 
-import io.casehub.agency.orchestration.model.AgentModel;
-import io.casehub.agency.orchestration.model.PatternModel;
 import io.casehub.agency.orchestration.execution.PatternType;
+import io.casehub.agency.orchestration.model.AggregationModel;
+import io.casehub.agency.orchestration.model.GovernanceModel;
+import io.casehub.agency.orchestration.model.OversightModel;
+import io.casehub.agency.orchestration.model.PatternModel;
+import io.casehub.agency.orchestration.model.RoutingModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PatternDescriptorMapperTest {
 
@@ -17,7 +21,7 @@ class PatternDescriptorMapperTest {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("a1", null, null, null, false),
             new PatternDescriptor.AgentParticipant("a2", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "seqBean");
+        var descriptor = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "seqBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -33,8 +37,7 @@ class PatternDescriptorMapperTest {
             new PatternDescriptor.AgentParticipant("d1", "debater", null, null, false),
             new PatternDescriptor.AgentParticipant("d2", "debater", null, null, false),
             new PatternDescriptor.AgentParticipant("j", "judge", null, null, true));
-        var descriptor = new PatternDescriptor(PatternType.DEBATE,
-            Map.of("maxRounds", 7), participants, "debateBean");
+        var descriptor = new PatternDescriptor(PatternType.DEBATE, Map.of("maxRounds", 7), participants, "debateBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -51,7 +54,7 @@ class PatternDescriptorMapperTest {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("d1", null, null, null, false),
             new PatternDescriptor.AgentParticipant("d2", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.DEBATE, Map.of(), participants, "bean");
+        var descriptor = new PatternDescriptor(PatternType.DEBATE, Map.of(), participants, "bean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -63,8 +66,7 @@ class PatternDescriptorMapperTest {
     void mapsLoopDescriptorWithMaxIterations() {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("l1", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.LOOP,
-            Map.of("maxIterations", 25), participants, "loopBean");
+        var descriptor = new PatternDescriptor(PatternType.LOOP, Map.of("maxIterations", 25), participants, "loopBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -79,7 +81,7 @@ class PatternDescriptorMapperTest {
             new PatternDescriptor.AgentParticipant("v1", null, null, null, false),
             new PatternDescriptor.AgentParticipant("v2", null, null, null, false),
             new PatternDescriptor.AgentParticipant("v3", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.VOTING, Map.of(), participants, "voteBean");
+        var descriptor = new PatternDescriptor(PatternType.VOTING, Map.of(), participants, "voteBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -92,7 +94,7 @@ class PatternDescriptorMapperTest {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("p1", null, null, null, false),
             new PatternDescriptor.AgentParticipant("p2", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.PARALLEL, Map.of(), participants, "parBean");
+        var descriptor = new PatternDescriptor(PatternType.PARALLEL, Map.of(), participants, "parBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -104,7 +106,7 @@ class PatternDescriptorMapperTest {
     void mapsSupervisorDescriptor() {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("s1", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.SUPERVISOR, Map.of(), participants, "supBean");
+        var descriptor = new PatternDescriptor(PatternType.SUPERVISOR, Map.of(), participants, "supBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -115,10 +117,65 @@ class PatternDescriptorMapperTest {
     void prefersAgentIdOverLabelForName() {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("label1", null, null, "agent-id-1", false));
-        var descriptor = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "bean");
+        var descriptor = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "bean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
         assertThat(model.config().agents().get(0).name()).isEqualTo("agent-id-1");
     }
+
+    @Test
+    void supervisorWithRoutingAttributeMapsToRoutingModel() {
+        var descriptor = new PatternDescriptor(
+                PatternType.SUPERVISOR,
+                Map.of("routing", "io.casehub.agency.orchestration.routing.RoundRobinRouting"),
+                List.of(agent("analyst")),
+                "testBean", null);
+        var model = PatternDescriptorMapper.map(descriptor);
+        assertThat(model.config().routing()).isInstanceOf(RoutingModel.RoundRobin.class);
+    }
+
+    @Test
+    void votingWithAggregationAttributeMapsToAggregationModel() {
+        var descriptor = new PatternDescriptor(
+                PatternType.VOTING,
+                Map.of("strategy", "io.casehub.agency.orchestration.aggregation.CollectAll"),
+                List.of(agent("v1"), agent("v2")),
+                "testBean", null);
+        var model = PatternDescriptorMapper.map(descriptor);
+        assertThat(model.config().aggregation()).isInstanceOf(AggregationModel.CollectAll.class);
+    }
+
+    @Test
+    void emptyNameAgentThrows() {
+        var descriptor = new PatternDescriptor(
+                PatternType.SEQUENCE,
+                Map.of(),
+                List.of(new PatternDescriptor.AgentParticipant("", "", "", "", false)),
+                "testBean", null);
+        assertThatThrownBy(() -> PatternDescriptorMapper.map(descriptor))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("resolvable name");
+    }
+
+    @Test
+    void governanceFlowsToSharedPatternConfig() {
+        var governance = new GovernanceModel(
+                new OversightModel("com.example.MyClassifier", true, List.of()),
+                null, null, null);
+        var descriptor = new PatternDescriptor(
+                PatternType.SUPERVISOR,
+                Map.of(),
+                List.of(agent("worker1")),
+                "testBean", governance);
+        var model = PatternDescriptorMapper.map(descriptor);
+        assertThat(model.config().governance()).isNotNull();
+        assertThat(model.config().governance().oversight().classifier())
+                .isEqualTo("com.example.MyClassifier");
+    }
+
+    private static PatternDescriptor.AgentParticipant agent(String name) {
+        return new PatternDescriptor.AgentParticipant(name, "agent", "", name, false);
+    }
+
 }
