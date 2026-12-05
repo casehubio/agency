@@ -87,11 +87,18 @@ compilation path to `ExecutionModel`. No front end constructs
          └───────────────┼──────────┘
                          │
                     PatternModel
+                   (+ GovernanceModel)
                          │
                   PatternModelCompiler
                     + AgentResolver
                          │
                    ExecutionModel
+
+  @OversightGate, @TrustRouted, @CbrRouted, @Attestation
+         │
+  GovernanceDescriptor
+         │
+  GovernanceDescriptorMapper ──→ GovernanceModel ──→ SharedPatternConfig.governance
 ```
 
 ### CDI/Spring Parity Architecture
@@ -156,13 +163,34 @@ startup banner. `AgencyAnnotationsProcessor` and
    using `JarURLConnection` or the Quarkus `ClassPathUtils` API.
    This enables patterns from dependency JARs.
 
-3. **.yml inconsistency (E23):** Normalise: all config discovery
-   methods accept both `.yaml` and `.yml`.
+3. **.yml inconsistency (E23):** Two config discovery methods lack
+   `.yml` fallback and need the fix:
+   - `discoverWorldConfig()` — only checks `META-INF/world.yaml`
+   - `discoverCognitionConfig()` — only checks `META-INF/cognition.yaml`
 
-4. **Package mismatch:** `AgenticYamlProcessor.java` declares
-   `package io.casehub.agency.core.yaml.deployment` but lives under
-   `io/casehub/agency/agentic/yaml/deployment/` on disk. Fix: align
-   the package declaration to the directory structure.
+   The other three methods already handle both extensions:
+   `discoverAndValidatePatterns()` (filter), `discoverPromptOptimisationConfig()`
+   (fallback), `discoverAvatarConfig()` (fallback).
+
+4. **Package mismatch (module-wide):** The entire `agentic-yaml` module
+   has a systematic package mismatch — all classes declare
+   `package io.casehub.agency.core.yaml.*` but live under
+   `io/casehub/agency/agentic/yaml/*/` on disk. Affected classes:
+
+   | File | Declared Package | Disk Path |
+   |---|---|---|
+   | `AgenticYamlProcessor` | `io.casehub.agency.core.yaml.deployment` | `io/casehub/agency/agentic/yaml/deployment/` |
+   | `AgenticRecorder` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+   | `AgencySpecsBean` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+   | `AgencySpecsResource` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+   | `AvatarRecorder` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+   | `AvatarConfigBean` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+   | `AvatarConfigResource` | `io.casehub.agency.core.yaml.runtime` | `io/casehub/agency/agentic/yaml/runtime/` |
+
+   Fix: align all package declarations to match the directory structure
+   (`io.casehub.agency.agentic.yaml.deployment` /
+   `io.casehub.agency.agentic.yaml.runtime`). Update all import
+   references across the codebase.
 
 ### summarisation-yaml-deployment Fixes
 
@@ -180,11 +208,40 @@ The recorder passes `null` to `HiveTopologyCompiler.compile(spec, null)`
 and `DistributedTopologyCompiler.compile(spec, null)`. Both downstream
 compilers hit `Objects.requireNonNull(agentProvider)` → NPE.
 
-Fix: topology compilation should happen at RUNTIME_INIT (which it
-already does via `@Record(RUNTIME_INIT)`), where CDI beans are
-available. The recorder should accept `AgentProvider` as a CDI
-parameter and pass it through. The `AgentProvider` is `@ApplicationScoped`
-and provided by platform-agent-api.
+Fix: the build steps that call `compileHiveTopology()` and
+`compileDistributedTopology()` must add `BeanContainerBuildItem`
+to their parameters and extract `AgentProvider` from the CDI
+container at runtime:
+
+```java
+@BuildStep
+@Record(RUNTIME_INIT)
+List<SyntheticBeanBuildItem> registerHiveTopologies(
+        AgenticRecorder recorder,
+        TopologyBuildItem topologies,
+        BeanContainerBuildItem beanContainer) {
+    // AgentProvider is extracted at runtime via the container
+    return topologies.hiveTopologies().stream()
+            .map(spec -> {
+                RuntimeValue<HiveTopologyCompiler.CompiledHive> rv =
+                        recorder.compileHiveTopology(spec, beanContainer.getValue());
+                ...
+            })
+            .toList();
+}
+```
+
+The recorder method signature changes to accept `BeanContainer`:
+```java
+public RuntimeValue<CompiledHive> compileHiveTopology(
+        TopologySpec.Hive spec, BeanContainer beanContainer) {
+    AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
+    return new RuntimeValue<>(new HiveTopologyCompiler().compile(spec, agentProvider));
+}
+```
+
+Same pattern for `compileDistributedTopology()`. The `AgentProvider`
+is `@ApplicationScoped` and provided by platform-agent-api.
 
 ---
 
@@ -208,12 +265,32 @@ methods in `AgencyAnnotationsProcessor`:
    `CustomizeAnnotationStep.scan(index)`, produce
    `CustomizeBuildItem`.
 
-4. **Record step:** `@Record(RUNTIME_INIT)` — take the build items
-   plus a recorder. For each `PatternDescriptor`:
-   - Map to `PatternModel` via `PatternDescriptorMapper.map()`
-   - Serialise to JSON
-   - At runtime, the recorder deserialises and compiles via
-     `PatternModelCompiler` with CDI-resolved `AgentResolver`
+4. **Record step:** `@Record(RUNTIME_INIT)` — take the build items,
+   a `BeanContainerBuildItem`, and a recorder. For each
+   `PatternDescriptor`, pass it directly to the recorder (Quarkus
+   can record `PatternDescriptor` as bytecode — it is a record of
+   simple types: `PatternType` enum, `Map<String, Object>`,
+   `List<AgentParticipant>`, `String`). The recorder calls
+   `PatternDescriptorMapper.map()` → `PatternModelCompiler.compile()`
+   at runtime with CDI-resolved `AgentProvider`.
+
+   For governance descriptors associated with a pattern method: the
+   build step correlates `GovernanceDescriptorBuildItem` entries with
+   their owning pattern (via declaring method from the Jandex index)
+   and passes them alongside the `PatternDescriptor`. A new
+   `GovernanceDescriptorMapper` maps `GovernanceDescriptor` →
+   `GovernanceModel`, which the recorder passes into
+   `SharedPatternConfig.governance` during `PatternDescriptorMapper.map()`.
+
+5. **@Customize deferred:** `CustomizeBuildItem` is produced by the
+   scan step for validation purposes (ensuring `@Customize` methods
+   reference valid builder types and patterns). However, the new
+   compilation path (PatternModel → PatternModelCompiler) bypasses
+   the builder API that `@Customize` hooks into. Runtime application
+   of `@Customize` callbacks in the new flow requires a new
+   customization hook point on `PatternModelCompiler` or
+   `ExecutionModel`. This is deferred to a follow-up issue
+   (casehubio/agency#TBD — file at implementation time).
 
 ### Recorder Replacement
 
@@ -225,14 +302,54 @@ with:
 @Recorder
 public class AgencyAnnotationsRecorder {
     public RuntimeValue<ExecutionModel<?>> compilePattern(
-            String patternModelJson,
-            AgentProvider agentProvider) {
-        PatternModel model = deserialise(patternModelJson);
-        AgentResolver resolver = name -> AgentRef.external(name,
+            PatternDescriptor descriptor,
+            BeanContainer beanContainer) {
+        AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
+        PatternModel model = PatternDescriptorMapper.map(descriptor);
+        AgentResolver resolver = agent -> AgentRef.external(agent.name(),
                 ctx -> agentProvider.invoke(...));
         return new RuntimeValue<>(
-                PatternModelCompiler.compile(model, resolver));
+                new PatternModelCompiler(agentProvider).compile(model, resolver));
     }
+}
+```
+
+Note: `PatternDescriptor` is passed directly (not serialised to
+JSON) — Quarkus records it as bytecode since it is a record of
+simple types. `PatternModelCompiler` is instantiated (not called
+statically) because it requires `AgentProvider` at construction.
+`AgentResolver.resolve()` takes `AgentModel` (not a name string).
+
+### Empty-Name Validation (E24.4)
+
+`PatternDescriptorMapper.toAgentModel()` currently checks
+`participant.agentId() != null` but not `!isEmpty()`. Since
+`PatternAnnotationStep.stringValue()` returns `""` (not null) for
+absent annotation values, `@Agent(systemPrompt="...")` without an
+explicit `name` produces an agent with name `""`.
+
+Fix in `toAgentModel()`:
+```java
+private static AgentModel toAgentModel(AgentParticipant participant) {
+    String name = (participant.agentId() != null && !participant.agentId().isEmpty())
+        ? participant.agentId() : participant.label();
+    if (name == null || name.isEmpty()) {
+        throw new IllegalStateException(
+            "Agent participant must have a resolvable name via agentId or name attribute");
+    }
+    return AgentModel.worker(name);
+}
+```
+
+Additionally, add early validation in `PatternAnnotationStep` to
+fail at scan time (better error messages with method/class context):
+```java
+// In extractParticipants(), after creating the participant:
+if (label.isEmpty() && agentId.isEmpty()) {
+    throw new IllegalStateException(
+        "Agent at position " + i + " on method "
+        + method.declaringClass().name() + "." + method.name()
+        + " has no resolvable name — provide name or agentId");
 }
 ```
 
@@ -241,8 +358,7 @@ This eliminates all 4 E24 bugs:
 - Agent refs are live (backed by CDI-resolved `AgentProvider`)
 - Strategy attributes flow through `PatternModel` →
   `PatternModelCompiler` strategy instantiation
-- Names come from `PatternDescriptor.agentId()` or `label()` via
-  `PatternDescriptorMapper.toAgentModel()`, never empty
+- Names are validated non-empty at scan time and enforced in `toAgentModel()`
 
 ---
 
@@ -266,8 +382,16 @@ public DefaultCbrOutcomeWeights defaultCbrOutcomeWeights() { ... }
 public CbrOutcomeWeights defaultCbrOutcomeWeights() { ... }
 ```
 
-**E16 — Ambiguous resolution:** Change `nullableFrom` to throw on
-`AmbiguousResolutionException` instead of returning `null`:
+**E16 — Ambiguous resolution:** The `isResolvable()` method returns
+`false` for both zero matches AND ambiguous matches. Both
+`nullableFrom` and `optionalFrom` use `isResolvable()`, so ambiguous
+CDI resolution is silently treated as absent in both helpers.
+Additionally, `EngineAdapterBeans` has its own `optionalFrom` with
+the same bug.
+
+Fix all three helpers:
+
+**`AgencyBeans.nullableFrom`:**
 ```java
 private static <T> @Nullable T nullableFrom(Instance<T> instance) {
     if (instance.isAmbiguous()) {
@@ -279,6 +403,23 @@ private static <T> @Nullable T nullableFrom(Instance<T> instance) {
 }
 ```
 
+**`AgencyBeans.optionalFrom`:**
+```java
+private static <T> Optional<T> optionalFrom(Instance<T> instance) {
+    if (instance.isAmbiguous()) {
+        throw new IllegalStateException(
+            "Ambiguous CDI resolution for " + instance.toString()
+            + " — provide exactly one bean or use @DefaultBean");
+    }
+    return instance.isResolvable() ? Optional.of(instance.get()) : Optional.empty();
+}
+```
+
+**`EngineAdapterBeans.optionalFrom`** — same fix as above.
+
+Note: `listFrom` is NOT affected — it iterates all instances, which
+is correct semantics for ambiguous resolution (multiple beans).
+
 **E14 — Spring test coverage:** Remove the `excludeName` from
 `TestApplication`. Add mock beans (via `@MockBean` or `@TestConfiguration`)
 for the required dependencies that are not available in test
@@ -289,21 +430,72 @@ for the required dependencies that are not available in test
 
 ### CognitionAvatarAdapter Shared Builder
 
-Extract a `CognitionAvatarAdapterBuilder` in agency-core that
-encapsulates the wiring logic:
+The CDI and Spring paths use fundamentally different construction
+APIs:
+- **CDI:** `CognitionCoreFactory.create(CognitionConfig.all())` —
+  factory method, the factory uses CDI internally to discover
+  components, then `core.chainSectionCustomizer(...)`.
+- **Spring:** `CognitivePipelineBuilder.create(mood, drives)
+  .userModel(...)...build()` — fluent builder, ~30 explicit
+  optional parameters, then same section customizer pattern.
+
+The shared builder wraps `CognitivePipelineBuilder` as the unified
+construction path — it is the explicit, framework-neutral API that
+takes all dependencies as parameters rather than using CDI
+discovery internally:
 
 ```java
 public class CognitionAvatarAdapterBuilder {
-    // All ~30 optional dependencies as nullable fields
-    // set via fluent API or simple setters
-    public CognitionAvatarAdapter build() { ... }
+    // Required
+    private final MoodOrchestrator mood;
+    private final DriveOrchestrator drives;
+
+    // Optional (~30 nullable fields matching CognitivePipelineBuilder)
+    private @Nullable UserModelOrchestrator userModel;
+    private @Nullable MentalModelOrchestrator mentalModel;
+    private @Nullable StrategyLearningOrchestrator strategy;
+    private @Nullable NarrativeOrchestrator narrative;
+    private @Nullable GoalProposalOrchestrator goals;
+    // ... (all Optional/Instance-resolved deps)
+
+    // CognitiveGoalOrchestrator construction params
+    private @Nullable MindMapStore mindMapStore;
+    private @Nullable GoalAppraisal goalAppraisal;
+    private @Nullable CaseMemoryStore caseMemoryStore;
+    private CognitiveGoalConfig cognitiveGoalConfig;
+
+    // Fluent setters for each optional dep
+
+    public CognitionAvatarAdapter build() {
+        var builder = CognitivePipelineBuilder.create(mood, drives)
+                .userModel(userModel).mentalModel(mentalModel)
+                .strategy(strategy).narrative(narrative)
+                .goals(goals)
+                // ... wire all optional deps
+                .config(CognitionConfig.all());
+        var core = builder.build();
+
+        // CognitiveGoalOrchestrator setup (same for both paths)
+        CognitiveGoalOrchestrator cognitiveGoals = null;
+        if (mindMapStore != null && goalAppraisal != null
+                && caseMemoryStore != null) {
+            cognitiveGoals = new CognitiveGoalOrchestrator(...);
+            core.configureCognitiveGoalOrchestrator(cognitiveGoals);
+            core.chainSectionCustomizer(...);
+        }
+
+        return new CognitionAvatarAdapter(core, agentRegistry,
+                cognitiveGoals);
+    }
 }
 ```
 
 Both `AgencyBeans` and `AgencyAutoConfiguration` resolve their
-framework-specific optional dependencies (CDI `Instance<T>` or
-Spring `Optional<T>`) and pass them to the builder. The builder
-contains the wiring logic once.
+framework-specific optional dependencies (CDI `Instance<T>` /
+Spring `Optional<T>`) and pass them to the builder via the fluent
+API. The builder contains the wiring logic once. CDI stops using
+`CognitionCoreFactory` — breaking change, but the factory was an
+unnecessary indirection over `CognitivePipelineBuilder`.
 
 ### Missing Spring Beans
 
@@ -321,19 +513,42 @@ Add `@Bean` producers in `AgencyAutoConfiguration` for:
 
 ### Drift Guard
 
-Add a test in `RepositoryHygieneTest` (or a new `WiringDriftTest`
-in `spring-integration-test`) that:
+The 7 missing Spring beans are `@ApplicationScoped` classes in
+agency-core that CDI auto-discovers via classpath scanning — they
+are NOT `@Produces` methods in `AgencyBeans`. A guard that only
+compares `@Produces` vs `@Bean` return types would have passed even
+before this fix and would not catch future gaps of the same kind.
 
-1. Reflects over `AgencyBeans` — collects all `@Produces` method
-   return types
-2. Reflects over `AgencyAutoConfiguration` — collects all `@Bean`
-   method return types
-3. Asserts the sets are equal (modulo framework-specific types like
-   `ChannelSummariser` which uses CDI-specific `Event<T>`)
-4. Same for `EngineAdapterBeans` vs `EngineAdapterAutoConfiguration`
+The drift guard needs two checks:
 
-Allowed exceptions documented in-code for framework-specific beans
-that legitimately differ.
+**Check 1 — Explicit producers:** Reflect over `AgencyBeans`
+`@Produces` return types vs `AgencyAutoConfiguration` `@Bean`
+return types. Assert the sets are equal (modulo framework-specific
+types like `ChannelSummariser` which uses CDI-specific `Event<T>`).
+Same for `EngineAdapterBeans` vs `EngineAdapterAutoConfiguration`.
+
+**Check 2 — CDI-discovered beans:** Scan agency-core for
+`@ApplicationScoped` and `@jakarta.inject.Singleton` classes that
+have `@Inject` constructors or `@Inject` fields. For each, verify
+a Spring counterpart exists (a `@Bean` method in
+`AgencyAutoConfiguration` returning that type, or a `@Component` /
+`@Service` scan). This catches the structural gap that produced
+the 7 missing beans.
+
+Add this as a test in `RepositoryHygieneTest` (or a new
+`WiringDriftTest` in `spring-integration-test`).
+
+Allowed exceptions documented in-code for beans that legitimately
+differ between frameworks.
+
+**Relationship to verify-drift Maven plugin:** `agency-spring/pom.xml`
+has a commented-out `verify-drift` plugin execution
+(`casehub-platform-spring-generator:verify`). The plugin is active
+in several engine-spring modules. Once published to GitHub Packages,
+this plugin should be uncommented to provide CI-time verification.
+The test-based drift guard is complementary — it catches
+CDI-discovered beans that the plugin's `@Produces`-vs-`@Bean`
+comparison misses.
 
 ---
 
@@ -367,9 +582,19 @@ that legitimately differ.
 
 ### Existing Test Updates
 
-- `RecorderWiringTest` line 37: fix the assertion that expects 3
-  candidates (should be 2 for 2 debaters + 1 judge)
-- `RepositoryHygieneTest`: add wiring drift check
+- **`RecorderWiringTest` — full replacement:** All 11 tests (189
+  lines) test the old recorder API (`recorder.createExecutionModel(desc)
+  .get()` → per-pattern `build*()` methods). The spec replaces
+  the recorder with a single `compilePattern()` method and deletes
+  all `build*` methods. The entire test class needs rewriting
+  against the new API: construct `PatternDescriptor`, pass to the
+  recorder, assert the resulting `ExecutionModel` has the correct
+  pattern type, routing, termination, and candidate count. Test
+  names and coverage scope remain the same; only the API under
+  test changes.
+
+- `RepositoryHygieneTest`: add two-part wiring drift check
+  (explicit producers + CDI-discovered beans)
 
 ---
 
@@ -391,6 +616,39 @@ that legitimately differ.
 - Annotation processor wiring is new functionality (previously dead).
 - Shared builder is an internal refactor — public API unchanged.
 - Drift guard is a new test, not a code change.
+
+---
+
+## Documentation Updates
+
+Issue #564 acceptance criteria require updates to
+`docs/guides/consumer-guide.md`, `contributor-guide.md`, and
+`CLAUDE.md` where behaviour or public API changed. Specific
+updates needed:
+
+1. **Consumer guide — E16 breaking change:** Ambiguous CDI
+   resolution now throws `IllegalStateException` instead of
+   silently returning null. Document: if a consumer provides
+   multiple beans for the same SPI type without `@DefaultBean`
+   qualifiers, startup will now fail with a clear error message.
+
+2. **Consumer guide — E13 Spring @ConditionalOnMissingBean:**
+   Spring beans now key on interface types. Document: consumer
+   override beans should implement the SPI interface, not extend
+   the default concrete class.
+
+3. **Consumer guide — Annotation programming model:** The
+   annotation front end (`@Supervisor`, `@Debate`, `@Voting`,
+   etc.) is now functional. Document the annotation-based
+   programming model with examples.
+
+4. **Contributor guide — Deployment module structure:** Document
+   the `quarkus-extension.properties` requirement and the
+   pattern for new deployment modules.
+
+5. **CLAUDE.md:** Update any stale references to the annotation
+   recorder or CDI/Spring wiring conventions affected by this
+   issue.
 
 ---
 
