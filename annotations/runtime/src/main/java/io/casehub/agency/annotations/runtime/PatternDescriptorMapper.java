@@ -6,6 +6,7 @@ import io.casehub.agency.orchestration.model.DecompositionModel;
 import io.casehub.agency.orchestration.model.PatternModel;
 import io.casehub.agency.orchestration.model.RoutingModel;
 import io.casehub.agency.orchestration.model.SharedPatternConfig;
+import io.casehub.agency.orchestration.model.TerminationModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -28,7 +29,7 @@ public class PatternDescriptorMapper {
                 mapAggregation(descriptor.attributes()),
                 null,
                 mapDecomposition(descriptor.attributes()),
-                null, null,
+                null, descriptor.beanName(),
                 allAgents, null, descriptor.governance());
 
         return switch (descriptor.patternType()) {
@@ -43,7 +44,16 @@ public class PatternDescriptorMapper {
                                                        .findFirst()
                                                        .map(PatternDescriptorMapper::toAgentModel)
                                                        .orElse(null);
-                yield new PatternModel.Debate(config, maxRounds, judge);
+                @Nullable TerminationModel termination = judge != null
+                                                         ? new TerminationModel.JudgeConvergence(judge, maxRounds)
+                                                         : null;
+                var debateConfig = new SharedPatternConfig(
+                        config.name(), config.description(),
+                        config.routing(), termination,
+                        config.aggregation(), config.activation(),
+                        config.decomposition(), config.failurePolicy(), config.task(),
+                        config.agents(), config.judgment(), config.governance());
+                yield new PatternModel.Debate(debateConfig, maxRounds, judge);
             }
             case LOOP -> {
                 int maxIterations = extractInt(descriptor, "maxIterations", 10);

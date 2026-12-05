@@ -34,7 +34,7 @@ class RecorderWiringTest {
         assertThat(model).isNotNull();
         assertThat(model.patternType()).isEqualTo(PatternType.DEBATE);
         assertThat(model.task()).isEqualTo("review");
-        assertThat(model.candidateSupplier().get()).hasSize(3);
+        assertThat(model.candidateSupplier().get()).hasSize(2);
         assertThat(model.termination()).isInstanceOf(JudgeConvergence.class);
         assertThat(model.routing()).isInstanceOf(RoundRobinRouting.class);
     }
