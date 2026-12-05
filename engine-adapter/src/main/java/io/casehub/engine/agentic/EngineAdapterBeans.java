@@ -16,20 +16,20 @@
 package io.casehub.engine.agentic;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.engine.agentic.judgment.LlmEvaluationVerifier;
 import io.casehub.engine.agentic.judgment.LlmJudgmentScheduler;
 import io.casehub.engine.agentic.judgment.SchemaValidationVerifier;
 import io.casehub.engine.common.internal.event.EventBusAddresses;
-import io.casehub.engine.common.internal.event.JudgmentCompletedEvent;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
+import io.casehub.platform.agent.AgentProvider;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
@@ -85,9 +85,13 @@ public class EngineAdapterBeans {
         event -> eventBus.publish(EventBusAddresses.JUDGMENT_COMPLETED, event));
   }
 
-  private static <T> Optional<T> optionalFrom(Instance<T> instance) {
-    return instance.isResolvable() ? Optional.of(instance.get()) : Optional.empty();
-  }
+    private static <T> Optional<T> optionalFrom(Instance<T> instance) {
+        if (instance.isAmbiguous()) {
+            throw new IllegalStateException(
+                    "Ambiguous CDI resolution — provide exactly one bean or use @DefaultBean");
+        }
+        return instance.isResolvable() ? Optional.of(instance.get()) : Optional.empty();
+    }
 
   private static <T> List<T> listFrom(Instance<T> instance) {
     return StreamSupport.stream(instance.spliterator(), false).toList();

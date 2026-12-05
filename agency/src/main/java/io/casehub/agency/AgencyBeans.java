@@ -38,6 +38,8 @@ import io.casehub.neocortex.cognition.drive.DriveConfig;
 import io.casehub.neocortex.cognition.drive.DriveIntensity;
 import io.casehub.neocortex.cognition.drive.DriveOrchestrator;
 import io.casehub.neocortex.cognition.drive.DriveSource;
+import io.casehub.neocortex.cognition.emergence.NormDetectionConfig;
+import io.casehub.neocortex.cognition.emergence.SocialNormDetector;
 import io.casehub.neocortex.cognition.goal.CognitiveGoalConfig;
 import io.casehub.neocortex.cognition.goal.CrossAxisGoalEnricher;
 import io.casehub.neocortex.cognition.goal.DriveGoalFormationStrategy;
@@ -46,6 +48,8 @@ import io.casehub.neocortex.cognition.goal.GoalEscalationConfig;
 import io.casehub.neocortex.cognition.goal.GoalEscalationPolicy;
 import io.casehub.neocortex.cognition.goal.GoalProposalConfig;
 import io.casehub.neocortex.cognition.goal.GoalProposalOrchestrator;
+import io.casehub.neocortex.cognition.goal.LlmCrossAxisGoalEnricher;
+import io.casehub.neocortex.cognition.goal.NarrativeGoalEscalationPolicy;
 import io.casehub.neocortex.cognition.innerlife.CivilityConstraint;
 import io.casehub.neocortex.cognition.innerlife.InnerLifeConfig;
 import io.casehub.neocortex.cognition.innerlife.InnerLifeOrchestrator;
@@ -88,12 +92,6 @@ import org.eclipse.microprofile.context.ManagedExecutor;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
-
-import io.casehub.neocortex.cognition.goal.LlmCrossAxisGoalEnricher;
-import io.casehub.neocortex.cognition.goal.NarrativeGoalEscalationPolicy;
-
-import io.casehub.neocortex.cognition.emergence.NormDetectionConfig;
-import io.casehub.neocortex.cognition.emergence.SocialNormDetector;
 
 @ApplicationScoped
 public class AgencyBeans {
@@ -176,13 +174,6 @@ public class AgencyBeans {
     public StrategyMemory strategyMemory(
             CbrRecordStore cbrStore, StrategyLearningConfig config) {
         return new StrategyMemory(cbrStore, config);
-    }
-
-    @Produces
-    @DefaultBean
-    public NarrativeMemory cbrNarrativeMemory(
-            CbrRecordStore cbrStore, NarrativeConfig config) {
-        return new NarrativeMemory(cbrStore, config);
     }
 
     // ── DefaultBean weights / pure logic ──
@@ -490,7 +481,16 @@ public class AgencyBeans {
 
     // ── Helpers ──
 
+
+    static <T> Optional<T> optionalFromForTest(Instance<T> instance) {
+        return optionalFrom(instance);
+    }
+
     private static <T> Optional<T> optionalFrom(Instance<T> instance) {
+        if (instance.isAmbiguous()) {
+            throw new IllegalStateException(
+                    "Ambiguous CDI resolution — provide exactly one bean or use @DefaultBean");
+        }
         return instance.isResolvable() ? Optional.of(instance.get()) : Optional.empty();
     }
 
@@ -501,7 +501,16 @@ public class AgencyBeans {
                 .toList();
     }
 
+
+    static <T> T nullableFromForTest(Instance<T> instance) {
+        return nullableFrom(instance);
+    }
+
     private static <T> T nullableFrom(Instance<T> instance) {
+        if (instance.isAmbiguous()) {
+            throw new IllegalStateException(
+                    "Ambiguous CDI resolution — provide exactly one bean or use @DefaultBean");
+        }
         return instance.isResolvable() ? instance.get() : null;
     }
 }
