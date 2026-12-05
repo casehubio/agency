@@ -1,15 +1,15 @@
-# Work Plan — issue-563-compile-yaml-to-pattern-model
+# Work Plan — issue-564-activate-quarkus-ext
 
 ## State
+branch: issue-564-activate-quarkus-ext
 state: scaffolded
 project-sha: 
 date: 
+issue-repo: casehubio/agency
+covers: casehubio/agency#564
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: active
-covers: casehubio/agency#564
 
 ## Queue
-- [x] casehubio/agency#563 — Issue #563
-- [ ] casehubio/agency#564 — issue 564 (L/High) ← active
+- [ ] casehubio/agency#564 — Issue #564 ← active
