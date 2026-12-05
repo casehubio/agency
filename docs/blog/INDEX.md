@@ -56,3 +56,4 @@
 | [2026-12-04-mdp01-the-queue-that-counted-everything.md](2026-12-04-mdp01-the-queue-that-counted-everything.md) | 2026-12-04 | Four multi-swarm bugs sharing a theme: global state used where local state belongs |
 | [2026-12-04-mdp17-topology-runtime-extraction.md](2026-12-04-mdp17-topology-runtime-extraction.md) | 2026-12-04 | Per-case topology state extraction — TopologyRuntime interface, 7 inner runtime classes, covariant returns |
 | [2026-12-04-mdp18-two-cancellation-mechanisms.md](2026-12-04-mdp18-two-cancellation-mechanisms.md) | 2026-12-04 | TurnExecutor cancellation: volatile flag + Future.cancel(true) across three paths — mid-streaming, pre-LLM interrupt, concurrent thread |
+| [2026-12-05-mdp01-dormant-extensions.md](2026-12-05-mdp01-dormant-extensions.md) | 2026-12-05 | Design session for #564 — nine audit findings, canonical model convergence, CDI/Spring parity architecture |
