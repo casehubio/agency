@@ -570,7 +570,22 @@ The avatar speech types in the same package (`AvatarDefinition`, `TtsSpec`, `Stt
 | `AggregationSpec` | sealed interface | 4 subtypes: PassThrough, CollectAll, MajorityVote, Auction |
 | `AgentRefSpec` | sealed interface | 5 subtypes: Worker, Channel, Human, External, Composed (recursive — holds nested `PatternDefinition`) |
 | `PatternCompiler` | class | `compile(PatternSpec) → ExecutionModel<T>`. Resolves spec records to live runtime objects via registries. Applies pattern-specific defaults. |
+| `PatternDefinitionMapper` | class | Static `map(PatternDefinition) → PatternModel`. Maps all 9 YAML variants, 5 agent types, all strategy specs, and governance fields to canonical model records. |
 | `AgencySchemaGenerator` | class | `generate(Class<?>) → JsonNode`. Produces JSON Schema from spec record sealed hierarchies via victools with Jackson-aligned discriminator names. |
+
+### Canonical Pattern Model (`agency-core`)
+
+All front ends (YAML, annotations, Java DSL) compile to a shared `PatternModel` hierarchy, which is then compiled to `ExecutionModel` via `PatternModelCompiler`. This eliminates per-front-end compilation bugs and guarantees structural equality: `mapper.map(yamlDef).equals(PatternModels.debate().build())`.
+
+| Class | Type | What it does |
+|-------|------|-------------|
+| `PatternModel` | sealed interface | 9 record variants (Supervisor, Debate, Loop, Parallel, Voting, Conditional, Sequence, Htn, Swarm), each wrapping `SharedPatternConfig`. Framework-neutral — no Jackson, no CDI annotations. |
+| `SharedPatternConfig` | record | 12 nullable fields shared by all patterns: name, description, routing, termination, aggregation, activation, decomposition, failurePolicy, task, agents, judgment, governance. |
+| `AgentModel` | sealed interface | 5 record variants (Worker, Channel, Human, External, Composed). Declarative agent references resolved at execution time via `AgentResolver`. |
+| `PatternModels` | class | Declarative builder DSL: `PatternModels.debate().agents(...).judge(...).maxRounds(5).build()`. Type-specific builders for each pattern. |
+| `PatternModelCompiler` | class | `compile(PatternModel, AgentResolver) → ExecutionModel`. Single compilation path from canonical model to runtime model. Applies pattern-type defaults for routing, termination, and aggregation. |
+| `PatternModelValidator` | class | `validate(PatternModel) → List<ValidationError>`. Structural validation (required fields, positive params) and optional resolution validation via `AgentResolver`. |
+| `AgentResolver` | `@FunctionalInterface` | `AgentRef resolve(AgentModel agent)`. Bridges declarative agents to runtime refs. |
 
 **Quick start — declare a pattern in YAML:**
 ```yaml
@@ -587,12 +602,23 @@ agents:
     name: reviewer
 ```
 
-**Compile to ExecutionModel:**
+**Compile to ExecutionModel (via canonical model):**
 ```java
 var mapper = new ObjectMapper(new YAMLFactory());
-var spec = mapper.readValue(yaml, PatternSpec.class);
-var compiler = new PatternCompiler(expressionEngine);
-ExecutionModel<?> model = compiler.compile(spec);
+var def = mapper.readValue(yaml, PatternDefinition.class);
+PatternModel model = PatternDefinitionMapper.map(def);
+var compiler = new PatternModelCompiler(agentProvider);
+ExecutionModel<?> em = compiler.compile(model, agentResolver);
+```
+
+**Or build from Java DSL:**
+```java
+PatternModel model = PatternModels.debate()
+    .agents(AgentModel.worker("analyst"), AgentModel.worker("reviewer"))
+    .judge(AgentModel.worker("arbiter"))
+    .maxRounds(5)
+    .build();
+ExecutionModel<?> em = new PatternModelCompiler(null).compile(model, resolver);
 ```
 
 ### Pipeline Composition (avatar-yaml)

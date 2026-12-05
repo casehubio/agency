@@ -10,6 +10,7 @@ covers: casehubio/agency#563
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
+status: active
 
 ## Queue
 - [ ] casehubio/agency#563 — Issue #563 ← active
@@ -19,13 +20,13 @@ flyway-next-v: none
   - [x] Batch 2: Compilation
     - [x] Task 3: PatternModelCompiler
     - [x] Task 4: PatternModels DSL builders
-  - [ ] Batch 3: YAML frontend
+  - [x] Batch 3: YAML frontend
     - [x] Task 5: PatternDefinitionMapper
-    - [ ] Task 6: Schema fix E12
-    - [ ] Task 7: Equality tests
-  - [ ] Batch 4: Integration
-    - [ ] Task 8: PatternDescriptorMapper
-    - [ ] Task 9: Engine adapter delegation
-    - [ ] Task 10: Agent invocation test
-  - [ ] Batch 5: Docs
-    - [ ] Task 11: Guides + CLAUDE.md + hygiene
+    - [x] Task 6: Schema fix E12
+    - [x] Task 7: Equality tests
+  - [x] Batch 4: Integration
+    - [x] Task 8: PatternDescriptorMapper
+    - [x] Task 9: Engine adapter delegation
+    - [x] Task 10: Agent invocation test
+  - [x] Batch 5: Docs
+    - [x] Task 11: Guides + CLAUDE.md + hygiene

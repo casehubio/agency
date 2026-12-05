@@ -100,6 +100,25 @@ Each builder overrides defaults for its pattern topology:
 
 `HtnBuilder` is special: its `execute(T)` override flattens the HTN tree via decomposition, builds a dynamic `ExecutionModel` with agent count derived from the plan, then runs via `OrchestratedDriver`.
 
+### Canonical Pattern Model Architecture
+
+All front ends (YAML, annotations, Java DSL) target a shared `PatternModel` sealed record hierarchy in `agency-core`. This is the single intermediate representation between human-authored declarations and the runtime `ExecutionModel`.
+
+```
+YAML (PatternDefinition)  ──→  PatternDefinitionMapper.map()  ──→  PatternModel  ──→  PatternModelCompiler.compile()  ──→  ExecutionModel
+Annotations (PatternDescriptor)  ──→  PatternDescriptorMapper.map()  ──→  PatternModel  ──↗
+Java DSL (PatternModels.*)  ──→  build()  ──→  PatternModel  ──────────────────────────────↗
+```
+
+**How to add a new pattern type:**
+1. Add a variant to `PatternModel` sealed interface
+2. Add default strategy selection to `PatternModelCompiler` (routing, termination, aggregation switches)
+3. Add a builder method to `PatternModels` (or extend `AbstractBuilder` for type-specific fields)
+4. Add a mapping case to each front-end mapper (`PatternDefinitionMapper`, `PatternDescriptorMapper`)
+5. Add a `PatternType` enum value if one doesn't exist
+
+The live-strategy `Patterns.*` builders remain unchanged -- they produce `ExecutionModel` directly with injected strategy instances. `PatternModels.*` is the declarative counterpart using model records.
+
 ### Agentic Decomposition Strategies
 
 Nine decomposition strategies with increasing sophistication:
