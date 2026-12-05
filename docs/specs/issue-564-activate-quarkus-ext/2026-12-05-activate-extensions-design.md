@@ -303,9 +303,12 @@ with:
 public class AgencyAnnotationsRecorder {
     public RuntimeValue<ExecutionModel<?>> compilePattern(
             PatternDescriptor descriptor,
+            @Nullable GovernanceDescriptor governance,
             BeanContainer beanContainer) {
         AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
-        PatternModel model = PatternDescriptorMapper.map(descriptor);
+        GovernanceModel govModel = governance != null
+                ? GovernanceDescriptorMapper.map(governance) : null;
+        PatternModel model = PatternDescriptorMapper.map(descriptor, govModel);
         AgentResolver resolver = agent -> AgentRef.external(agent.name(),
                 ctx -> agentProvider.invoke(...));
         return new RuntimeValue<>(
@@ -319,6 +322,97 @@ JSON) — Quarkus records it as bytecode since it is a record of
 simple types. `PatternModelCompiler` is instantiated (not called
 statically) because it requires `AgentProvider` at construction.
 `AgentResolver.resolve()` takes `AgentModel` (not a name string).
+`GovernanceDescriptor` is nullable — patterns without governance
+annotations pass `null`.
+
+### Strategy Attribute Mapping (E24.3)
+
+The annotation `PatternDescriptorMapper.map()` currently passes
+`null` for routing, aggregation, activation, and decomposition in
+`SharedPatternConfig`. This means strategy attributes declared on
+annotations are extracted by `PatternAnnotationStep` but silently
+dropped by the mapper.
+
+The annotations declare strategy attributes as `Class` references:
+- `@Supervisor(routing = RoundRobinRouting.class)` → `Class<? extends RoutingStrategy>`
+- `@Supervisor(aggregation = CollectAll.class)` → `Class<? extends AggregationStrategy>`
+- `@Supervisor(decomposition = ...)` → `Class<? extends DecompositionStrategy>`
+- `@Voting(strategy = MajorityVote.class)` → `Class<? extends AggregationStrategy>`
+- `@Htn(decomposition = StaticDecomposition.class)` → `Class<? extends DecompositionStrategy>`
+
+`PatternAnnotationStep.extractAttributes()` stores these as class
+name strings (via Jandex `value.asClass().name().toString()`). Only
+explicitly set attributes appear — Jandex does not emit defaults.
+
+Fix: add `PatternDescriptorMapper.map()` to accept
+`@Nullable GovernanceModel governance` and to read strategy
+attributes from `PatternDescriptor.attributes()`:
+
+```java
+public static PatternModel map(PatternDescriptor descriptor,
+                                @Nullable GovernanceModel governance) {
+    var allAgents = descriptor.participants().stream()
+        .filter(p -> !p.isJudge())
+        .map(PatternDescriptorMapper::toAgentModel)
+        .toList();
+
+    var config = new SharedPatternConfig(
+        null, null,
+        mapRouting(descriptor.attributes()),
+        null,
+        mapAggregation(descriptor.attributes()),
+        null,
+        mapDecomposition(descriptor.attributes()),
+        null, null,
+        allAgents, null, governance);
+
+    // pattern-type-specific construction (unchanged)
+    return switch (descriptor.patternType()) { ... };
+}
+```
+
+The strategy mappers convert class name strings to model subtypes:
+
+```java
+private static @Nullable RoutingModel mapRouting(Map<String, Object> attrs) {
+    var className = (String) attrs.get("routing");
+    if (className == null) return null;  // use pattern-type default
+    return switch (className) {
+        case String s when s.endsWith("SequentialRouting") -> new RoutingModel.Sequential();
+        case String s when s.endsWith("RoundRobinRouting") -> new RoutingModel.RoundRobin();
+        case String s when s.endsWith("FirstMatchRouting") -> new RoutingModel.FirstMatch(null);
+        case String s when s.endsWith("SelectAllRouting") -> new RoutingModel.SelectAll();
+        case String s when s.endsWith("LlmSelectedRouting") -> new RoutingModel.LlmSelected(null);
+        default -> throw new IllegalStateException("Unknown routing class: " + className);
+    };
+}
+
+private static @Nullable AggregationModel mapAggregation(Map<String, Object> attrs) {
+    var className = (String) attrs.getOrDefault("aggregation", attrs.get("strategy"));
+    if (className == null) return null;
+    return switch (className) {
+        case String s when s.endsWith("PassThrough") -> new AggregationModel.PassThrough();
+        case String s when s.endsWith("CollectAll") -> new AggregationModel.CollectAll();
+        case String s when s.endsWith("MajorityVote") -> new AggregationModel.MajorityVote();
+        default -> throw new IllegalStateException("Unknown aggregation class: " + className);
+    };
+}
+
+private static @Nullable DecompositionModel mapDecomposition(Map<String, Object> attrs) {
+    var className = (String) attrs.get("decomposition");
+    if (className == null) return null;
+    return switch (className) {
+        case String s when s.endsWith("IdentityDecomposition") -> new DecompositionModel.Identity();
+        case String s when s.endsWith("StaticDecomposition") -> new DecompositionModel.Static(List.of());
+        default -> throw new IllegalStateException("Unknown decomposition class: " + className);
+    };
+}
+```
+
+When attributes are absent (user didn't specify a strategy),
+the mapper returns `null` and `PatternModelCompiler` falls back
+to pattern-type defaults — same as before. When present, the
+user's choice flows through to the compiled `ExecutionModel`.
 
 ### Empty-Name Validation (E24.4)
 
@@ -356,8 +450,9 @@ if (label.isEmpty() && agentId.isEmpty()) {
 This eliminates all 4 E24 bugs:
 - Judge filtering is correct in `PatternDescriptorMapper` (line 15-17)
 - Agent refs are live (backed by CDI-resolved `AgentProvider`)
-- Strategy attributes flow through `PatternModel` →
-  `PatternModelCompiler` strategy instantiation
+- Strategy attributes are mapped from class-name strings to model
+  subtypes in `PatternDescriptorMapper` (see §Strategy Attribute
+  Mapping above) and flow through `PatternModelCompiler`
 - Names are validated non-empty at scan time and enforced in `toAgentModel()`
 
 ---
@@ -501,15 +596,21 @@ unnecessary indirection over `CognitivePipelineBuilder`.
 
 Add `@Bean` producers in `AgencyAutoConfiguration` for:
 
-| Class | Guard |
-|---|---|
-| `ModelPreferenceSignalProvider` | `@ConditionalOnBean(CbrOutcomeWeights.class)` |
-| `JudgmentProtocol` | none (no optional deps) |
-| `NegotiationProtocol` | none |
-| `ConversationProtocol` | none |
-| `SwarmCoordinationListenerBridge` | none (no-arg constructor) |
-| `LlmTriageHandler` | `@ConditionalOnBean(AgentProvider.class)` |
-| `SwarmPromptOutcomeProvider` | none (no-arg constructor) |
+| Class | Guard | Constructor deps |
+|---|---|---|
+| `ModelPreferenceSignalProvider` | `@ConditionalOnBean(CbrOutcomeWeights.class)` | `CbrOutcomeWeights` |
+| `JudgmentProtocol` | `@ConditionalOnBean(ChannelProjector.class)` | `ChannelProjector` |
+| `NegotiationProtocol` | `@ConditionalOnBean(ChannelProjector.class)` | `ChannelProjector` |
+| `ConversationProtocol` | `@ConditionalOnBean(ChannelProjector.class)` | `ChannelProjector` |
+| `SwarmCoordinationListenerBridge` | none | no-arg constructor |
+| `LlmTriageHandler` | `@ConditionalOnBean(AgentProvider.class)` | `AgentProvider` |
+| `SwarmPromptOutcomeProvider` | none | no-arg constructor |
+
+ASSUMPTION: `ChannelProjector` is provided by qhorus-spring
+auto-configuration (`DefaultChannelProjector` is `@ApplicationScoped`
+in `casehub-qhorus-runtime-core`; a Spring counterpart must exist
+in qhorus-spring). The `@ConditionalOnBean` guard prevents startup
+failure when the dependency chain is incomplete.
 
 ### Drift Guard
 
