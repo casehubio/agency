@@ -252,35 +252,72 @@ is `@ApplicationScoped` and provided by platform-agent-api.
 Wire the 3 existing step classes into the build via new `@BuildStep`
 methods in `AgencyAnnotationsProcessor`:
 
-1. **Pattern scan step:** Consume `CombinedIndexBuildItem`, invoke
-   `PatternAnnotationStep.scan(index)`, produce
-   `PatternDescriptorBuildItem` carrying the list of
-   `PatternDescriptor`.
+1. **Pattern + governance scan step:** Consume
+   `CombinedIndexBuildItem`, invoke `PatternAnnotationStep.scan(index)`
+   which now also extracts governance annotations per pattern method,
+   produce `PatternDescriptorBuildItem` carrying the list of
+   `PatternDescriptor` (each with its own `@Nullable GovernanceModel`).
 
-2. **Governance scan step:** Consume `CombinedIndexBuildItem`, invoke
-   `GovernanceAnnotationStep.scan(index)`, produce
-   `GovernanceDescriptorBuildItem`.
+   **Why governance is merged into the pattern scan:** The previous
+   design had a separate `GovernanceDescriptorBuildItem` and required
+   the record step to "correlate" governance entries with their owning
+   pattern. This correlation is structurally impossible —
+   `GovernanceDescriptor` has no method identity
+   (`governanceType()` and `config()` only), so a flat
+   `List<GovernanceDescriptor>` cannot be matched to patterns.
+
+   The fix merges governance extraction into `PatternAnnotationStep`:
+   - `PatternAnnotationStep.scan()` already iterates over pattern
+     methods via `collectPatternMethods()`. For each method, it now
+     also checks for governance annotations (`@OversightGate`,
+     `@TrustRouted`, `@CbrRouted`, `@Attestation`) and extracts them
+     into a merged `GovernanceModel`
+   - Governance extraction logic is factored into static helpers on
+     `GovernanceAnnotationStep` (e.g.,
+     `GovernanceAnnotationStep.extractGovernanceForMethod(MethodInfo)`)
+     so the extraction code is not duplicated
+   - Multiple governance annotations on the same method (e.g.,
+     `@OversightGate` + `@TrustRouted`) are merged into a single
+     `GovernanceModel` with the corresponding fields populated
+   - `PatternDescriptor` is extended with a governance field (see
+     below)
+   - `GovernanceAnnotationStep.scan()` remains for standalone
+     validation of `@Worker`+governance combinations (which are not
+     patterns and are handled by the engine annotation processor)
+
+   **`PatternDescriptor` extension:**
+   ```java
+   public record PatternDescriptor(
+       PatternType patternType,
+       Map<String, Object> attributes,
+       List<AgentParticipant> participants,
+       String beanName,
+       @Nullable GovernanceModel governance  // ← new field
+   ) { ... }
+   ```
+
+   `GovernanceModel` and its sub-records (`OversightModel`,
+   `TrustRoutingModel`, `CbrRoutingModel`, `AttestationModel`) are
+   all records of simple types (String, double, int, boolean,
+   List\<String\>) — fully Quarkus-recordable as bytecode.
+
+2. **Governance validation step:** Consume `CombinedIndexBuildItem`,
+   invoke `GovernanceAnnotationStep.scan(index)` for validation only
+   — ensures every `@OversightGate`, `@TrustRouted`, etc. sits on a
+   method with `@Worker` or a pattern annotation. No build item
+   produced (validation-only step).
 
 3. **Customize scan step:** Consume `CombinedIndexBuildItem`, invoke
    `CustomizeAnnotationStep.scan(index)`, produce
    `CustomizeBuildItem`.
 
-4. **Record step:** `@Record(RUNTIME_INIT)` — take the build items,
-   a `BeanContainerBuildItem`, and a recorder. For each
-   `PatternDescriptor`, pass it directly to the recorder (Quarkus
-   can record `PatternDescriptor` as bytecode — it is a record of
-   simple types: `PatternType` enum, `Map<String, Object>`,
-   `List<AgentParticipant>`, `String`). The recorder calls
+4. **Record step:** `@Record(RUNTIME_INIT)` — take
+   `PatternDescriptorBuildItem`, a `BeanContainerBuildItem`, and a
+   recorder. For each `PatternDescriptor`, pass it directly to the
+   recorder. `PatternDescriptor` now carries its own governance, so
+   no cross-build-item correlation is needed. The recorder calls
    `PatternDescriptorMapper.map()` → `PatternModelCompiler.compile()`
    at runtime with CDI-resolved `AgentProvider`.
-
-   For governance descriptors associated with a pattern method: the
-   build step correlates `GovernanceDescriptorBuildItem` entries with
-   their owning pattern (via declaring method from the Jandex index)
-   and passes them alongside the `PatternDescriptor`. A new
-   `GovernanceDescriptorMapper` maps `GovernanceDescriptor` →
-   `GovernanceModel`, which the recorder passes into
-   `SharedPatternConfig.governance` during `PatternDescriptorMapper.map()`.
 
 5. **@Customize deferred:** `CustomizeBuildItem` is produced by the
    scan step for validation purposes (ensuring `@Customize` methods
@@ -303,12 +340,9 @@ with:
 public class AgencyAnnotationsRecorder {
     public RuntimeValue<ExecutionModel<?>> compilePattern(
             PatternDescriptor descriptor,
-            @Nullable GovernanceDescriptor governance,
             BeanContainer beanContainer) {
         AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
-        GovernanceModel govModel = governance != null
-                ? GovernanceDescriptorMapper.map(governance) : null;
-        PatternModel model = PatternDescriptorMapper.map(descriptor, govModel);
+        PatternModel model = PatternDescriptorMapper.map(descriptor);
         AgentResolver resolver = agent -> AgentRef.external(agent.name(),
                 ctx -> agentProvider.invoke(...));
         return new RuntimeValue<>(
@@ -319,11 +353,12 @@ public class AgencyAnnotationsRecorder {
 
 Note: `PatternDescriptor` is passed directly (not serialised to
 JSON) — Quarkus records it as bytecode since it is a record of
-simple types. `PatternModelCompiler` is instantiated (not called
-statically) because it requires `AgentProvider` at construction.
-`AgentResolver.resolve()` takes `AgentModel` (not a name string).
-`GovernanceDescriptor` is nullable — patterns without governance
-annotations pass `null`.
+simple types (including `@Nullable GovernanceModel` which contains
+only recordable sub-records). `PatternModelCompiler` is instantiated
+(not called statically) because it requires `AgentProvider` at
+construction. `AgentResolver.resolve()` takes `AgentModel` (not a
+name string). Governance is carried inside `PatternDescriptor` —
+no separate parameter needed.
 
 ### Strategy Attribute Mapping (E24.3)
 
@@ -344,13 +379,12 @@ The annotations declare strategy attributes as `Class` references:
 name strings (via Jandex `value.asClass().name().toString()`). Only
 explicitly set attributes appear — Jandex does not emit defaults.
 
-Fix: add `PatternDescriptorMapper.map()` to accept
-`@Nullable GovernanceModel governance` and to read strategy
-attributes from `PatternDescriptor.attributes()`:
+Fix: update `PatternDescriptorMapper.map()` to read strategy
+attributes from `descriptor.attributes()` and governance from
+`descriptor.governance()`:
 
 ```java
-public static PatternModel map(PatternDescriptor descriptor,
-                                @Nullable GovernanceModel governance) {
+public static PatternModel map(PatternDescriptor descriptor) {
     var allAgents = descriptor.participants().stream()
         .filter(p -> !p.isJudge())
         .map(PatternDescriptorMapper::toAgentModel)
@@ -364,7 +398,7 @@ public static PatternModel map(PatternDescriptor descriptor,
         null,
         mapDecomposition(descriptor.attributes()),
         null, null,
-        allAgents, null, governance);
+        allAgents, null, descriptor.governance());
 
     // pattern-type-specific construction (unchanged)
     return switch (descriptor.patternType()) { ... };
