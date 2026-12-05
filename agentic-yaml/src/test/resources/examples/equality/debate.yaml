@@ -1,0 +1,10 @@
+type: debate
+maxRounds: 5
+judge:
+  type: worker
+  name: judge
+agents:
+  - type: worker
+    name: debater1
+  - type: worker
+    name: debater2

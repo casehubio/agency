@@ -1,0 +1,6 @@
+type: sequence
+agents:
+  - type: worker
+    name: a1
+  - type: worker
+    name: a2

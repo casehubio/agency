@@ -1,0 +1,8 @@
+type: voting
+agents:
+  - type: worker
+    name: voter1
+  - type: worker
+    name: voter2
+  - type: worker
+    name: voter3

@@ -1,0 +1,6 @@
+type: parallel
+agents:
+  - type: worker
+    name: p1
+  - type: worker
+    name: p2

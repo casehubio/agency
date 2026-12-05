@@ -1,0 +1,6 @@
+type: loop
+maxIterations: 20
+exitCondition: "done == true"
+agents:
+  - type: worker
+    name: l1
