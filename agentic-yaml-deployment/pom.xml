@@ -59,7 +59,7 @@
             </path>
           </annotationProcessorPaths>
           <excludes>
-            <exclude>**/deployment/AvatarSpeechProcessor.java</exclude>
+            <exclude>**/deployment/AvatarConfigProcessor.java</exclude>
           </excludes>
         </configuration>
       </plugin>

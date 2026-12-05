@@ -203,6 +203,25 @@ class RepositoryHygieneTest {
                 .isEmpty();
     }
 
+    @Test
+    void allDeploymentModulesHaveExtensionProperties() throws IOException {
+        var runtimeModules = java.util.Map.of(
+                "annotations/runtime", "casehub-agency-annotations-deployment",
+                "agentic-yaml", "casehub-agency-agentic-yaml-deployment",
+                "summarisation-yaml", "casehub-agency-summarisation-yaml-deployment",
+                "speech-ws", "casehub-agency-speech-deployment"
+                                             );
+        for (var entry : runtimeModules.entrySet()) {
+            var propsPath = root.resolve(entry.getKey())
+                                .resolve("src/main/resources/META-INF/quarkus-extension.properties");
+            assertThat(propsPath)
+                    .as("Extension properties for %s", entry.getKey())
+                    .exists()
+                    .content().contains("deployment-artifact=io.casehub:" + entry.getValue());
+        }
+    }
+
+
     // --- G11: the demo serves only what the demo needs ------------------------------------------
 
     @Test
