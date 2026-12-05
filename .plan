@@ -13,3 +13,20 @@ flyway-next-v: none
 
 ## Queue
 - [ ] casehubio/agency#564 — Issue #564 ← active
+  - [ ] Batch 1: CDI-Spring-Bugfixes
+    - [ ] Task 1: Fix CDI ambiguity and duplicate (E15 E16)
+    - [ ] Task 2: Fix Spring ConditionalOnMissingBean (E13)
+    - [ ] Task 3: Deployment metadata and JDK22 fix (E5 E22)
+  - [ ] Batch 2: Annotation-Frontend
+    - [ ] Task 4: PatternDescriptor and mapper enhancements (E24)
+    - [ ] Task 5: Processor wiring and recorder replacement (E5 E24)
+  - [ ] Batch 3: Deployment-Deep
+    - [ ] Task 6: Fix null AgentProvider in topology (E6)
+    - [ ] Task 7: YAML discovery and summarisation activation (E23)
+  - [ ] Batch 4: CDI-Spring-Parity
+    - [ ] Task 8: CognitionAvatarAdapterBuilder
+    - [ ] Task 9: Missing Spring beans and drift guard (E14)
+  - [ ] Batch 5: Docs-Final
+    - [ ] Task 10: Package mismatch fix
+    - [ ] Task 11: Documentation updates
+    - [ ] Task 12: Final verification
