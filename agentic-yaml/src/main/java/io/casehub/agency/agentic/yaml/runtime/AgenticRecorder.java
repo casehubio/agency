@@ -33,14 +33,14 @@ public class AgenticRecorder {
 
 
     public RuntimeValue<HiveTopologyCompiler.CompiledHive> compileHiveTopology(
-            TopologySpec.Hive spec, io.quarkus.arc.runtime.BeanContainer beanContainer) {
-        AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
+            TopologySpec.Hive spec) {
+        AgentProvider agentProvider = io.quarkus.arc.Arc.container().instance(AgentProvider.class).get();
         return new RuntimeValue<>(new HiveTopologyCompiler().compile(spec, agentProvider));
     }
 
     public RuntimeValue<io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler.CompiledDistributed> compileDistributedTopology(
-            TopologySpec.Distributed spec, io.quarkus.arc.runtime.BeanContainer beanContainer) {
-        AgentProvider agentProvider = beanContainer.beanInstance(AgentProvider.class);
+            TopologySpec.Distributed spec) {
+        AgentProvider agentProvider = io.quarkus.arc.Arc.container().instance(AgentProvider.class).get();
         return new RuntimeValue<>(new io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler().compile(spec, agentProvider));
     }
 

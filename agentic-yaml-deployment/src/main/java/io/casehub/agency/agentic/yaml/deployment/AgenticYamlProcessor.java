@@ -167,12 +167,11 @@ public class AgenticYamlProcessor {
     @Record(RUNTIME_INIT)
     List<SyntheticBeanBuildItem> registerHiveTopologies(
             AgenticRecorder recorder,
-            TopologyBuildItem topologies,
-            io.quarkus.arc.deployment.BeanContainerBuildItem beanContainer) {
+            TopologyBuildItem topologies) {
         return topologies.hiveTopologies().stream()
                          .map(spec -> {
                              RuntimeValue<HiveTopologyCompiler.CompiledHive> rv =
-                                     recorder.compileHiveTopology(spec, beanContainer.getValue());
+                                     recorder.compileHiveTopology(spec);
                              return SyntheticBeanBuildItem
                                             .configure(HiveTopologyCompiler.CompiledHive.class)
                                             .scope(Singleton.class)
@@ -186,12 +185,11 @@ public class AgenticYamlProcessor {
     @Record(RUNTIME_INIT)
     List<SyntheticBeanBuildItem> registerDistributedTopologies(
             AgenticRecorder recorder,
-            TopologyBuildItem topologies,
-            io.quarkus.arc.deployment.BeanContainerBuildItem beanContainer) {
+            TopologyBuildItem topologies) {
         return topologies.distributedTopologies().stream()
                          .map(spec -> {
                              RuntimeValue<io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler.CompiledDistributed> rv =
-                                     recorder.compileDistributedTopology(spec, beanContainer.getValue());
+                                     recorder.compileDistributedTopology(spec);
                              return SyntheticBeanBuildItem
                                             .configure(io.casehub.agency.agentic.yaml.topology.DistributedTopologyCompiler.CompiledDistributed.class)
                                             .scope(Singleton.class)
