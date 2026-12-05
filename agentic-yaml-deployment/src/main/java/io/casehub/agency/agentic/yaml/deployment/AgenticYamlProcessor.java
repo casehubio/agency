@@ -56,8 +56,8 @@ public class AgenticYamlProcessor {
 
     @BuildStep
     AgenticPatternsBuildItem discoverAndValidatePatterns() throws IOException {
-        var patterns = new ArrayList<io.casehub.agency.core.yaml.spec.PatternDefinition>();
-        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        var              patterns  = new ArrayList<io.casehub.agency.core.yaml.spec.PatternDefinition>();
+        ClassLoader      cl        = Thread.currentThread().getContextClassLoader();
         Enumeration<URL> resources = cl.getResources(AGENTIC_YAML_PATH);
 
         while (resources.hasMoreElements()) {
@@ -68,23 +68,38 @@ public class AgenticYamlProcessor {
                     if (Files.isDirectory(path)) {
                         try (var files = Files.list(path)) {
                             files.filter(f -> {
-                                        var name = f.toString();
-                                        return name.endsWith(".yaml") || name.endsWith(".yml");
-                                    })
-                                    .forEach(f -> {
-                                        try (InputStream in = Files.newInputStream(f)) {
-                                            var spec = YAML.readValue(in, io.casehub.agency.core.yaml.spec.PatternDefinition.class);
-                                            patterns.add(spec);
-                                        } catch (IOException e) {
-                                            throw new RuntimeException(
-                                                    "Failed to parse agentic YAML: " + f, e);
-                                        }
-                                    });
+                                     var name = f.toString();
+                                     return name.endsWith(".yaml") || name.endsWith(".yml");
+                                 })
+                                 .forEach(f -> {
+                                     try (InputStream in = Files.newInputStream(f)) {
+                                         var spec = YAML.readValue(in, io.casehub.agency.core.yaml.spec.PatternDefinition.class);
+                                         patterns.add(spec);
+                                     } catch (IOException e) {
+                                         throw new RuntimeException(
+                                                 "Failed to parse agentic YAML: " + f, e);
+                                     }
+                                 });
                         }
                     }
                 } catch (URISyntaxException e) {
                     throw new IOException("Invalid URI for resource: " + dir, e);
                 }
+            } else if ("jar".equals(dir.getProtocol())) {
+                var jarConn = (java.net.JarURLConnection) dir.openConnection();
+                var jarFile = jarConn.getJarFile();
+                var prefix  = jarConn.getEntryName();
+                jarFile.stream()
+                       .filter(e -> e.getName().startsWith(prefix)
+                                    && (e.getName().endsWith(".yaml") || e.getName().endsWith(".yml"))
+                                    && !e.isDirectory())
+                       .forEach(entry -> {
+                           try (InputStream in = jarFile.getInputStream(entry)) {
+                               patterns.add(YAML.readValue(in, io.casehub.agency.core.yaml.spec.PatternDefinition.class));
+                           } catch (IOException e) {
+                               throw new RuntimeException("Failed to parse agentic YAML from JAR: " + entry.getName(), e);
+                           }
+                       });
             }
         }
 
@@ -95,6 +110,7 @@ public class AgenticYamlProcessor {
     WorldConfigBuildItem discoverWorldConfig() throws IOException {
         ClassLoader cl       = Thread.currentThread().getContextClassLoader();
         URL         resource = cl.getResource("META-INF/world.yaml");
+        if (resource == null) {resource = cl.getResource("META-INF/world.yml");}
         if (resource == null) {return new WorldConfigBuildItem(null);}
         try (InputStream in = resource.openStream()) {
             var definition = YAML.readValue(in, WorldDefinition.class);
@@ -122,6 +138,7 @@ public class AgenticYamlProcessor {
     CognitionConfigBuildItem discoverCognitionConfig() throws IOException {
         ClassLoader cl       = Thread.currentThread().getContextClassLoader();
         URL         resource = cl.getResource("META-INF/cognition.yaml");
+        if (resource == null) {resource = cl.getResource("META-INF/cognition.yml");}
         if (resource == null) {return new CognitionConfigBuildItem(null);}
         try (InputStream in = resource.openStream()) {
             var definition = YAML.readValue(in, io.casehub.agency.core.yaml.spec.cognition.CognitionDefinition.class);
