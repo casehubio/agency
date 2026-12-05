@@ -16,7 +16,13 @@
 package io.casehub.engine.agentic;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.casehub.agency.core.AgentRef;
+import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.execution.PatternType;
+import io.casehub.agency.orchestration.model.AgentModel;
+import io.casehub.agency.orchestration.model.AgentResolver;
+import io.casehub.agency.orchestration.model.PatternModel;
+import io.casehub.agency.orchestration.model.PatternModelCompiler;
 import io.casehub.api.spi.WorkerFunctionProvider;
 import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.api.spi.judgment.EvidenceRequirement;
@@ -26,6 +32,7 @@ import io.casehub.worker.api.WorkerFunction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
 
@@ -69,44 +76,36 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
 
         io.casehub.agency.orchestration.execution.ExecutionModel<?> model = null;
         if (patternNode.has("agents") && patternNode.get("agents").isArray()) {
-            model = buildModel(patternType, patternNode.get("agents"));
+            PatternModel patternModel = buildPatternModel(patternType, patternNode.get("agents"));
+            var compiler = new PatternModelCompiler(null);
+            model = compiler.compile(patternModel, PLACEHOLDER_RESOLVER);
         }
 
         return new PatternWorkerFunction(model, patternType, checkpointing, constraints, null, judgmentConfig);
     }
 
-    private io.casehub.agency.orchestration.execution.ExecutionModel<?> buildModel(
-            PatternType patternType, JsonNode agentsNode) {
-        var agents = new ArrayList<io.casehub.agency.core.AgentRef>();
+    private static final AgentResolver PLACEHOLDER_RESOLVER = agent ->
+        AgentRef.external(agent.name(), ctx ->
+            CompletableFuture.completedFuture(AgentResult.success(null, ctx)));
+
+    private PatternModel buildPatternModel(PatternType patternType, JsonNode agentsNode) {
+        var agentModels = new ArrayList<AgentModel>();
         for (JsonNode agentNode : agentsNode) {
             String name = agentNode.path("name").asText("agent");
-            agents.add(io.casehub.agency.core.AgentRef.external(name, ctx ->
-                                                                              java.util.concurrent.CompletableFuture.completedFuture(
-                                                                                      io.casehub.agency.core.AgentResult.success(null, ctx))));
+            agentModels.add(AgentModel.worker(name));
         }
-        var candidates = agents.stream()
-                               .map(a -> new io.casehub.agency.core.RoutingCandidate(a, null))
-                               .toList();
-
-        io.casehub.agency.orchestration.routing.RoutingStrategy<Object> routing = switch (patternType) {
-            case SEQUENCE, HTN -> new io.casehub.agency.orchestration.routing.SequentialRouting<>();
-            case PARALLEL, VOTING -> new io.casehub.agency.orchestration.routing.SelectAllRouting<>();
-            case DEBATE, LOOP -> new io.casehub.agency.orchestration.routing.RoundRobinRouting<>();
-            case SUPERVISOR, CONDITIONAL, SWARM -> new io.casehub.agency.orchestration.routing.FirstMatchRouting<>(c -> true);
+        var agents = agentModels.toArray(AgentModel[]::new);
+        return switch (patternType) {
+            case SEQUENCE -> io.casehub.agency.orchestration.model.PatternModels.sequence().agents(agents).build();
+            case PARALLEL -> io.casehub.agency.orchestration.model.PatternModels.parallel().agents(agents).build();
+            case VOTING -> io.casehub.agency.orchestration.model.PatternModels.voting().agents(agents).build();
+            case SUPERVISOR -> io.casehub.agency.orchestration.model.PatternModels.supervisor().agents(agents).build();
+            case DEBATE -> io.casehub.agency.orchestration.model.PatternModels.debate().agents(agents).build();
+            case LOOP -> io.casehub.agency.orchestration.model.PatternModels.loop().agents(agents).build();
+            case CONDITIONAL -> io.casehub.agency.orchestration.model.PatternModels.conditional().agents(agents).build();
+            case HTN -> io.casehub.agency.orchestration.model.PatternModels.htn().agents(agents).build();
+            case SWARM -> io.casehub.agency.orchestration.model.PatternModels.swarm().agents(agents).build();
         };
-        io.casehub.agency.orchestration.termination.TerminationCondition<Object> termination =
-                new io.casehub.agency.orchestration.termination.MaxIterationsTermination<>(agents.size());
-        return new io.casehub.agency.orchestration.execution.ExecutionModel<>(
-                routing,
-                new io.casehub.agency.orchestration.decomposition.IdentityDecomposition<>(),
-                new io.casehub.agency.orchestration.activation.OnExplicitDispatch<>(),
-                new io.casehub.agency.orchestration.aggregation.CollectAll<>(),
-                termination,
-                () -> candidates,
-                io.casehub.agency.core.FailurePolicy.defaults(),
-                List.of(),
-                patternType.name().toLowerCase(java.util.Locale.ROOT),
-                patternType);
     }
 
 
