@@ -61,10 +61,16 @@ Around that, the supporting fixes:
 
 **YAML discovery.** `discoverAndValidatePatterns` only handled `file:` URLs — YAML in dependency JARs was silently skipped. Added `jar:` URL support via `JarURLConnection`. Also added `.yml` fallback for cognition config (world, avatar, and prompt-optimisation already had it).
 
+## What's Done Since
+
+A second session closed the remaining gaps:
+
+**Annotation processor wired.** `AgencyAnnotationsProcessor` now has three `@BuildStep` methods: `scanPatternAnnotations` (calls `PatternAnnotationStep.scan()` on the Jandex index), `validateGovernanceAnnotations` (calls `GovernanceAnnotationStep.scan()` for validation), and `compilePatterns` (uses the recorder at `STATIC_INIT` to compile each `PatternDescriptor` to an `ExecutionModel` synthetic bean via `PatternModelCompiler`). A new `PatternDescriptorBuildItem` carries descriptors between build steps. The recorder changed from `Supplier<ExecutionModel>` to `RuntimeValue<ExecutionModel>` to match the `SyntheticBeanBuildItem.runtimeValue()` API.
+
+**CDI/Spring parity builder.** `CognitionAvatarAdapterBuilder` in agency-core eliminates the duplicated `EmergentGoalPromptSection` section-customizer wiring. Both `AgencyBeans` and `AgencyAutoConfiguration` now use the builder. Seven missing Spring beans added: `ModelPreferenceSignalProvider`, `LlmTriageHandler`, `SwarmCoordinationListenerBridge`, `SwarmOutcomeMetric`, `JudgmentProtocol`, `NegotiationProtocol`, `ConversationProtocol`. A source-parsing drift guard in `RepositoryHygieneTest` compares `@Produces` and `@Bean` method names to catch future divergence.
+
 ## What's Left
 
-The CDI/Spring parity builder — extracting a shared `CognitionAvatarAdapterBuilder` from the ~100-line divergence between `AgencyBeans` and `AgencyAutoConfiguration` — is filed but deferred. It's a large refactoring that pulls in seven missing Spring beans and a reflective drift guard, and it needs a fresh session.
+The package mismatch is bigger than the plan estimated: 184 files in `agentic-yaml` declare `io.casehub.agency.core.yaml.*` but live under `io/casehub/agency/agentic/yaml/`. An IntelliJ rename session, not a text-edit job (#597).
 
-The package mismatch is bigger than the plan estimated: 184 files in `agentic-yaml` declare `io.casehub.agency.core.yaml.*` but live under `io/casehub/agency/agentic/yaml/`. An IntelliJ rename session, not a text-edit job.
-
-The annotation processor still only has `feature()`. The recorder uses the canonical path and is tested, but the deployment `@BuildStep` methods that scan annotations at build time and register synthetic beans aren't wired yet. The annotations work in tests; they don't activate automatically in a Quarkus app. That's the next step to close the loop.
+The Spring integration test still excludes `AgencyAutoConfiguration` — activating it requires mock beans for ~15 required dependencies (#598).
