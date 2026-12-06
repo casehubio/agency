@@ -1307,8 +1307,7 @@ class PatternDescriptorMapperTest {
             new PatternDescriptor.AgentParticipant("d1", null, "debater", null, false),
             new PatternDescriptor.AgentParticipant("d2", null, "debater", null, false),
             new PatternDescriptor.AgentParticipant("j", null, "judge", null, true));
-        var descriptor = new PatternDescriptor(PatternType.DEBATE,
-            Map.of("maxRounds", 7), participants, "myBean");
+        var descriptor = new PatternDescriptor(PatternType.DEBATE, Map.of("maxRounds", 7), participants, "myBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 
@@ -1325,8 +1324,7 @@ class PatternDescriptorMapperTest {
         var participants = List.of(
             new PatternDescriptor.AgentParticipant("a1", null, null, null, false),
             new PatternDescriptor.AgentParticipant("a2", null, null, null, false));
-        var descriptor = new PatternDescriptor(PatternType.SEQUENCE,
-            Map.of(), participants, "seqBean");
+        var descriptor = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "seqBean", null);
 
         PatternModel model = PatternDescriptorMapper.map(descriptor);
 

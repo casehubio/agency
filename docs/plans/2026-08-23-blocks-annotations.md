@@ -502,7 +502,7 @@ class DescriptorTest {
         var attrs = Map.of("maxRounds", (Object) 5);
         var participant = new PatternDescriptor.AgentParticipant(
             "critic", PatternDescriptor.ParticipantRole.DEBATER, "Challenge", "");
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, List.of(participant), "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, List.of(participant), "review", null);
         assertThat(desc.patternType()).isEqualTo(PatternType.DEBATE);
         assertThat(desc.attributes().get("maxRounds")).isEqualTo(5);
         assertThat(desc.beanName()).isEqualTo("review");
@@ -841,7 +841,7 @@ class RecorderWiringTest {
             new PatternDescriptor.AgentParticipant("judge",
                 PatternDescriptor.ParticipantRole.JUDGE, "Judge", "")
         );
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
         var supplier = recorder.createExecutionModel(desc);
         var model = supplier.get();
@@ -866,7 +866,7 @@ class RecorderWiringTest {
             new PatternDescriptor.AgentParticipant("advocate",
                 PatternDescriptor.ParticipantRole.DEBATER, "Defend", "")
         );
-        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review");
+        var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -882,7 +882,7 @@ class RecorderWiringTest {
             new PatternDescriptor.AgentParticipant("agent1",
                 PatternDescriptor.ParticipantRole.AGENT, "Do work", "")
         );
-        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage");
+        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -904,7 +904,7 @@ class RecorderWiringTest {
             new PatternDescriptor.AgentParticipant("step2",
                 PatternDescriptor.ParticipantRole.AGENT, "Second step", "")
         );
-        var desc = new PatternDescriptor(PatternType.SEQUENCE, attrs, participants, "pipeline");
+        var desc = new PatternDescriptor(PatternType.SEQUENCE, attrs, participants, "pipeline", null);
 
         var model = recorder.createExecutionModel(desc).get();
 
@@ -924,7 +924,7 @@ class RecorderWiringTest {
             new PatternDescriptor.AgentParticipant("triage",
                 PatternDescriptor.ParticipantRole.AGENT, "Triage the incident", "")
         );
-        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage");
+        var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage", null);
 
         var model = recorder.createExecutionModel(desc).get();
         var candidates = model.candidateSupplier().get();
