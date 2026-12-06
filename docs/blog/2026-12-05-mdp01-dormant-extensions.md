@@ -29,22 +29,42 @@ The CDI/Spring wiring drift was structural. `AgencyBeans` has ~35 producers; `Ag
 
 ## One Path
 
-The design decision that ties it all together: every front end targets the canonical `PatternModel` from #563. No front end constructs `ExecutionModel` directly.
+The design decision that ties it all together: every front end targets the canonical `PatternModel`. No front end constructs `ExecutionModel` directly.
 
 ![Canonical model convergence](images/564-canonical-path.svg)
 
 The annotation recorder's four bugs all disappear when we delete it. `PatternDescriptorMapper` already maps annotations to `PatternModel` correctly — it filters the judge, it resolves names, it carries governance. `PatternModelCompiler` handles the rest. The recorder replacement is a net code deletion.
 
-For the CDI/Spring parity, the fix is a shared builder in agency-core. Both wiring classes resolve their framework-specific optional dependencies and pass them to the same builder. A reflective drift guard in `RepositoryHygieneTest` catches missing bean types; the shared builder prevents internal wiring divergence. Two mechanisms for two failure modes.
-
 ## What the Review Caught
 
-Claude ran a 3-round adversarial review against the spec and caught 17 issues I'd missed. The most important: `PatternDescriptorMapper` doesn't actually map strategy attributes — it passes `null` for routing, aggregation, and decomposition in `SharedPatternConfig`. Fixing the recorder bug by deleting the recorder only works if the mapper does the mapping. Without the review catching that gap, `@Supervisor(routing = RoundRobinRouting.class)` would still silently produce `FirstMatchRouting`.
+Claude ran a 3-round adversarial review against the spec and caught an important gap: `PatternDescriptorMapper` didn't actually map strategy attributes — it passed `null` for routing, aggregation, and decomposition in `SharedPatternConfig`. Fixing the recorder bug by deleting the recorder only works if the mapper does the mapping. Without the review catching that gap, `@Supervisor(routing = RoundRobinRouting.class)` would still silently produce `FirstMatchRouting`.
 
-The review also caught that my original plan to serialise `PatternModel` as JSON through the Quarkus build/runtime boundary wouldn't work — `PatternModel` is a sealed interface hierarchy with no Jackson annotations. The fix: pass `PatternDescriptor` directly. It's a record of simple types, fully Quarkus-recordable as bytecode.
+The review also caught that serialising `PatternModel` as JSON through the Quarkus build/runtime boundary wouldn't work — `PatternModel` is a sealed interface hierarchy with no Jackson annotations. The fix: pass `PatternDescriptor` directly. It's a record of simple types, fully Quarkus-recordable as bytecode.
 
-## The Plan
+## What We Built
 
-Twelve tasks in five batches. The batches are designed as safe wrap points — each leaves the build green and the codebase in a coherent state. CDI/Spring bug fixes first (independent, quick), then annotation front end activation, then deployment deep fixes, then full CDI/Spring parity with the shared builder and drift guard, then documentation.
+The recorder replacement was the centrepiece. 150 lines of per-pattern construction — eight switch arms, each building an `ExecutionModel` with its own bugs — replaced by 20 lines that delegate through the canonical path: `PatternDescriptorMapper.map()` → `PatternModelCompiler.compile()`.
 
-The package mismatch in `agentic-yaml` is in there too — seven classes declare `io.casehub.agency.core.yaml.*` but live under `io/casehub/agency/agentic/yaml/*/`. The kind of thing that works until someone tries to find a class by its package name.
+![Recorder before and after](images/564-recorder-before-after.svg)
+
+The mapper needed strategy attribute mapping (routing, aggregation, decomposition classes → canonical model variants), empty-name validation, governance pass-through, and debate-specific logic: when a judge is present, the mapper sets `JudgeConvergence` termination and excludes the judge from the routing candidate pool. That last one is a behavioural change — the old recorder kept judges as routing candidates, which makes no sense but is technically different.
+
+Around that, the supporting fixes:
+
+**CDI ambiguity.** `nullableFrom()` and `optionalFrom()` in `AgencyBeans` silently returned null/empty when CDI resolution was ambiguous. A consumer adding their own `CbrOutcomeWeights` bean would silently disable both — the original and the replacement. Now they throw `IllegalStateException`. Same fix in `EngineAdapterBeans`. The duplicate `NarrativeMemory` producer that would have triggered this went with it.
+
+**Spring conditional matching.** `@ConditionalOnMissingBean` on default beans was keyed on concrete types (`DefaultCbrOutcomeWeights`) instead of SPI interfaces (`CbrOutcomeWeights`). A consumer registering their own `CbrOutcomeWeights` implementation would get a `NoUniqueBeanDefinitionException` instead of displacing the default.
+
+**Extension metadata.** Four `quarkus-extension.properties` files, one per runtime module. A `FeatureBuildItem` for agentic-yaml. The phantom `AvatarSpeechProcessor.java` exclusion replaced with the real `AvatarConfigProcessor.java` — the avatar build steps extracted to their own file so the JDK 22 exclusion actually targets the right code.
+
+**Topology NPE.** The hive and distributed topology recorders passed `null` to compilers that immediately wrap it in `HivePatternAdapter(agentProvider)` — startup NPE for any consumer with hive swarm YAML. First attempt used `BeanContainerBuildItem`, which created a cycle in the Quarkus build graph. The fix: `Arc.container().instance(AgentProvider.class).get()` at runtime. The recorder already runs at `RUNTIME_INIT`, so Arc is available.
+
+**YAML discovery.** `discoverAndValidatePatterns` only handled `file:` URLs — YAML in dependency JARs was silently skipped. Added `jar:` URL support via `JarURLConnection`. Also added `.yml` fallback for cognition config (world, avatar, and prompt-optimisation already had it).
+
+## What's Left
+
+The CDI/Spring parity builder — extracting a shared `CognitionAvatarAdapterBuilder` from the ~100-line divergence between `AgencyBeans` and `AgencyAutoConfiguration` — is filed but deferred. It's a large refactoring that pulls in seven missing Spring beans and a reflective drift guard, and it needs a fresh session.
+
+The package mismatch is bigger than the plan estimated: 184 files in `agentic-yaml` declare `io.casehub.agency.core.yaml.*` but live under `io/casehub/agency/agentic/yaml/`. An IntelliJ rename session, not a text-edit job.
+
+The annotation processor still only has `feature()`. The recorder uses the canonical path and is tested, but the deployment `@BuildStep` methods that scan annotations at build time and register synthetic beans aren't wired yet. The annotations work in tests; they don't activate automatically in a Quarkus app. That's the next step to close the loop.
