@@ -237,6 +237,65 @@ class RepositoryHygieneTest {
                 .isEmpty();
     }
 
+    @Test
+    void cdiAndSpringProducersParity() throws IOException {
+        var cdiMethods = extractMethodsAfterAnnotation(
+                root.resolve("agency/src/main/java/io/casehub/agency/AgencyBeans.java"),
+                "@Produces");
+        var springMethods = extractMethodsAfterAnnotation(
+                root.resolve("agency-spring/src/main/java/io/casehub/agency/spring/AgencyAutoConfiguration.java"),
+                "@Bean");
+
+        var cdiOnlyAllowed = Set.of(
+                "cognitiveGoalOrchestrator",
+                "engagementEventConsumer");
+        var springOnlyAllowed = Set.of(
+                "cognitiveGoalConfig",
+                "modelPreferenceSignalProvider",
+                "llmTriageHandler",
+                "swarmCoordinationListenerBridge",
+                "swarmOutcomeMetric",
+                "judgmentProtocol",
+                "negotiationProtocol",
+                "conversationProtocol");
+
+        var cdiFiltered = new TreeSet<>(cdiMethods);
+        cdiFiltered.removeAll(cdiOnlyAllowed);
+        var springFiltered = new TreeSet<>(springMethods);
+        springFiltered.removeAll(springOnlyAllowed);
+
+        var missingFromSpring = new TreeSet<>(cdiFiltered);
+        missingFromSpring.removeAll(springFiltered);
+        var missingFromCdi = new TreeSet<>(springFiltered);
+        missingFromCdi.removeAll(cdiFiltered);
+
+        assertThat(missingFromSpring)
+                .as("CDI producers with no Spring @Bean equivalent (add to AgencyAutoConfiguration or cdiOnlyAllowed)")
+                .isEmpty();
+        assertThat(missingFromCdi)
+                .as("Spring @Bean methods with no CDI @Produces equivalent (add to AgencyBeans or springOnlyAllowed)")
+                .isEmpty();
+    }
+
+    private static final Pattern METHOD_NAME = Pattern.compile("public\\s+\\S+\\s+(\\w+)\\s*\\(");
+
+    private static Set<String> extractMethodsAfterAnnotation(Path source, String annotation) throws IOException {
+        var methods = new TreeSet<String>();
+        var lines = Files.readAllLines(source);
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).trim().startsWith(annotation)) {
+                for (int j = i + 1; j < Math.min(i + 4, lines.size()); j++) {
+                    Matcher m = METHOD_NAME.matcher(lines.get(j));
+                    if (m.find()) {
+                        methods.add(m.group(1));
+                        break;
+                    }
+                }
+            }
+        }
+        return methods;
+    }
+
     private static List<Path> workflows() throws IOException {
         try (Stream<Path> files = Files.list(root.resolve(".github/workflows"))) {
             return files.filter(f -> f.toString().endsWith(".yml")).sorted().toList();

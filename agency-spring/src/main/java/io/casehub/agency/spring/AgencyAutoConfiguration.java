@@ -528,4 +528,47 @@ public class AgencyAutoConfiguration {
             AgentProvider agentProvider) {
         return new DecisionNarrativeSummariser(agentProvider);
     }
+
+    // ── Agency-core beans (CDI discovers via Jandex; Spring needs explicit @Bean) ──
+
+    @Bean
+    public io.casehub.agency.governance.routing.agent.ModelPreferenceSignalProvider modelPreferenceSignalProvider(
+            CbrOutcomeWeights outcomeWeights) {
+        return new io.casehub.agency.governance.routing.agent.ModelPreferenceSignalProvider(outcomeWeights);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public io.casehub.agency.governance.triage.LlmTriageHandler llmTriageHandler(
+            AgentProvider agentProvider) {
+        return new io.casehub.agency.governance.triage.LlmTriageHandler(agentProvider);
+    }
+
+    @Bean
+    public io.casehub.agency.orchestration.swarm.SwarmCoordinationListenerBridge swarmCoordinationListenerBridge() {
+        return new io.casehub.agency.orchestration.swarm.SwarmCoordinationListenerBridge();
+    }
+
+    @Bean
+    public io.casehub.agency.orchestration.swarm.prompt.SwarmOutcomeMetric swarmOutcomeMetric() {
+        return new io.casehub.agency.orchestration.swarm.prompt.SwarmOutcomeMetric();
+    }
+
+    @Bean
+    public io.casehub.agency.deliberation.judgment.protocol.JudgmentProtocol judgmentProtocol(
+            io.casehub.qhorus.api.channel.ChannelProjector projector) {
+        return new io.casehub.agency.deliberation.judgment.protocol.JudgmentProtocol(projector);
+    }
+
+    @Bean
+    public io.casehub.agency.deliberation.negotiation.protocol.NegotiationProtocol negotiationProtocol(
+            io.casehub.qhorus.api.channel.ChannelProjector projector) {
+        return new io.casehub.agency.deliberation.negotiation.protocol.NegotiationProtocol(projector);
+    }
+
+    @Bean
+    public io.casehub.agency.deliberation.conversation.protocol.ConversationProtocol conversationProtocol(
+            io.casehub.qhorus.api.channel.ChannelProjector projector) {
+        return new io.casehub.agency.deliberation.conversation.protocol.ConversationProtocol(projector);
+    }
 }
