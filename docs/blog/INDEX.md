@@ -57,3 +57,4 @@
 | [2026-12-04-mdp17-topology-runtime-extraction.md](2026-12-04-mdp17-topology-runtime-extraction.md) | 2026-12-04 | Per-case topology state extraction — TopologyRuntime interface, 7 inner runtime classes, covariant returns |
 | [2026-12-04-mdp18-two-cancellation-mechanisms.md](2026-12-04-mdp18-two-cancellation-mechanisms.md) | 2026-12-04 | TurnExecutor cancellation: volatile flag + Future.cancel(true) across three paths — mid-streaming, pre-LLM interrupt, concurrent thread |
 | [2026-12-05-mdp01-dormant-extensions.md](2026-12-05-mdp01-dormant-extensions.md) | 2026-12-05 | Design session for #564 — nine audit findings, canonical model convergence, CDI/Spring parity architecture |
+| [2026-12-06-mdp01-spring-autoconfig-test.md](2026-12-06-mdp01-spring-autoconfig-test.md) | 2026-12-06 | Activated the Spring integration test — removed excludeName, found a stale constructor bug, added bean presence and override tests |
