@@ -2,9 +2,9 @@ package io.casehub.agency.orchestration.execution;
 
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.core.RoutingCandidate;
+import io.casehub.agency.deliberation.judgment.JudgmentPhase;
 import io.casehub.agency.orchestration.activation.ActivationRule;
 import io.casehub.agency.orchestration.aggregation.AggregationStrategy;
-import io.casehub.agency.deliberation.judgment.JudgmentPhase;
 import io.casehub.agency.orchestration.routing.RoutingStrategy;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.engine.plan.DecompositionStrategy;
@@ -68,5 +68,50 @@ public record ExecutionModel<T>(
                           String task) {
         this(routing, decomposition, activation, aggregation, termination,
              candidateSupplier, failurePolicy, listeners, task, null, null);
+    }
+
+    public ExecutionModel<T> withRouting(RoutingStrategy<T> routing) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withTermination(TerminationCondition<T> termination) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withAggregation(AggregationStrategy<T> aggregation) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withActivation(ActivationRule<T> activation) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withDecomposition(DecompositionStrategy<T> decomposition) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withListeners(List<ExecutionEventListener> listeners) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withFailurePolicy(FailurePolicy failurePolicy) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withBackend(ExecutionBackend<T> backend) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
+    }
+
+    public ExecutionModel<T> withJudgment(JudgmentPhase<T> judgment) {
+        return new ExecutionModel<>(routing, decomposition, activation, aggregation, termination,
+                                    candidateSupplier, failurePolicy, listeners, task, patternType, backend, judgment);
     }
 }
