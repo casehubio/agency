@@ -60,6 +60,7 @@ import io.casehub.neocortex.cognition.narrative.NarrativeConfig;
 import io.casehub.neocortex.cognition.narrative.NarrativeContentSummariser;
 import io.casehub.neocortex.cognition.narrative.NarrativeOrchestrator;
 import io.casehub.neocortex.cognition.narrative.NarrativePipeline;
+import io.casehub.neocortex.summarisation.SummarisationPipelineFactory;
 import io.casehub.neocortex.cognition.strategy.StrategyLearningConfig;
 import io.casehub.neocortex.cognition.strategy.StrategyLearningOrchestrator;
 import io.casehub.neocortex.cognition.temporal.ReflectionRetrievalOrchestrator;
@@ -413,6 +414,13 @@ public class AgencyAutoConfiguration {
 
     // ── Narrative pipeline ──
 
+
+    @Bean
+    @ConditionalOnMissingBean
+    public SummarisationPipelineFactory summarisationPipelineFactory() {
+        return new io.casehub.neocortex.summarisation.DefaultSummarisationPipelineFactory();
+    }
+
     @Bean
     public NarrativeContentSummariser narrativeContentSummariser(
             NarrativeConfig config,
@@ -424,8 +432,9 @@ public class AgencyAutoConfiguration {
     public NarrativePipeline narrativePipeline(
             NarrativeContentSummariser summariser, NarrativeConfig config,
             io.casehub.neocortex.memory.ReflectionQueryStore reflectionQueryStore,
-            io.casehub.neocortex.cognition.narrative.NarrativeMemory narrativeMemory) {
-        return new NarrativePipeline(summariser, config, reflectionQueryStore, narrativeMemory, null);
+            io.casehub.neocortex.cognition.narrative.NarrativeMemory narrativeMemory,
+            SummarisationPipelineFactory pipelineFactory) {
+        return new NarrativePipeline(summariser, config, reflectionQueryStore, narrativeMemory, pipelineFactory);
     }
 
     // ── Channel summary ──

@@ -253,6 +253,7 @@ class RepositoryHygieneTest {
                 "cognitiveGoalConfig",
                 "modelPreferenceSignalProvider",
                 "llmTriageHandler",
+                "summarisationPipelineFactory",
                 "swarmCoordinationListenerBridge",
                 "swarmOutcomeMetric",
                 "judgmentProtocol",
