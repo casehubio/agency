@@ -21,10 +21,10 @@ class MemoryHygieneConflictStrategyTest {
     @Test
     void clear_when_different_agentIds() {
         var request = new ImprovementRequest("retention-threshold", "memory-hygiene",
-                "agent-1", 1, Map.of("agentId", "agent-1"), "memory-hygiene");
+                "agent-1", 1, Map.of("scopeId", "agent-1"), "memory-hygiene");
         var active = Map.of(
                 UUID.randomUUID(), new ImprovementRequest("confidence-weights", "memory-hygiene",
-                        "agent-2", 1, Map.of("agentId", "agent-2"), "memory-hygiene"));
+                        "agent-2", 1, Map.of("scopeId", "agent-2"), "memory-hygiene"));
 
         var result = strategy.check(request, active, 10);
         assertThat(result).isInstanceOf(ConflictResult.Clear.class);
@@ -34,10 +34,10 @@ class MemoryHygieneConflictStrategyTest {
     void conflicting_when_same_agentId() {
         var blockingId = UUID.randomUUID();
         var request = new ImprovementRequest("retention-threshold", "memory-hygiene",
-                "agent-1", 1, Map.of("agentId", "agent-1"), "memory-hygiene");
+                "agent-1", 1, Map.of("scopeId", "agent-1"), "memory-hygiene");
         var active = Map.of(
                 blockingId, new ImprovementRequest("confidence-weights", "memory-hygiene",
-                        "agent-1", 1, Map.of("agentId", "agent-1"), "memory-hygiene"));
+                        "agent-1", 1, Map.of("scopeId", "agent-1"), "memory-hygiene"));
 
         var result = strategy.check(request, active, 10);
         assertThat(result).asInstanceOf(type(ConflictResult.Conflicting.class))
@@ -53,7 +53,7 @@ class MemoryHygieneConflictStrategyTest {
                 "agent-1", 1, Map.of(), "memory-hygiene");
         var active = Map.of(
                 UUID.randomUUID(), new ImprovementRequest("confidence-weights", "memory-hygiene",
-                        "agent-1", 1, Map.of("agentId", "agent-1"), "memory-hygiene"));
+                        "agent-1", 1, Map.of("scopeId", "agent-1"), "memory-hygiene"));
 
         var result = strategy.check(request, active, 10);
         assertThat(result).isInstanceOf(ConflictResult.Clear.class);
@@ -62,7 +62,7 @@ class MemoryHygieneConflictStrategyTest {
     @Test
     void clear_when_no_active_improvements() {
         var request = new ImprovementRequest("retention-threshold", "memory-hygiene",
-                "agent-1", 1, Map.of("agentId", "agent-1"), "memory-hygiene");
+                "agent-1", 1, Map.of("scopeId", "agent-1"), "memory-hygiene");
 
         var result = strategy.check(request, Map.of(), 10);
         assertThat(result).isInstanceOf(ConflictResult.Clear.class);

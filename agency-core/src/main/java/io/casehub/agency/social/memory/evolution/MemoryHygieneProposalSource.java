@@ -54,7 +54,7 @@ public class MemoryHygieneProposalSource implements ImprovementProposalSource {
                 MemoryHygieneCategoryProvider.CATEGORY_ID,
                 tenancyId,
                 1,
-                Map.of(MemoryHygieneConflictStrategy.AGENT_KEY, tenancyId,
+                Map.of(MemoryHygieneConflictStrategy.SCOPE_KEY, tenancyId,
                         "currentQuality", String.format("%.3f", quality)),
                 MemoryHygieneCategoryProvider.DOMAIN_ID));
     }

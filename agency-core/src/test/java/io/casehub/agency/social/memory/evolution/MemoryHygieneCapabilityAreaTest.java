@@ -1,11 +1,12 @@
 package io.casehub.agency.social.memory.evolution;
 
+import io.casehub.api.model.stigmergy.CapabilityAreaAssessment.LandscapePosition;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
-
-import io.casehub.api.model.stigmergy.CapabilityAreaAssessment.LandscapePosition;
-import java.util.UUID;
-import org.junit.jupiter.api.Test;
 
 class MemoryHygieneCapabilityAreaTest {
 
@@ -69,4 +70,24 @@ class MemoryHygieneCapabilityAreaTest {
 
         assertThat(lowAssessment.roi()).isGreaterThan(highAssessment.roi());
     }
+
+    @Test
+    void assess_neutralWhenInsufficientSamples() {
+        var area = new MemoryHygieneCapabilityArea(
+                agentId -> new MemoryHygieneOutcome(0.0, 0.0, 0.0, 0, 0, 0, 0), 20);
+        var assessment = area.assess(UUID.randomUUID(), "agent-1");
+
+        assertThat(assessment.healthScore()).isCloseTo(0.5, within(0.01));
+        assertThat(assessment.landscapePosition()).isEqualTo(LandscapePosition.AT_PARITY);
+    }
+
+    @Test
+    void assess_normalScoringWhenSufficientSamples() {
+        var area = new MemoryHygieneCapabilityArea(
+                agentId -> new MemoryHygieneOutcome(0.0, 1.0, 0.0, 20, 5, 0, 50), 20);
+        var assessment = area.assess(UUID.randomUUID(), "agent-1");
+
+        assertThat(assessment.landscapePosition()).isEqualTo(LandscapePosition.ABSENT);
+    }
+
 }

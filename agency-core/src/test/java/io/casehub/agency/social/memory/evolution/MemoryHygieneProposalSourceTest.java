@@ -34,7 +34,7 @@ class MemoryHygieneProposalSourceTest {
 
         assertThat(proposals).hasSize(1);
         assertThat(proposals.getFirst().category()).isEqualTo("memory-hygiene");
-        assertThat(proposals.getFirst().metadata().get("agentId")).isEqualTo("agent-1");
+        assertThat(proposals.getFirst().metadata().get("scopeId")).isEqualTo("agent-1");
         assertThat(proposals.getFirst().domainId()).isEqualTo("memory-hygiene");
     }
 
