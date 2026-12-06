@@ -13,21 +13,31 @@ public final class ChangeGatedEmissionPolicy<E> implements EmissionPolicy<E, Obj
     private final Set<String> watchedKeys;
     private final Function<LevelEvent<E>, Set<String>> changedKeyExtractor;
     private final EmissionPolicy<E, ?> delegate;
+    private final int                  maxBufferSize;
+
 
     public ChangeGatedEmissionPolicy(Set<String> watchedKeys,
                                      Function<LevelEvent<E>, Set<String>> changedKeyExtractor,
-                                     EmissionPolicy<E, ?> delegate) {
-        this.watchedKeys = Set.copyOf(watchedKeys);
+                                     EmissionPolicy<E, ?> delegate) {this(watchedKeys, changedKeyExtractor, delegate, Integer.MAX_VALUE);}
+
+    public ChangeGatedEmissionPolicy(Set<String> watchedKeys,
+                                     Function<LevelEvent<E>, Set<String>> changedKeyExtractor,
+                                     EmissionPolicy<E, ?> delegate,
+                                     int maxBufferSize) {
+        this.watchedKeys         = Set.copyOf(watchedKeys);
         this.changedKeyExtractor = changedKeyExtractor;
-        this.delegate = delegate;
+        this.delegate            = delegate;
+        this.maxBufferSize       = maxBufferSize;
     }
+
 
     @Override
     @SuppressWarnings("unchecked")
     public boolean shouldEmit(List<LevelEvent<E>> buffered,
                               @Nullable Object currentState, long now) {
-        if (buffered.isEmpty()) return false;
-        if (!anyWatchedKeyChanged(buffered)) return false;
+        if (buffered.isEmpty()) {return false;}
+        if (buffered.size() >= maxBufferSize) {return true;}
+        if (!anyWatchedKeyChanged(buffered)) {return false;}
         return ((EmissionPolicy<E, Object>) delegate).shouldEmit(buffered, currentState, now);
     }
 

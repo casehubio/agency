@@ -107,4 +107,55 @@ class ChangeGatedEmissionPolicyTest {
             EmissionPolicy.window(WindowPolicy.ofCount(1)));
         assertThat(policy.shouldEmit(List.of(), null, 100L)).isFalse();
     }
+
+    @Test
+    void shouldEmit_neverEmitsWhenNoWatchedKeyChanges_confirmsPFinding() {
+        var policy = new ChangeGatedEmissionPolicy<>(
+                Set.of("target.key"),
+                extractor,
+                (buffered, state, now) -> true);
+
+        var events = new java.util.ArrayList<LevelEvent<TestEvent>>();
+        for (int i = 0; i < 10_000; i++) {
+            events.add(new LevelEvent<>(new TestEvent(Set.of("other.key")),
+                                        System.currentTimeMillis(), LEVEL, null));
+        }
+
+        assertThat(policy.shouldEmit(events, null, System.currentTimeMillis())).isFalse();
+    }
+
+    @Test
+    void shouldEmit_forcesAtMaxBufferSize() {
+        var policy = new ChangeGatedEmissionPolicy<>(
+                Set.of("target.key"),
+                extractor,
+                (buffered, state, now) -> true,
+                100);
+
+        var events = new java.util.ArrayList<LevelEvent<TestEvent>>();
+        for (int i = 0; i < 100; i++) {
+            events.add(new LevelEvent<>(new TestEvent(Set.of("other.key")),
+                                        System.currentTimeMillis(), LEVEL, null));
+        }
+
+        assertThat(policy.shouldEmit(events, null, System.currentTimeMillis())).isTrue();
+    }
+
+    @Test
+    void shouldEmit_doesNotForceBeforeMaxBufferSize() {
+        var policy = new ChangeGatedEmissionPolicy<>(
+                Set.of("target.key"),
+                extractor,
+                (buffered, state, now) -> true,
+                100);
+
+        var events = new java.util.ArrayList<LevelEvent<TestEvent>>();
+        for (int i = 0; i < 99; i++) {
+            events.add(new LevelEvent<>(new TestEvent(Set.of("other.key")),
+                                        System.currentTimeMillis(), LEVEL, null));
+        }
+
+        assertThat(policy.shouldEmit(events, null, System.currentTimeMillis())).isFalse();
+    }
+
 }
