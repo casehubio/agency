@@ -284,7 +284,7 @@ class RepositoryHygieneTest {
         var lines = Files.readAllLines(source);
         for (int i = 0; i < lines.size(); i++) {
             if (lines.get(i).trim().startsWith(annotation)) {
-                for (int j = i + 1; j < Math.min(i + 4, lines.size()); j++) {
+                for (int j = i + 1; j < Math.min(i + 5, lines.size()); j++) {
                     Matcher m = METHOD_NAME.matcher(lines.get(j));
                     if (m.find()) {
                         methods.add(m.group(1));

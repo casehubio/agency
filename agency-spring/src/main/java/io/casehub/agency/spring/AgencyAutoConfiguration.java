@@ -516,7 +516,7 @@ public class AgencyAutoConfiguration {
         return new DecisionNarrativeSummariser(agentProvider);
     }
 
-    // ── Agency-core beans (CDI discovers via Jandex; Spring needs explicit @Bean) ──
+    // ── Agency-core beans (CDI discovers via Jandex when consumer indexes agency-core; Spring needs explicit @Bean) ──
 
     @Bean
     public io.casehub.agency.governance.routing.agent.ModelPreferenceSignalProvider modelPreferenceSignalProvider(

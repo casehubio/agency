@@ -44,6 +44,15 @@ class CognitionAvatarAdapterBuilderTest {
     }
 
     @Test
+    void buildsAdapterWithEvolutionAdapter() {
+        var core = mock(CognitionCore.class);
+        var adapter = new CognitionAvatarAdapterBuilder(core)
+                .evolutionAdapter(mock(io.casehub.agency.social.cognition.evolution.CognitiveEvolutionAdapter.class))
+                .build();
+        assertThat(adapter).isNotNull();
+    }
+
+    @Test
     void rejectsNullCore() {
         assertThatThrownBy(() -> new CognitionAvatarAdapterBuilder(null))
                 .isInstanceOf(NullPointerException.class);
