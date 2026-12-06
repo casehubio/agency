@@ -1,7 +1,7 @@
 package io.casehub.agency.stigmergy.llm;
 
-import io.casehub.api.spi.observation.Observation;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
+import io.casehub.api.spi.observation.Observation;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -11,7 +11,10 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class ObservationDispatcherTest {
 
@@ -151,4 +154,29 @@ class ObservationDispatcherTest {
         dispatcher.dispatch(orphanResult, ctx);
         assertThat(order).containsExactly("orphan");
     }
+
+    @Test
+    void dispatch_duplicatePatternIds_bothReachHandler() {
+        var raw1 = new LlmObservation("temp-spike", 0.9,
+                                      List.of("sensor-1"), List.of(), Map.of("source", "zone-A"), "first detection");
+        var raw2 = new LlmObservation("temp-spike", 0.7,
+                                      List.of("sensor-2"), List.of(), Map.of("source", "zone-B"), "second detection");
+        var eng1 = new Observation("temp-spike", 0.9, Map.of(), Instant.now());
+        var eng2 = new Observation("temp-spike", 0.7, Map.of(), Instant.now());
+        var dupResult = new LlmObservationResult(
+                List.of(eng1, eng2), List.of(raw1, raw2),
+                0.8, "", Instant.now(), Instant.now(), 2,
+                StructuredAgentInvoker.InvocationMetadata.EMPTY);
+
+        List<String> handled = new ArrayList<>();
+        var dispatcher = ObservationDispatcher.builder()
+                                              .on("temp-spike", (obs, raw, ctx) ->
+                                                                        handled.add(raw.reasoning()))
+                                              .build();
+        var ctx = new ObservationHandlerContext(
+                caseId, "a1", "t1", writer, dupResult);
+        dispatcher.dispatch(dupResult, ctx);
+        assertThat(handled).containsExactly("first detection", "second detection");
+    }
+
 }

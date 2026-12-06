@@ -33,12 +33,16 @@ public final class ObservationDispatcher {
     }
 
     public void dispatch(LlmObservationResult result, ObservationHandlerContext context) {
-        var sorted = topologicalSort(result.rawObservations());
+        var sorted            = topologicalSort(result.rawObservations());
         var engineByPatternId = indexByPatternId(result.observations());
+        var engineIndexes     = new HashMap<String, Integer>();
 
         for (var raw : sorted) {
-            var engine = engineByPatternId.get(raw.patternId());
-            if (engine == null) continue;
+            var engineList = engineByPatternId.get(raw.patternId());
+            if (engineList == null || engineList.isEmpty()) {continue;}
+            int idx = engineIndexes.merge(raw.patternId(), 0, (a, b) -> a + 1);
+            if (idx >= engineList.size()) {continue;}
+            var engine = engineList.get(idx);
 
             var handler = resolveHandler(raw);
             if (handler != null) {
@@ -46,7 +50,7 @@ public final class ObservationDispatcher {
                     handler.handle(engine, raw, context);
                 } catch (Exception e) {
                     LOG.log(Level.WARNING, "Handler for ''{0}'' threw exception",
-                        new Object[]{raw.patternId()});
+                            new Object[]{raw.patternId()});
                     LOG.log(Level.WARNING, e.getMessage(), e);
                 }
             }
@@ -66,21 +70,21 @@ public final class ObservationDispatcher {
         return unhandledHandler;
     }
 
-    private static Map<String, Observation> indexByPatternId(List<Observation> observations) {
-        var index = new HashMap<String, Observation>();
+    private static Map<String, List<Observation>> indexByPatternId(List<Observation> observations) {
+        var index = new LinkedHashMap<String, List<Observation>>();
         for (var obs : observations) {
-            index.put(obs.patternId(), obs);
+            index.computeIfAbsent(obs.patternId(), k -> new ArrayList<>()).add(obs);
         }
         return index;
     }
 
     static List<LlmObservation> topologicalSort(List<LlmObservation> observations) {
-        var byId = new LinkedHashMap<String, LlmObservation>();
+        var byId = new LinkedHashMap<String, List<LlmObservation>>();
         for (var obs : observations) {
-            byId.put(obs.patternId(), obs);
+            byId.computeIfAbsent(obs.patternId(), k -> new ArrayList<>()).add(obs);
         }
 
-        var inDegree = new HashMap<String, Integer>();
+        var inDegree  = new HashMap<String, Integer>();
         var adjacency = new HashMap<String, List<String>>();
         for (var obs : observations) {
             inDegree.putIfAbsent(obs.patternId(), 0);
@@ -100,25 +104,25 @@ public final class ObservationDispatcher {
             }
         }
 
-        var sorted = new ArrayList<LlmObservation>();
+        var sorted  = new ArrayList<LlmObservation>();
         var visited = new java.util.HashSet<String>();
         while (!queue.isEmpty()) {
             var id = queue.poll();
-            if (!visited.add(id)) continue;
-            var obs = byId.get(id);
-            if (obs != null) sorted.add(obs);
+            if (!visited.add(id)) {continue;}
+            var group = byId.get(id);
+            if (group != null) {sorted.addAll(group);}
             for (var child : adjacency.getOrDefault(id, List.of())) {
                 var deg = inDegree.merge(child, -1, Integer::sum);
-                if (deg == 0) queue.add(child);
+                if (deg == 0) {queue.add(child);}
             }
         }
 
-        // cycle fallback: add any nodes not yet visited
+        // cycle fallback: add any observations whose pattern id was not visited
         for (var obs : observations) {
             if (!visited.contains(obs.patternId())) {
                 LOG.log(Level.SEVERE,
-                    "Cycle detected involving observation ''{0}'' — dispatching in batch order",
-                    obs.patternId());
+                        "Cycle detected involving observation ''{0}'' — dispatching in batch order",
+                        obs.patternId());
                 sorted.add(obs);
             }
         }
