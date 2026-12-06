@@ -12,21 +12,8 @@ design-section-hashes:
 flyway-next-v: none
 
 ## Queue
-- [ ] casehubio/agency#564 — Issue #564 ← done on issue-564-activate-quarkus-ext
-  - [ ] Batch 1: casehubio/agency#564
-    - [ ] Task 1: Task 1 (E15 E16) done
-    - [ ] Task 2: Task 2 (E13) done
-    - [ ] Task 3: Task 3 (E5 E22) done
-    - [ ] Task 4: Task 4 (E24) done
-    - [ ] Task 5: Task 5 (E5 E24) done
-    - [ ] Task 6: Task 6 (E6) done
-    - [ ] Task 7: Task 7 (E23) done
-- [ ] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High) ← done on issue-596-cognition-adapter-builder
-- [ ] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med) ← done on issue-596-cognition-adapter-builder
-- [ ] casehubio/agency#595 — Customize-annotation-runtime-support (S/Med) ← done on issue-596-cognition-adapter-builder
-  - [x] Batch 1: Foundation
-    - [x] Task 1: ModelCustomizer and ExecutionModel withers
-    - [x] Task 2: PatternModelCompiler customizer overload
-  - [x] Batch 2: Wiring
-    - [x] Task 3: CustomizeAnnotationStep and descriptor and recorder
+- [x] casehubio/agency#564 — Issue #564
+- [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
+- [x] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med)
+- [x] casehubio/agency#595 — Customize-annotation-runtime-support (S/Med)
 - [ ] casehubio/agency#598 — Activate-Spring-integration-test (S/Med) ← done on issue-598-activate-spring-integ
