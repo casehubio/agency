@@ -2,13 +2,13 @@ package io.casehub.agency.orchestration.model;
 
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
-import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
 import io.casehub.agency.orchestration.aggregation.CollectAll;
 import io.casehub.agency.orchestration.aggregation.MajorityVote;
 import io.casehub.agency.orchestration.aggregation.PassThrough;
 import io.casehub.agency.orchestration.decomposition.IdentityDecomposition;
 import io.casehub.agency.orchestration.execution.ExecutionModel;
+import io.casehub.agency.orchestration.execution.ModelCustomizer;
 import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.agency.orchestration.routing.RoundRobinRouting;
 import io.casehub.agency.orchestration.routing.SelectAllRouting;
@@ -16,8 +16,10 @@ import io.casehub.agency.orchestration.routing.SequentialRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -213,6 +215,45 @@ class PatternModelCompilerTest {
         ExecutionModel<?> em = compiler.compile(model, testResolver);
 
         assertThat(em.task()).isEqualTo("my-task");
+    }
+
+
+    @Test
+    void compile_appliesCustomizers() {
+        var model = new PatternModel.Supervisor(
+                config(List.of(AgentModel.worker("agent-1"))));
+        var                     customRouting = new RoundRobinRouting<Object>();
+        ModelCustomizer<Object> customizer    = m -> m.withRouting(customRouting);
+
+        var result = compiler.compile(model, testResolver, List.of(customizer));
+
+        assertThat(result.routing()).isSameAs(customRouting);
+    }
+
+    @Test
+    void compile_chainsCustomizersInOrder() {
+        var model = new PatternModel.Supervisor(
+                config(List.of(AgentModel.worker("agent-1"))));
+        var                     routing1 = new RoundRobinRouting<Object>();
+        var                     routing2 = new io.casehub.agency.orchestration.routing.FirstMatchRouting<Object>(c -> true);
+        ModelCustomizer<Object> first    = m -> m.withRouting(routing1);
+        ModelCustomizer<Object> second   = m -> m.withRouting(routing2);
+
+        var result = compiler.compile(model, testResolver, List.of(first, second));
+
+        assertThat(result.routing()).isSameAs(routing2);
+    }
+
+    @Test
+    void compile_emptyCustomizerList_noChange() {
+        var model = new PatternModel.Supervisor(
+                config(List.of(AgentModel.worker("agent-1"))));
+
+        var withCustomizers = compiler.compile(model, testResolver, List.of());
+        var without         = compiler.compile(model, testResolver);
+
+        assertThat(withCustomizers.patternType()).isEqualTo(without.patternType());
+        assertThat(withCustomizers.routing().getClass()).isEqualTo(without.routing().getClass());
     }
 
     private SharedPatternConfig config(List<AgentModel> agents) {

@@ -11,8 +11,8 @@ import io.casehub.agency.orchestration.aggregation.CollectAll;
 import io.casehub.agency.orchestration.aggregation.MajorityVote;
 import io.casehub.agency.orchestration.aggregation.PassThrough;
 import io.casehub.agency.orchestration.decomposition.IdentityDecomposition;
-import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.agency.orchestration.execution.ExecutionModel;
+import io.casehub.agency.orchestration.execution.ModelCustomizer;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
 import io.casehub.agency.orchestration.routing.LlmSelectedRouting;
 import io.casehub.agency.orchestration.routing.RoundRobinRouting;
@@ -21,6 +21,7 @@ import io.casehub.agency.orchestration.routing.SelectAllRouting;
 import io.casehub.agency.orchestration.routing.SequentialRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
+import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.platform.agent.AgentProvider;
 import org.jspecify.annotations.Nullable;
 
@@ -60,6 +61,17 @@ public class PatternModelCompiler {
             model.patternType(), null, null
         );
     }
+
+    @SuppressWarnings("unchecked")
+    public <T> ExecutionModel<T> compile(PatternModel model, AgentResolver resolver,
+                                         List<ModelCustomizer<T>> customizers) {
+        ExecutionModel<T> result = compile(model, resolver);
+        for (var customizer : customizers) {
+            result = customizer.customize(result);
+        }
+        return result;
+    }
+
 
     private List<RoutingCandidate> resolveAgents(List<AgentModel> agents, AgentResolver resolver) {
         var candidates = new ArrayList<RoutingCandidate>();
