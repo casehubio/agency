@@ -1,7 +1,7 @@
 package io.casehub.agency.stigmergy.llm;
 
-import io.casehub.agency.perception.observation.ObservationResult;
 import io.casehub.agency.perception.observation.ObservationRenderer;
+import io.casehub.agency.perception.observation.ObservationResult;
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
 import io.smallrye.mutiny.Multi;
@@ -132,4 +132,23 @@ class InterpretationBuilderTest {
 
         assertThat(result.observations()).hasSize(1);
     }
+
+    @Test
+    void model_and_watchedKeys_are_accessible() {
+        var agentProvider = mock(AgentProvider.class);
+        ObservationRenderer<String> renderer = (events, obsCtx) ->
+                                                       CompletableFuture.completedFuture(ObservationResult.empty(0));
+
+        var builder = InterpretationBuilder.<String>builder(agentProvider)
+                                           .systemPrompt("prompt")
+                                           .promptRenderer(renderer)
+                                           .llmExecutor(Executors.newVirtualThreadPerTaskExecutor())
+                                           .model("claude-sonnet-5-5")
+                                           .watchedKeys(Set.of("env.temperature", "agent.state.*"));
+
+        assertThat(builder.model()).isEqualTo("claude-sonnet-5-5");
+        assertThat(builder.watchedKeys()).containsExactlyInAnyOrder(
+                "env.temperature", "agent.state.*");
+    }
+
 }

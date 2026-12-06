@@ -1,6 +1,5 @@
 package io.casehub.agency.stigmergy.llm;
 
-import io.casehub.agency.perception.observation.ObservationContext;
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.perception.observation.ObservationResult;
 import io.casehub.platform.agent.AgentEvent;
@@ -10,8 +9,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.Executors;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -102,4 +101,36 @@ class LlmSummarisersTest {
         assertThat(result).isNotNull();
         assertThat(result.observations()).isEmpty();
     }
+
+    @Test
+    void combined_returnsObservationsAndActions() throws Exception {
+        var agentProvider = mock(AgentProvider.class);
+        var json = """
+                           {"observations":[{"patternId":"pattern-1","confidence":0.9,"evidence":["e1"],"derivedFrom":[],"details":{},"reasoning":"found it"}],\
+                   "actions":[{"actionType":"DepositSignal","parameters":{"name":"alert","strength":0.8},"justifyingPatternIds":["pattern-1"],"confidence":0.85,"reasoning":"alert needed"}]}
+                   """;
+        when(agentProvider.invoke(any())).thenReturn(
+                Multi.createFrom().item(new AgentEvent.TextDelta(json)));
+
+        ObservationRenderer<String> renderer = (events, obsCtx) ->
+                                                       CompletableFuture.completedFuture(
+                                                               new ObservationResult("rendered", List.of(), events.size(), 0, null));
+
+        var summariser = LlmSummarisers.<String>combined(
+                agentProvider,
+                "Test system prompt",
+                LlmInvocationPolicy.of(
+                        Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
+                renderer,
+                Executors.newVirtualThreadPerTaskExecutor());
+
+        var result = summariser.summarise(List.of("event-1"), null)
+                               .toCompletableFuture().get(10, TimeUnit.SECONDS);
+
+        assertThat(result.observations()).hasSize(1);
+        assertThat(result.observations().get(0).patternId()).isEqualTo("pattern-1");
+        assertThat(result.recommendedActions()).hasSize(1);
+        assertThat(result.recommendedActions().get(0).confidence()).isEqualTo(0.85);
+    }
+
 }

@@ -11,7 +11,6 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -90,46 +89,54 @@ public final class LlmSummarisers {
             ObservationRenderer<E> renderer,
             ExecutorService llmExecutor) {
         return (List<E> items, @Nullable InterpretationResult previous) ->
-            CompletableFuture.supplyAsync(() -> {
-                var batchStart = Instant.now();
-                var batchSize = items.size();
-                try {
-                    var rendered = renderer.render(List.of(), new ObservationContext(
-                        System.currentTimeMillis(), 0))
-                        .toCompletableFuture().join();
+                       CompletableFuture.supplyAsync(() -> {
+                           var batchStart = Instant.now();
+                           var batchSize  = items.size();
+                           try {
+                               var rendered = renderer.render(List.of(), new ObservationContext(
+                                                              System.currentTimeMillis(), 0))
+                                                      .toCompletableFuture().join();
 
-                    var userPrompt = buildObservationPrompt(items, rendered.renderedText());
-                    var config = AgentSessionConfig.of(systemPrompt, userPrompt);
+                               var userPrompt = buildObservationPrompt(items, rendered.renderedText());
+                               var config     = AgentSessionConfig.of(systemPrompt, userPrompt);
 
-                    var invokeStart = Instant.now();
-                    var obsResult = StructuredAgentInvoker.invoke(
-                        agentProvider, config, LlmObservationResponse.class);
-                    InvocationPolicyMonitor.check(policy,
-                        java.time.Duration.between(invokeStart, Instant.now()), "combined");
+                               var invokeStart = Instant.now();
+                               var result = StructuredAgentInvoker.invoke(
+                                       agentProvider, config, LlmCombinedResponse.class);
+                               InvocationPolicyMonitor.check(policy,
+                                                             java.time.Duration.between(invokeStart, Instant.now()), "combined");
 
-                    if (obsResult instanceof StructuredAgentInvoker.InvocationResult.Success<LlmObservationResponse> s) {
-                        var observations = LlmResponseConverter.toObservations(s.value());
-                        return new InterpretationResult(
-                            observations, List.of(), 0.0, "",
-                            batchStart, Instant.now(), batchSize, s.metadata());
-                    }
-                    if (obsResult instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
-                        return new InterpretationResult(
-                            List.of(), List.of(), 0.0, "",
-                            batchStart, Instant.now(), batchSize, pe.metadata());
-                    }
-                    if (obsResult instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
-                        return new InterpretationResult(
-                            List.of(), List.of(), 0.0, "",
-                            batchStart, Instant.now(), batchSize, ae.metadata());
-                    }
+                               if (result instanceof StructuredAgentInvoker.InvocationResult.Success<LlmCombinedResponse> s) {
+                                   var response = s.value();
+                                   var observations = LlmResponseConverter.toObservations(
+                                           new LlmObservationResponse(response.observations()));
+                                   var actions = LlmResponseConverter.toRecommendedActions(
+                                           new LlmActionResponse(response.actions()));
+                                   var avgConf = response.observations().stream()
+                                                         .mapToDouble(LlmObservation::confidence).average().orElse(0.0);
+                                   return new InterpretationResult(
+                                           observations, actions, avgConf,
+                                           response.observations().isEmpty() ? "" :
+                                           response.observations().get(0).reasoning(),
+                                           batchStart, Instant.now(), batchSize, s.metadata());
+                               }
+                               if (result instanceof StructuredAgentInvoker.InvocationResult.ParseError<?> pe) {
+                                   return new InterpretationResult(
+                                           List.of(), List.of(), 0.0, "",
+                                           batchStart, Instant.now(), batchSize, pe.metadata());
+                               }
+                               if (result instanceof StructuredAgentInvoker.InvocationResult.AgentError<?> ae) {
+                                   return new InterpretationResult(
+                                           List.of(), List.of(), 0.0, "",
+                                           batchStart, Instant.now(), batchSize, ae.metadata());
+                               }
 
-                    return emptyInterpretationResult(batchStart, batchSize);
-                } catch (Exception e) {
-                    LOG.log(Level.WARNING, "LLM combined interpretation failed", e);
-                    return emptyInterpretationResult(batchStart, batchSize);
-                }
-            }, llmExecutor);
+                               return emptyInterpretationResult(batchStart, batchSize);
+                           } catch (Exception e) {
+                               LOG.log(Level.WARNING, "LLM combined interpretation failed", e);
+                               return emptyInterpretationResult(batchStart, batchSize);
+                           }
+                       }, llmExecutor);
     }
 
     public static ContentSummariser<LlmObservationResult, ActionResult> action(
