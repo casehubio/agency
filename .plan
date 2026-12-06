@@ -7,7 +7,9 @@ date:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
+status: active
+covers: casehubio/agency#572
+branch: issue-572-stigmergy-cognition-state
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -15,3 +17,18 @@ status: drained
 - [x] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med)
 - [x] casehubio/agency#595 — Customize-annotation-runtime-support (S/Med)
 - [x] casehubio/agency#598 — Activate-Spring-integration-test (S/Med)
+- [ ] casehubio/agency#572 — Correct-stigmergy-observation-dispatch-and-per-agent-cognition-state (M/Med) ← active
+  - [ ] Batch 1: Stigmergy
+    - [ ] Task 1: C20 ObservationDispatcher duplicates
+    - [ ] Task 2: C21 combined() actions
+    - [ ] Task 3: C22 emission maxBufferSize
+  - [ ] Batch 2: Cognition
+    - [ ] Task 4: C23 per-agent mood mapper
+    - [ ] Task 5: C24 zero-sample scoring and scope key
+  - [ ] Batch 3: Verification
+    - [ ] Task 6: Full reactor build
+- [ ] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med)
+- [ ] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
+- [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
+- [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High)
+- [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
