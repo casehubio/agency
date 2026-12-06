@@ -717,10 +717,10 @@ LLM-driven stigmergy interpretation — event-driven LLM layer that sits alongsi
 | `ObservationHandlerContext` | final class | Handler dispatch context: `depositSignal()`, `writeContext()`, `storeObservation()` (accumulated), package-private `flushObservations()` |
 | `ObservationDispatcher` | final class | Builder: `on(patternId)`, `onDerived()`, `onUnhandled()`. `dispatch()` topologically sorts by `derivedFrom`, routes to handlers by precedence, flushes observations. Cycle detection with fallback. |
 | `EnvironmentWriteBackHandlers` | final class | Convenience handlers: `depositSignal(prefix)`, `storeObservation()`, `all()` |
-| `ChangeGatedEmissionPolicy<E>` | final class | `EmissionPolicy` that gates on watched-key changes. Prefix matching (`risk.*`) and exact matching. Composes with delegate policy. |
+| `ChangeGatedEmissionPolicy<E>` | final class | `EmissionPolicy` that gates on watched-key changes. Prefix matching (`risk.*`) and exact matching. Composes with delegate policy. Optional `maxBufferSize` forces emission when the buffer exceeds the bound. |
 | `InFlightGate<E, R>` | final class | Concurrency guard: `summariser()` wraps `ContentSummariser`, `gating()` wraps `EmissionPolicy`. Suppresses emission while previous call in-flight. |
 | `LlmResponseConverter` | final class | Static: `toObservations(LlmObservationResponse)`, `toRecommendedActions(LlmActionResponse)`. Converts LLM JSON to engine types. Drops unknown/invalid entries with warnings. |
-| `LlmSummarisers` | final class | Factory: `observation()`, `combined()`, `action()` templates producing `ContentSummariser` implementations. Graceful degradation on parse/agent errors. |
+| `LlmSummarisers` | final class | Factory: `observation()`, `combined()`, `action()` templates producing `ContentSummariser` implementations. `combined()` parses both observations and actions via `LlmCombinedResponse`. Graceful degradation on parse/agent errors. |
 | `InterpretationBuilder<E>` | final class | Fluent builder: `create()`, `actionPrompt()`, `contextSupplier()`, `observationOnly()`, `combined()` |
 
 ### `io.casehub.agency.speech` (module: `casehub-agency-speech-api`)
