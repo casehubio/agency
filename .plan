@@ -1,18 +1,18 @@
 # Work Plan — issue-564-activate-quarkus-ext
 
 ## State
-branch: issue-564-activate-quarkus-ext
+branch: issue-596-cognition-adapter-builder
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#564
+covers: casehubio/agency#596
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
 
 ## Queue
-- [ ] casehubio/agency#564 — Issue #564 ← active
+- [ ] casehubio/agency#564 — Issue #564 ← done on issue-564-activate-quarkus-ext
   - [ ] Batch 1: casehubio/agency#564
     - [ ] Task 1: Task 1 (E15 E16) done
     - [ ] Task 2: Task 2 (E13) done
@@ -21,6 +21,6 @@ flyway-next-v: none
     - [ ] Task 5: Task 5 (E5 E24) done
     - [ ] Task 6: Task 6 (E6) done
     - [ ] Task 7: Task 7 (E23) done
-- [ ] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
+- [ ] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High) ← active
 - [ ] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med)
 - [ ] casehubio/agency#595 — Customize-annotation-runtime-support (S/Med)
