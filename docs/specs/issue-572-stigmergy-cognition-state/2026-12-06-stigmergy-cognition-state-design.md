@@ -141,6 +141,10 @@ Each finding gets a failing test first (TDD):
 | C24a | `MemoryHygieneCapabilityAreaTest` | `assess_neutralWhenInsufficientSamples` |
 | C24b | `MemoryHygieneProposalSourceTest` | `propose_usesAgentIdNotTenantIdForConflictKey` |
 
+## Sub-claims closed as not-a-bug
+
+- **C22 "empty observation batches still trigger an action LLM call"** — `shouldEmit()` returns `false` for empty buffers (line 29). The action summariser is never reached with an empty batch. Closed.
+
 ## Implementation Order
 
 1. C20 (dispatcher) — independent, no cross-dependencies
