@@ -16,7 +16,8 @@ public class CognitiveEvolutionAdapter {
     private final DriveOrchestrator drives;
     private final @Nullable MoodOrchestrator mood;
     private final CognitiveEvolutionConfig config;
-    private final CircuitBreakerMoodMapper cbMapper = new CircuitBreakerMoodMapper();
+    private final java.util.concurrent.ConcurrentHashMap<String, CircuitBreakerMoodMapper> cbMappers =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     public CognitiveEvolutionAdapter(EvolutionTickBridge bridge,
                                      DriveOrchestrator drives,
@@ -35,7 +36,8 @@ public class CognitiveEvolutionAdapter {
         try {
             var trace = bridge.tick();
             if (config.circuitBreakerMoodEnabled() && mood != null) {
-                for (var signal : cbMapper.map(trace)) {
+                var mapper = cbMappers.computeIfAbsent(agentId, k -> new CircuitBreakerMoodMapper());
+                for (var signal : mapper.map(trace)) {
                     mood.record(signal, agentId, tenantId);
                 }
             }
