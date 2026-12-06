@@ -368,25 +368,12 @@ public class AgencyAutoConfiguration {
                             .orElse(io.casehub.neocortex.cognitive.PadProjection.NEUTRAL),
                     java.time.Clock.systemUTC());
             core.configureCognitiveGoalOrchestrator(cognitiveGoals);
-            var cgo = cognitiveGoals;
-            var driveGoalOrch = goalProposalOrchestrator.orElse(null);
-            core.chainSectionCustomizer(sections -> {
-                var result = new java.util.ArrayList<>(sections);
-                for (int i = 0; i < result.size(); i++) {
-                    if (result.get(i) instanceof io.casehub.neocortex.cognition.prompt.EmergentGoalPromptSection) {
-                        result.set(i, new io.casehub.neocortex.cognition.prompt.EmergentGoalPromptSection(
-                                driveGoalOrch, cgo, cognitiveGoalConfig));
-                        return result;
-                    }
-                }
-                result.add(new io.casehub.neocortex.cognition.prompt.EmergentGoalPromptSection(
-                        driveGoalOrch, cgo, cognitiveGoalConfig));
-                return result;
-            });
         }
 
-        return new io.casehub.agency.social.cognition.CognitionAvatarAdapter(
-                core, agentRegistry.orElse(null), cognitiveGoals);
+        return new io.casehub.agency.social.cognition.CognitionAvatarAdapterBuilder(core)
+                .agentRegistry(agentRegistry.orElse(null))
+                .cognitiveGoals(cognitiveGoals, goalProposalOrchestrator.orElse(null), cognitiveGoalConfig)
+                .build();
     }
 
     // ── Goal ──

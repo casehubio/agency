@@ -63,7 +63,6 @@ import io.casehub.neocortex.cognition.narrative.NarrativeContentSummariser;
 import io.casehub.neocortex.cognition.narrative.NarrativeMemory;
 import io.casehub.neocortex.cognition.narrative.NarrativeOrchestrator;
 import io.casehub.neocortex.cognition.narrative.NarrativePipeline;
-import io.casehub.neocortex.cognition.prompt.EmergentGoalPromptSection;
 import io.casehub.neocortex.cognition.strategy.StrategyLearningConfig;
 import io.casehub.neocortex.cognition.strategy.StrategyLearningOrchestrator;
 import io.casehub.neocortex.cognition.strategy.StrategyMemory;
@@ -336,23 +335,10 @@ public class AgencyBeans {
             CognitiveGoalConfig cognitiveGoalConfig,
             Instance<io.casehub.neocortex.cognition.goal.CognitiveGoalOrchestrator> cgoInstance) {
         var core = coreFactory.create(io.casehub.neocortex.cognition.core.CognitionConfig.all());
-
-        var cgo = nullableFrom(cgoInstance);
-        if (cgo != null) {
-            core.chainSectionCustomizer(sections -> {
-                var result = new java.util.ArrayList<>(sections);
-                for (int i = 0; i < result.size(); i++) {
-                    if (result.get(i) instanceof EmergentGoalPromptSection) {
-                        result.set(i, new EmergentGoalPromptSection(goalProposal, cgo, cognitiveGoalConfig));
-                        return result;
-                    }
-                }
-                result.add(new EmergentGoalPromptSection(goalProposal, cgo, cognitiveGoalConfig));
-                return result;
-            });
-        }
-
-        return new CognitionAvatarAdapter(core, nullableFrom(agentRegistryInstance), cgo);
+        return new io.casehub.agency.social.cognition.CognitionAvatarAdapterBuilder(core)
+                .agentRegistry(nullableFrom(agentRegistryInstance))
+                .cognitiveGoals(nullableFrom(cgoInstance), goalProposal, cognitiveGoalConfig)
+                .build();
     }
 
     // ── Goal ──
