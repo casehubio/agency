@@ -1,12 +1,12 @@
 # Work Plan — issue-564-activate-quarkus-ext
 
 ## State
-branch: issue-598-activate-spring-integ
+branch: 
 state: scaffolded
 project-sha: 
 date: 
 issue-repo: casehubio/agency
-covers: casehubio/agency#598
+covers: 
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
@@ -29,4 +29,4 @@ flyway-next-v: none
     - [x] Task 2: PatternModelCompiler customizer overload
   - [x] Batch 2: Wiring
     - [x] Task 3: CustomizeAnnotationStep and descriptor and recorder
-- [ ] casehubio/agency#598 — Activate-Spring-integration-test (S/Med) ← active
+- [ ] casehubio/agency#598 — Activate-Spring-integration-test (S/Med) ← done on issue-598-activate-spring-integ
