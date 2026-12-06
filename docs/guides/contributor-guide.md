@@ -47,6 +47,17 @@ Tests for agency-core live in `agency-core/src/test/java`, mirroring the source 
 - `summarisation/examples/multiagent/` -- multi-agent observation pipeline with partitioned observation service
 - `agentic/decomposition/examples/incident/` -- HTN hybrid decomposition for incident response
 
+### Deployment module structure
+
+Each Quarkus deployment module follows the same pattern:
+
+1. **Runtime module** has `META-INF/quarkus-extension.properties` pointing to the deployment artifact
+2. **Deployment module** has an `*Processor` class with `@BuildStep` methods
+3. Each processor registers a `FeatureBuildItem` for Quarkus feature tracking
+4. Build items carry scanned data between steps; recorders produce `RuntimeValue<T>` for synthetic beans
+
+The annotation front end (`annotations/deployment`) scans `@Supervisor`, `@Debate` etc. from the Jandex index via `PatternAnnotationStep`, validates governance annotations via `GovernanceAnnotationStep`, and compiles each `PatternDescriptor` to an `ExecutionModel` synthetic bean using `PatternModelCompiler`. The recorder returns `RuntimeValue<ExecutionModel>` and runs at `STATIC_INIT` — no CDI container needed for compilation.
+
 ### Build notes
 - **Stale MVEL build output.** `target/generated-classes/mvel/lambda-registry.dat` written by an older mvel3 makes `summarisation-yaml` and `agentic-yaml` tests fail with "Unsupported lambda-registry format.version: 2 (expected 3)". Run `mvn clean` on the module.
 - **mvel3 version.** `casehub-parent` manages the mvel3 version for the whole platform. Do not pin it in this repo.

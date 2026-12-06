@@ -621,6 +621,19 @@ PatternModel model = PatternModels.debate()
 ExecutionModel<?> em = new PatternModelCompiler(null).compile(model, resolver);
 ```
 
+**Or declare via annotations (auto-discovered by the Quarkus deployment extension):**
+```java
+interface IncidentTriage {
+    @Supervisor(maxIterations = 15)
+    @OversightGate(MyClassifier.class)
+    String triage(
+            @Agent(name = "triage", systemPrompt = "Triage the incident") AgentRef triageAgent,
+            @Agent(name = "forensics", systemPrompt = "Analyse root cause") AgentRef forensicsAgent,
+            String incidentReport);
+}
+```
+The annotation deployment extension scans the Jandex index at build time, compiles each annotated method to `PatternModel` via `PatternDescriptorMapper`, and registers the resulting `ExecutionModel` as a named `@Singleton` synthetic bean. Governance annotations (`@OversightGate`, `@TrustRouted`, `@CbrRouted`, `@Attestation`) are validated in a separate build step.
+
 ### Pipeline Composition (avatar-yaml)
 
 The `pipeline:` section in `avatar.yaml` lets you compose text-processing steps at three insertion points in the speech pipeline. Steps implement `TextFilter` from `connectors-voice-spi` and are resolved by name via `TextFilterRegistry`.
@@ -878,14 +891,18 @@ Protocol playbooks execute as `ChannelProtocol` implementations via the playbook
 
 ## Configuration
 
-No runtime configuration -- agency is a pure library, not a Quarkus extension. All configuration happens via code (SPI implementations, CDI beans).
+Agency includes four Quarkus deployment extensions (`annotations-deployment`, `agentic-yaml-deployment`, `summarisation-yaml-deployment`, `speech-deployment`) with `quarkus-extension.properties`. Each extension registers a `FeatureBuildItem` and discovers resources automatically at build time. The annotation extension scans the Jandex index for `@Supervisor`, `@Debate`, `@Voting` etc. and compiles them to `ExecutionModel` synthetic beans via `PatternModelCompiler`.
 
-**CDI indexing:** agency does not include a Jandex index. Consumers that need agency's CDI beans (routing strategies, channel summarisers) must opt in:
+**CDI indexing:** `casehub-agency` is Jandex-indexed — Quarkus discovers `AgencyBeans` producers automatically. `casehub-agency-core` is NOT indexed (framework-neutral). Consumers that need agency-core's CDI beans must opt in:
 ```properties
-quarkus.index-dependency.casehub-agency.group-id=io.casehub
-quarkus.index-dependency.casehub-agency.artifact-id=casehub-agency
+quarkus.index-dependency.casehub-agency-core.group-id=io.casehub
+quarkus.index-dependency.casehub-agency-core.artifact-id=casehub-agency-core
 ```
 Consumers that only use agency's pure types (records, sealed interfaces, plain classes) need no configuration.
+
+**CDI ambiguity:** `AgencyBeans` and `EngineAdapterBeans` fail fast on ambiguous CDI resolution. If a consumer provides a bean that clashes with an `@DefaultBean` producer, the deployment fails immediately with `IllegalStateException` naming the ambiguous type. Use `@DefaultBean` or explicit qualifiers to resolve.
+
+**Spring overrides:** `AgencyAutoConfiguration` keys `@ConditionalOnMissingBean` on SPI interfaces (e.g. `CbrOutcomeWeights.class`), not concrete default types. Consumer beans that implement the SPI interface override the default without ambiguity.
 
 **Social cognition:** Config types, prompt sections, default bean producers, situational context SPIs (`SubjectResolver`, `InteractionMapper`, `NormFilter`), `CognitiveAttentionMediator`, and `GoalProposalOrchestrator` now live in `casehub-neocortex-cognition`. Agency retains only the `CognitionAvatarAdapter` bridge (see `io.casehub.agency.social.cognition` above) and the cognitive evolution ticker.
 
