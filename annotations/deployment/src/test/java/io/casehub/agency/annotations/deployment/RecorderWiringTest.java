@@ -29,7 +29,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model).isNotNull();
         assertThat(model.patternType()).isEqualTo(PatternType.DEBATE);
@@ -49,7 +49,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.DEBATE, attrs, participants, "review", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.termination()).isInstanceOf(MaxIterationsTermination.class);
     }
@@ -63,7 +63,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.SUPERVISOR, attrs, participants, "triage", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.SUPERVISOR);
         assertThat(model.task()).isEqualTo("triage");
@@ -80,7 +80,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.SEQUENCE, Map.of(), participants, "pipeline", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.SEQUENCE);
         assertThat(model.routing()).isInstanceOf(SequentialRouting.class);
@@ -97,7 +97,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.LOOP, attrs, participants, "retry", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.LOOP);
         assertThat(model.termination()).isInstanceOf(MaxIterationsTermination.class);
@@ -112,7 +112,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.PARALLEL, Map.of(), participants, "fanout", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.PARALLEL);
         assertThat(model.candidateSupplier().get()).hasSize(2);
@@ -127,7 +127,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.VOTING, Map.of(), participants, "consensus", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.VOTING);
         assertThat(model.candidateSupplier().get()).hasSize(2);
@@ -141,7 +141,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.HTN, Map.of(), participants, "planner", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.HTN);
     }
@@ -154,7 +154,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.CONDITIONAL, Map.of(), participants, "router", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.CONDITIONAL);
         assertThat(model.candidateSupplier().get()).hasSize(1);
@@ -168,7 +168,7 @@ class RecorderWiringTest {
         );
         var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 10), participants, "triage", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
         var candidates = model.candidateSupplier().get();
 
         assertThat(candidates.get(0).ref()).isInstanceOf(AgentRef.ExternalAgent.class);
@@ -180,7 +180,7 @@ class RecorderWiringTest {
         var recorder = new AgencyAnnotationsRecorder();
         var desc = new PatternDescriptor(PatternType.SUPERVISOR, Map.<String, Object>of("maxIterations", 5), List.of(new PatternDescriptor.AgentParticipant("a", "a", "prompt", "", false)), "myCustomName", null);
 
-        var model = recorder.createExecutionModel(desc).get();
+        var model = recorder.createExecutionModel(desc).getValue();
 
         assertThat(model.task()).isEqualTo("myCustomName");
     }

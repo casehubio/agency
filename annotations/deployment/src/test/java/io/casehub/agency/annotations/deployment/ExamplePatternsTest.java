@@ -189,7 +189,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(IncidentTriage.class);
         var desc = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                .createExecutionModel(desc).get();
+                .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.SUPERVISOR);
         assertThat(model.candidateSupplier().get()).hasSize(3);
@@ -214,7 +214,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(ContainmentDebate.class);
         var desc = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                .createExecutionModel(desc).get();
+                .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.DEBATE);
         assertThat(model.termination()).isInstanceOf(io.casehub.agency.orchestration.termination.JudgeConvergence.class);
@@ -268,7 +268,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(WildfireDeployment.class);
         var desc = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                .createExecutionModel(desc).get();
+                .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.HTN);
         assertThat(model.candidateSupplier().get()).hasSize(1);
@@ -288,7 +288,7 @@ class ExamplePatternsTest {
         assertThat(governance).hasSize(2);
 
         for (var desc : patterns) {
-            var model = recorder.createExecutionModel(desc).get();
+            var model = recorder.createExecutionModel(desc).getValue();
             assertThat(model).isNotNull();
             assertThat(model.patternType()).isEqualTo(desc.patternType());
             assertThat(model.candidateSupplier().get()).isNotEmpty();
@@ -314,7 +314,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(IncidentSequence.class);
         var   desc  = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                            .createExecutionModel(desc).get();
+                            .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.SEQUENCE);
         assertThat(model.routing()).isInstanceOf(io.casehub.agency.orchestration.routing.SequentialRouting.class);
@@ -338,7 +338,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(WildfireParallelAssessment.class);
         var   desc  = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                            .createExecutionModel(desc).get();
+                            .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.PARALLEL);
         assertThat(model.candidateSupplier().get()).hasSize(3);
@@ -362,7 +362,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(AircraftInspectionLoop.class);
         var   desc  = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                            .createExecutionModel(desc).get();
+                            .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.LOOP);
         assertThat(model.termination()).isInstanceOf(io.casehub.agency.orchestration.termination.MaxIterationsTermination.class);
@@ -385,7 +385,7 @@ class ExamplePatternsTest {
         Index index = indexClasses(IncidentConditionalRouting.class);
         var   desc  = new PatternAnnotationStep().scan(index).get(0);
         var model = new io.casehub.agency.annotations.runtime.AgencyAnnotationsRecorder()
-                            .createExecutionModel(desc).get();
+                            .createExecutionModel(desc).getValue();
 
         assertThat(model.patternType()).isEqualTo(PatternType.CONDITIONAL);
         assertThat(model.routing()).isInstanceOf(FirstMatchRouting.class);
