@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.spec.world.*;
+import io.casehub.agency.agentic.yaml.spec.world.*;
 import io.casehub.agency.perception.observation.affordance.*;
 import org.jspecify.annotations.Nullable;
 

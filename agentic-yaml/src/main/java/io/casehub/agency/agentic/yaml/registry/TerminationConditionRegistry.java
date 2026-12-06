@@ -1,9 +1,9 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
 import io.casehub.agency.orchestration.termination.GoalReached;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
-import io.casehub.agency.core.yaml.spec.TerminationSpec;
+import io.casehub.agency.agentic.yaml.spec.TerminationSpec;
 import io.casehub.agency.deliberation.conversation.orchestration.AllAgreedTermination;
 import io.casehub.agency.deliberation.conversation.orchestration.ContestedEscalation;
 import io.casehub.agency.deliberation.conversation.orchestration.SupervisorTermination;

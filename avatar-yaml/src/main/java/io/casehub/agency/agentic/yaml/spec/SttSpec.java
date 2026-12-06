@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 public record SttSpec(String type,
                       @com.fasterxml.jackson.annotation.JsonProperty("endpointDetection")

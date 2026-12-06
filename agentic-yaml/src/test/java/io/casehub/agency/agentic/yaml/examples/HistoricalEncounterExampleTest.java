@@ -1,16 +1,16 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import io.casehub.agency.deliberation.judgment.JudgmentPolicy;
 import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.agency.orchestration.routing.RoundRobinRouting;
 import io.casehub.neocortex.cognition.drive.DriveAxis;
 import io.casehub.neocortex.cognition.personality.DispositionEvolutionConfig;
-import io.casehub.agency.core.yaml.compiler.CompiledWorld;
-import io.casehub.agency.core.yaml.spec.JointIntentionSpec;
+import io.casehub.agency.agentic.yaml.compiler.CompiledWorld;
+import io.casehub.agency.agentic.yaml.spec.JointIntentionSpec;
 import io.casehub.agency.deliberation.conversation.orchestration.RoundRobinTurnPolicy;
-import io.casehub.agency.core.yaml.registry.ConvergencePolicyRegistry;
-import io.casehub.agency.core.yaml.registry.EpistemicRuleRegistry;
-import io.casehub.agency.core.yaml.registry.TurnPolicyRegistry;
+import io.casehub.agency.agentic.yaml.registry.ConvergencePolicyRegistry;
+import io.casehub.agency.agentic.yaml.registry.EpistemicRuleRegistry;
+import io.casehub.agency.agentic.yaml.registry.TurnPolicyRegistry;
 import io.casehub.agency.perception.observation.affordance.AffordanceRenderer;
 import io.casehub.agency.perception.observation.affordance.AnnotatedSection;
 import io.casehub.agency.perception.observation.affordance.ObservationSection;
@@ -160,7 +160,7 @@ class HistoricalEncounterExampleTest extends ExampleTestBase {
 
     @Test
     void conversationSpecCompiles() throws IOException {
-        var spec = load(SCENARIO, "conversation.yaml", io.casehub.agency.core.yaml.spec.ConversationDefinition.class);
+        var spec = load(SCENARIO, "conversation.yaml", io.casehub.agency.agentic.yaml.spec.ConversationDefinition.class);
 
         assertThat(spec.turnPolicy()).isNotNull();
         var turnPolicy = new TurnPolicyRegistry().resolve(spec.turnPolicy());

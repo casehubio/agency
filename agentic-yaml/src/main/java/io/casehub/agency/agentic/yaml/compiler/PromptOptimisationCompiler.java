@@ -1,10 +1,10 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.registry.ConfidenceScorerRegistry;
-import io.casehub.agency.core.yaml.registry.PromptOptimiserRegistry;
-import io.casehub.agency.core.yaml.spec.PromptOptimisationDefinition;
-import io.casehub.agency.core.yaml.spec.PromptOptimisationPipelineSpec;
-import io.casehub.agency.core.yaml.spec.PromptSignatureSpec;
+import io.casehub.agency.agentic.yaml.registry.ConfidenceScorerRegistry;
+import io.casehub.agency.agentic.yaml.registry.PromptOptimiserRegistry;
+import io.casehub.agency.agentic.yaml.spec.PromptOptimisationDefinition;
+import io.casehub.agency.agentic.yaml.spec.PromptOptimisationPipelineSpec;
+import io.casehub.agency.agentic.yaml.spec.PromptSignatureSpec;
 import io.casehub.agency.optimisation.prompt.FewShotExample;
 import io.casehub.agency.optimisation.prompt.OptimiserConfig;
 import io.casehub.agency.optimisation.prompt.PromptSignature;

@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.agency.deliberation.negotiation.NegotiationProjection;

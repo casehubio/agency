@@ -1,16 +1,16 @@
 package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.spec.AgentRefSpec;
-import io.casehub.agency.core.yaml.spec.AggregationSpec;
-import io.casehub.agency.core.yaml.spec.ActivationSpec;
-import io.casehub.agency.core.yaml.spec.BranchSpec;
-import io.casehub.agency.core.yaml.spec.DecompositionSpec;
-import io.casehub.agency.core.yaml.spec.GovernanceSpec;
-import io.casehub.agency.core.yaml.spec.JudgmentSpec;
-import io.casehub.agency.core.yaml.spec.PatternDefinition;
-import io.casehub.agency.core.yaml.spec.RoutingSpec;
-import io.casehub.agency.core.yaml.spec.TaskNodeSpec;
-import io.casehub.agency.core.yaml.spec.TerminationSpec;
+import io.casehub.agency.agentic.yaml.spec.AgentRefSpec;
+import io.casehub.agency.agentic.yaml.spec.AggregationSpec;
+import io.casehub.agency.agentic.yaml.spec.ActivationSpec;
+import io.casehub.agency.agentic.yaml.spec.BranchSpec;
+import io.casehub.agency.agentic.yaml.spec.DecompositionSpec;
+import io.casehub.agency.agentic.yaml.spec.GovernanceSpec;
+import io.casehub.agency.agentic.yaml.spec.JudgmentSpec;
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
+import io.casehub.agency.agentic.yaml.spec.RoutingSpec;
+import io.casehub.agency.agentic.yaml.spec.TaskNodeSpec;
+import io.casehub.agency.agentic.yaml.spec.TerminationSpec;
 import io.casehub.agency.orchestration.model.ActivationModel;
 import io.casehub.agency.orchestration.model.AgentModel;
 import io.casehub.agency.orchestration.model.AggregationModel;

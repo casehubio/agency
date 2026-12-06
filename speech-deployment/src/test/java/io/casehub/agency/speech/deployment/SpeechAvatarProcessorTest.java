@@ -1,8 +1,8 @@
 package io.casehub.agency.speech.deployment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.agency.core.yaml.deployment.AvatarConfigBuildItem;
-import io.casehub.agency.core.yaml.spec.AvatarDefinition;
+import io.casehub.agency.agentic.yaml.deployment.AvatarConfigBuildItem;
+import io.casehub.agency.agentic.yaml.spec.AvatarDefinition;
 import io.casehub.yaml.jackson.YamlMappers;
 import org.junit.jupiter.api.Test;
 

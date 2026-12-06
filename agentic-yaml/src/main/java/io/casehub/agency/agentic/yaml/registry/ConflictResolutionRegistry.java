@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
-import io.casehub.agency.core.yaml.spec.ConflictResolutionSpec;
+import io.casehub.agency.agentic.yaml.spec.ConflictResolutionSpec;
 import io.casehub.agency.deliberation.normative.ConflictResolutionStrategy;
 import io.casehub.agency.deliberation.normative.EscalationResolution;
 import io.casehub.agency.deliberation.normative.MostRestrictiveResolution;

@@ -1,19 +1,19 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.core.RoutingCandidate;
-import io.casehub.agency.core.yaml.registry.ActivationRuleRegistry;
-import io.casehub.agency.core.yaml.registry.AggregationStrategyRegistry;
-import io.casehub.agency.core.yaml.registry.CallerStrategyRegistry;
-import io.casehub.agency.core.yaml.registry.DecompositionStrategyRegistry;
-import io.casehub.agency.core.yaml.registry.JudgmentTriggerRegistry;
-import io.casehub.agency.core.yaml.registry.RoutingStrategyRegistry;
-import io.casehub.agency.core.yaml.registry.TerminationConditionRegistry;
-import io.casehub.agency.core.yaml.spec.AgentRefSpec;
-import io.casehub.agency.core.yaml.spec.JudgmentSpec;
-import io.casehub.agency.core.yaml.spec.TerminationSpec;
+import io.casehub.agency.agentic.yaml.registry.ActivationRuleRegistry;
+import io.casehub.agency.agentic.yaml.registry.AggregationStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.CallerStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.DecompositionStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.JudgmentTriggerRegistry;
+import io.casehub.agency.agentic.yaml.registry.RoutingStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.TerminationConditionRegistry;
+import io.casehub.agency.agentic.yaml.spec.AgentRefSpec;
+import io.casehub.agency.agentic.yaml.spec.JudgmentSpec;
+import io.casehub.agency.agentic.yaml.spec.TerminationSpec;
 import io.casehub.agency.deliberation.judgment.DirectJudgmentDispatcher;
 import io.casehub.agency.deliberation.judgment.JudgmentPhase;
 import io.casehub.agency.deliberation.judgment.JudgmentPolicy;
@@ -54,8 +54,8 @@ public class PatternCompiler {
     private final DecompositionStrategyRegistry decompositionRegistry = new DecompositionStrategyRegistry();
     private final JudgmentTriggerRegistry judgmentTriggerRegistry = new JudgmentTriggerRegistry();
     private final CallerStrategyRegistry callerStrategyRegistry = new CallerStrategyRegistry();
-    private final io.casehub.agency.core.yaml.registry.DecisionScopeSpecRegistry scopeRegistry = new io.casehub.agency.core.yaml.registry.DecisionScopeSpecRegistry();
-    private final io.casehub.agency.core.yaml.registry.CommunicationModeSpecRegistry communicationRegistry = new io.casehub.agency.core.yaml.registry.CommunicationModeSpecRegistry();
+    private final io.casehub.agency.agentic.yaml.registry.DecisionScopeSpecRegistry scopeRegistry = new io.casehub.agency.agentic.yaml.registry.DecisionScopeSpecRegistry();
+    private final io.casehub.agency.agentic.yaml.registry.CommunicationModeSpecRegistry communicationRegistry = new io.casehub.agency.agentic.yaml.registry.CommunicationModeSpecRegistry();
 
 
     private final @Nullable ExpressionEngine expressionEngine;
@@ -72,7 +72,7 @@ public class PatternCompiler {
     }
 
     @SuppressWarnings("unchecked")
-    public <T> ExecutionModel<T> compile(io.casehub.agency.core.yaml.spec.PatternDefinition spec) {
+    public <T> ExecutionModel<T> compile(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec) {
         var agents = buildCandidates(spec.agents());
         var patternType = resolvePatternType(spec);
 
@@ -116,34 +116,34 @@ public class PatternCompiler {
                 .build();
     }
 
-    private PatternType resolvePatternType(io.casehub.agency.core.yaml.spec.PatternDefinition spec) {
+    private PatternType resolvePatternType(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec) {
         return switch (spec) {
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Supervisor s -> PatternType.SUPERVISOR;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Debate d -> PatternType.DEBATE;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Loop l -> PatternType.LOOP;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Parallel p -> PatternType.PARALLEL;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Voting v -> PatternType.VOTING;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Conditional c -> PatternType.CONDITIONAL;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Sequence s -> PatternType.SEQUENCE;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Htn h -> PatternType.HTN;
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Swarm s -> PatternType.SWARM;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Supervisor s -> PatternType.SUPERVISOR;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Debate d -> PatternType.DEBATE;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Loop l -> PatternType.LOOP;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Parallel p -> PatternType.PARALLEL;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Voting v -> PatternType.VOTING;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Conditional c -> PatternType.CONDITIONAL;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Sequence s -> PatternType.SEQUENCE;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Htn h -> PatternType.HTN;
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Swarm s -> PatternType.SWARM;
         };
     }
 
-    private RoutingStrategy<?> resolveRouting(io.casehub.agency.core.yaml.spec.PatternDefinition spec) {
+    private RoutingStrategy<?> resolveRouting(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec) {
         if (spec.routing() != null) {
             return routingRegistry.resolve(spec.routing(), expressionEngine);
         }
         return switch (spec) {
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Parallel p -> new SelectAllRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Voting v -> new SelectAllRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Sequence s -> new SequentialRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Conditional c -> new FirstMatchRouting<>(candidate -> true);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Supervisor s -> new FirstMatchRouting<>(candidate -> true);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Debate d -> new RoundRobinRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Loop l -> new RoundRobinRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Htn h -> new SequentialRouting<>();
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Swarm s -> {
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Parallel p -> new SelectAllRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Voting v -> new SelectAllRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Sequence s -> new SequentialRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Conditional c -> new FirstMatchRouting<>(candidate -> true);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Supervisor s -> new FirstMatchRouting<>(candidate -> true);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Debate d -> new RoundRobinRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Loop l -> new RoundRobinRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Htn h -> new SequentialRouting<>();
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Swarm s -> {
                 if (agentProvider == null) throw new UnsupportedOperationException("Swarm routing requires AgentProvider — use PatternCompiler(expressionEngine, agentProvider) or Patterns.swarm()");
                 var expConfig = s.experience() != null
                         ? new io.casehub.agency.orchestration.swarm.ExperienceReplayConfig(s.experience().maxTraces(), s.experience().minSimilarity())
@@ -160,7 +160,7 @@ public class PatternCompiler {
         };
     }
 
-    private TerminationCondition<?> resolveTermination(io.casehub.agency.core.yaml.spec.PatternDefinition spec,
+    private TerminationCondition<?> resolveTermination(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec,
                                                        List<RoutingCandidate> agents) {
         if (spec.termination() != null && !spec.termination().isEmpty()) {
             if (spec.termination().size() == 1) {
@@ -176,15 +176,15 @@ public class PatternCompiler {
             return composite;
         }
         return switch (spec) {
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Debate d -> new MaxIterationsTermination<>(d.maxRounds());
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Loop l -> new MaxIterationsTermination<>(l.maxIterations());
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Supervisor s -> new MaxIterationsTermination<>(10);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Parallel p -> new MaxIterationsTermination<>(1);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Voting v -> new MaxIterationsTermination<>(1);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Conditional c -> new MaxIterationsTermination<>(1);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Sequence s -> new MaxIterationsTermination<>(agents.size());
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Htn h -> new MaxIterationsTermination<>(1);
-            case io.casehub.agency.core.yaml.spec.PatternDefinition.Swarm s -> new MaxIterationsTermination<>(20);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Debate d -> new MaxIterationsTermination<>(d.maxRounds());
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Loop l -> new MaxIterationsTermination<>(l.maxIterations());
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Supervisor s -> new MaxIterationsTermination<>(10);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Parallel p -> new MaxIterationsTermination<>(1);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Voting v -> new MaxIterationsTermination<>(1);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Conditional c -> new MaxIterationsTermination<>(1);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Sequence s -> new MaxIterationsTermination<>(agents.size());
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Htn h -> new MaxIterationsTermination<>(1);
+            case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Swarm s -> new MaxIterationsTermination<>(20);
         };
     }
 
@@ -196,7 +196,7 @@ public class PatternCompiler {
         return terminationRegistry.resolve(ts, expressionEngine);
     }
 
-    private AggregationStrategy<?> resolveAggregation(io.casehub.agency.core.yaml.spec.PatternDefinition spec, PatternType type) {
+    private AggregationStrategy<?> resolveAggregation(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec, PatternType type) {
         if (spec.aggregation() != null) {
             return aggregationRegistry.resolve(spec.aggregation());
         }
@@ -208,14 +208,14 @@ public class PatternCompiler {
         };
     }
 
-    private ActivationRule<?> resolveActivation(io.casehub.agency.core.yaml.spec.PatternDefinition spec) {
+    private ActivationRule<?> resolveActivation(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec) {
         if (spec.activation() != null) {
             return activationRegistry.resolve(spec.activation());
         }
         return new OnExplicitDispatch<>();
     }
 
-    private DecompositionStrategy<?> resolveDecomposition(io.casehub.agency.core.yaml.spec.PatternDefinition spec) {
+    private DecompositionStrategy<?> resolveDecomposition(io.casehub.agency.agentic.yaml.spec.PatternDefinition spec) {
         if (spec.decomposition() != null) {
             return decompositionRegistry.resolve(spec.decomposition(), expressionEngine);
         }
@@ -258,11 +258,11 @@ public class PatternCompiler {
     }
 
 
-    public io.casehub.api.model.coordination.DecisionScope resolveScope(io.casehub.agency.core.yaml.spec.DecisionScopeSpec spec) {
+    public io.casehub.api.model.coordination.DecisionScope resolveScope(io.casehub.agency.agentic.yaml.spec.DecisionScopeSpec spec) {
         return scopeRegistry.resolve(spec);
     }
 
-    public io.casehub.api.model.coordination.CommunicationMode resolveCommunication(io.casehub.agency.core.yaml.spec.CommunicationModeSpec spec) {
+    public io.casehub.api.model.coordination.CommunicationMode resolveCommunication(io.casehub.agency.agentic.yaml.spec.CommunicationModeSpec spec) {
         return communicationRegistry.resolve(spec);
     }
 

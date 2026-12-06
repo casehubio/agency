@@ -1,6 +1,6 @@
 package io.casehub.agency.agentic.yaml.topology;
 
-import io.casehub.agency.core.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.agency.orchestration.multiswarm.DomainConsistencyChecker;
 import io.casehub.agency.orchestration.multiswarm.MultiSwarmTopology;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;

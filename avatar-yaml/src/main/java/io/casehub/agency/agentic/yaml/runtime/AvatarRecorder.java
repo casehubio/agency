@@ -1,8 +1,8 @@
-package io.casehub.agency.core.yaml.runtime;
+package io.casehub.agency.agentic.yaml.runtime;
 
-import io.casehub.agency.core.yaml.compiler.AvatarCompiler;
-import io.casehub.agency.core.yaml.compiler.CompiledAvatar;
-import io.casehub.agency.core.yaml.spec.AvatarDefinition;
+import io.casehub.agency.agentic.yaml.compiler.AvatarCompiler;
+import io.casehub.agency.agentic.yaml.compiler.CompiledAvatar;
+import io.casehub.agency.agentic.yaml.spec.AvatarDefinition;
 import io.casehub.agency.speech.CorrectionHooks;
 import io.casehub.agency.speech.TtsModelRegistry;
 import io.casehub.connectors.voice.spi.CleanupConfig;
@@ -68,11 +68,11 @@ public class AvatarRecorder {
         return new RuntimeValue<>(compiled.getValue().cleanupConfig());
     }
 
-    public RuntimeValue<io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline> extractPipeline(
+    public RuntimeValue<io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline> extractPipeline(
             RuntimeValue<CompiledAvatar> compiled) {
         var pipeline = compiled.getValue().pipeline();
         return new RuntimeValue<>(pipeline != null
-                                  ? pipeline : io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline.EMPTY);
+                                  ? pipeline : io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline.EMPTY);
     }
 
 

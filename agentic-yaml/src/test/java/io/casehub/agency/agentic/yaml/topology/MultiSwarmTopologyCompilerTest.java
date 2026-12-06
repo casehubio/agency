@@ -3,8 +3,8 @@ package io.casehub.agency.agentic.yaml.topology;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import io.casehub.agency.core.yaml.spec.MultiSwarmCoordinationSpec;
-import io.casehub.agency.core.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.MultiSwarmCoordinationSpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.api.model.coordination.SwarmDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;

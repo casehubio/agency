@@ -1,8 +1,8 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
-import io.casehub.agency.core.yaml.compiler.CompiledWorld;
+import io.casehub.agency.agentic.yaml.compiler.CompiledWorld;
 import io.casehub.agency.perception.observation.affordance.AnnotatedSection;
 import org.junit.jupiter.api.Test;
 

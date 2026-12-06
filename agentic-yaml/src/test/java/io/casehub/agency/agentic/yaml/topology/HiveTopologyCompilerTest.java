@@ -2,8 +2,8 @@ package io.casehub.agency.agentic.yaml.topology;
 
 import io.casehub.agency.orchestration.topology.OrchestrationPatternType;
 import io.casehub.api.model.coordination.StructuralRole;
-import io.casehub.agency.core.yaml.spec.TopologySpec;
-import io.casehub.agency.core.yaml.spec.TopologySpec.RolePolicySpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec.RolePolicySpec;
 import io.casehub.eidos.org.api.PolicyKind;
 import io.casehub.platform.agent.AgentProvider;
 import org.junit.jupiter.api.Test;

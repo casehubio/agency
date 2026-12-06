@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.llm;
+package io.casehub.agency.agentic.yaml.llm;
 
 import io.casehub.neocortex.cognition.core.CognitionCore;
 import io.casehub.neocortex.cognition.mentalmodel.MentalModelOrchestrator;
@@ -30,7 +30,7 @@ import io.casehub.neocortex.cognition.narrative.NarrativeOrchestrator;
 import io.casehub.neocortex.cognition.narrative.NarrativeScope;
 import io.casehub.neocortex.cognition.narrative.NarrativeState;
 import io.casehub.neocortex.memory.cbr.CbrRecordStore;
-import io.casehub.agency.core.yaml.compiler.CompiledCognition;
+import io.casehub.agency.agentic.yaml.compiler.CompiledCognition;
 import io.casehub.neocortex.cognition.memory.ArousalScorer;
 import io.casehub.neocortex.cognition.memory.CompositeConfidenceScorer;
 import io.casehub.neocortex.cognition.memory.MemoryHygieneOrchestratorImpl;

@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
 
@@ -9,7 +9,7 @@ import io.casehub.agency.orchestration.routing.RoundRobinRouting;
 import io.casehub.agency.orchestration.routing.RoutingStrategy;
 import io.casehub.agency.orchestration.routing.SelectAllRouting;
 import io.casehub.agency.orchestration.routing.SequentialRouting;
-import io.casehub.agency.core.yaml.spec.RoutingSpec;
+import io.casehub.agency.agentic.yaml.spec.RoutingSpec;
 import io.casehub.platform.api.expression.ExpressionEngine;
 import org.jspecify.annotations.Nullable;
 

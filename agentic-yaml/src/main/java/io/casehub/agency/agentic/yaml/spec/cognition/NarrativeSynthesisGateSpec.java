@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec.cognition;
+package io.casehub.agency.agentic.yaml.spec.cognition;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import org.jspecify.annotations.Nullable;

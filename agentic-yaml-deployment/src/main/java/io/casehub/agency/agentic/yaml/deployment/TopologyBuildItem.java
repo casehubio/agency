@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.deployment;
+package io.casehub.agency.agentic.yaml.deployment;
 
-import io.casehub.agency.core.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.quarkus.builder.item.SimpleBuildItem;
 
 import java.util.List;

@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
-import io.casehub.agency.core.yaml.spec.KokoroConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.KokoroConfigSpec;
 import io.casehub.connectors.voice.sherpa.KokoroConfig;
 
 import java.nio.file.Path;

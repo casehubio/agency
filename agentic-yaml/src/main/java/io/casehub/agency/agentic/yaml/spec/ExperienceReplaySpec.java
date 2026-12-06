@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 public record ExperienceReplaySpec(@JsonAlias("max-traces") int maxTraces, @JsonAlias("min-similarity") double minSimilarity) {

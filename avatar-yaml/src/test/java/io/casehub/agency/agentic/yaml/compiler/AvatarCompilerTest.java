@@ -1,12 +1,12 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.spec.AvatarDefinition;
-import io.casehub.agency.core.yaml.spec.CleanupConfigSpec;
-import io.casehub.agency.core.yaml.spec.LipSyncMode;
-import io.casehub.agency.core.yaml.spec.SttSpec;
-import io.casehub.agency.core.yaml.spec.TtsEngineSpec;
-import io.casehub.agency.core.yaml.spec.TtsSpec;
-import io.casehub.agency.core.yaml.spec.TtsVoiceSpec;
+import io.casehub.agency.agentic.yaml.spec.AvatarDefinition;
+import io.casehub.agency.agentic.yaml.spec.CleanupConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.LipSyncMode;
+import io.casehub.agency.agentic.yaml.spec.SttSpec;
+import io.casehub.agency.agentic.yaml.spec.TtsEngineSpec;
+import io.casehub.agency.agentic.yaml.spec.TtsSpec;
+import io.casehub.agency.agentic.yaml.spec.TtsVoiceSpec;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 

@@ -1,16 +1,16 @@
-package io.casehub.agency.core.yaml.deployment;
+package io.casehub.agency.agentic.yaml.deployment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.casehub.agency.agentic.yaml.topology.HiveTopologyCompiler;
-import io.casehub.agency.core.yaml.runtime.AgencySpecsBean;
-import io.casehub.agency.core.yaml.runtime.AgencySpecsResource;
-import io.casehub.agency.core.yaml.runtime.AgenticRecorder;
-import io.casehub.agency.core.yaml.spec.PatternDefinition;
-import io.casehub.agency.core.yaml.spec.TopologySpec;
-import io.casehub.agency.core.yaml.spec.world.WorldDefinition;
+import io.casehub.agency.agentic.yaml.runtime.AgencySpecsBean;
+import io.casehub.agency.agentic.yaml.runtime.AgencySpecsResource;
+import io.casehub.agency.agentic.yaml.runtime.AgenticRecorder;
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.world.WorldDefinition;
 import io.casehub.yaml.jackson.YamlMappers;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
@@ -56,7 +56,7 @@ public class AgenticYamlProcessor {
 
     @BuildStep
     AgenticPatternsBuildItem discoverAndValidatePatterns() throws IOException {
-        var              patterns  = new ArrayList<io.casehub.agency.core.yaml.spec.PatternDefinition>();
+        var              patterns  = new ArrayList<io.casehub.agency.agentic.yaml.spec.PatternDefinition>();
         ClassLoader      cl        = Thread.currentThread().getContextClassLoader();
         Enumeration<URL> resources = cl.getResources(AGENTIC_YAML_PATH);
 
@@ -73,7 +73,7 @@ public class AgenticYamlProcessor {
                                  })
                                  .forEach(f -> {
                                      try (InputStream in = Files.newInputStream(f)) {
-                                         var spec = YAML.readValue(in, io.casehub.agency.core.yaml.spec.PatternDefinition.class);
+                                         var spec = YAML.readValue(in, io.casehub.agency.agentic.yaml.spec.PatternDefinition.class);
                                          patterns.add(spec);
                                      } catch (IOException e) {
                                          throw new RuntimeException(
@@ -95,7 +95,7 @@ public class AgenticYamlProcessor {
                                     && !e.isDirectory())
                        .forEach(entry -> {
                            try (InputStream in = jarFile.getInputStream(entry)) {
-                               patterns.add(YAML.readValue(in, io.casehub.agency.core.yaml.spec.PatternDefinition.class));
+                               patterns.add(YAML.readValue(in, io.casehub.agency.agentic.yaml.spec.PatternDefinition.class));
                            } catch (IOException e) {
                                throw new RuntimeException("Failed to parse agentic YAML from JAR: " + entry.getName(), e);
                            }
@@ -128,7 +128,7 @@ public class AgenticYamlProcessor {
         if (resource == null) {return new PromptOptimisationBuildItem(null);}
         try (InputStream in = resource.openStream()) {
             var definition = YAML.readValue(in,
-                                            io.casehub.agency.core.yaml.spec.PromptOptimisationDefinition.class);
+                                            io.casehub.agency.agentic.yaml.spec.PromptOptimisationDefinition.class);
             return new PromptOptimisationBuildItem(definition);
         }
     }
@@ -141,7 +141,7 @@ public class AgenticYamlProcessor {
         if (resource == null) {resource = cl.getResource("META-INF/cognition.yml");}
         if (resource == null) {return new CognitionConfigBuildItem(null);}
         try (InputStream in = resource.openStream()) {
-            var definition = YAML.readValue(in, io.casehub.agency.core.yaml.spec.cognition.CognitionDefinition.class);
+            var definition = YAML.readValue(in, io.casehub.agency.agentic.yaml.spec.cognition.CognitionDefinition.class);
             return new CognitionConfigBuildItem(definition);
         }
     }
@@ -157,7 +157,7 @@ public class AgenticYamlProcessor {
             return new AvatarConfigBuildItem(null);
         }
         try (InputStream in = resource.openStream()) {
-            var definition = YAML.readValue(in, io.casehub.agency.core.yaml.spec.AvatarDefinition.class);
+            var definition = YAML.readValue(in, io.casehub.agency.agentic.yaml.spec.AvatarDefinition.class);
             return new AvatarConfigBuildItem(definition);
         }
     }

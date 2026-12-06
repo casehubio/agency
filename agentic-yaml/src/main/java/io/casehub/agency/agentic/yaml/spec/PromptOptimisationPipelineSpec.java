@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import io.casehub.agency.optimisation.prompt.FewShotExample;

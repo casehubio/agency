@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.runtime;
+package io.casehub.agency.agentic.yaml.runtime;
 
-import io.casehub.agency.core.yaml.spec.AvatarDefinition;
+import io.casehub.agency.agentic.yaml.spec.AvatarDefinition;
 
 public class AvatarConfigBean {
 

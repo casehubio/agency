@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec.world;
+package io.casehub.agency.agentic.yaml.spec.world;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.yaml.jackson.YamlMappers;

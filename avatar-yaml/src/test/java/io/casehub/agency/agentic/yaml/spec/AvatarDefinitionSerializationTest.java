@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -188,7 +188,7 @@ class AvatarDefinitionSerializationTest {
     @Test
     void endpoint_detection_rejects_negative_threshold() {
         assertThatThrownBy(
-                   () -> new io.casehub.agency.core.yaml.spec.EndpointDetectionSpec(true, -1))
+                   () -> new io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec(true, -1))
                                        .isInstanceOf(IllegalArgumentException.class)
                                        .hasMessageContaining("silenceThresholdMs");
     }

@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.runtime;
+package io.casehub.agency.agentic.yaml.runtime;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;

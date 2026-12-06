@@ -1,12 +1,12 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.yaml.jackson.YamlMappers;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.casehub.agency.core.yaml.registry.ConfidenceScorerRegistry;
-import io.casehub.agency.core.yaml.registry.DiversityStrategyRegistry;
-import io.casehub.agency.core.yaml.registry.PromptOptimiserRegistry;
-import io.casehub.agency.core.yaml.spec.PromptOptimisationDefinition;
+import io.casehub.agency.agentic.yaml.registry.ConfidenceScorerRegistry;
+import io.casehub.agency.agentic.yaml.registry.DiversityStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.PromptOptimiserRegistry;
+import io.casehub.agency.agentic.yaml.spec.PromptOptimisationDefinition;
 import io.casehub.neocortex.cognition.memory.CompositeConfidenceScorer;
 import io.casehub.agency.optimisation.prompt.OptimiserConfig;
 import io.casehub.agency.optimisation.prompt.SafetyConfig;

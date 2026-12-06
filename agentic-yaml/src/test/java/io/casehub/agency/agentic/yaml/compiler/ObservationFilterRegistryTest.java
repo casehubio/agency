@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import io.casehub.agency.perception.observation.affordance.ObservationFilter;
 import io.casehub.agency.perception.observation.affordance.PerceptionFilter;

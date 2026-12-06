@@ -3,7 +3,7 @@ package io.casehub.agency.agentic.yaml.topology;
 import io.casehub.agency.orchestration.topology.HivePatternAdapter;
 import io.casehub.agency.orchestration.topology.HiveTopology;
 import io.casehub.agency.orchestration.topology.OrchestrationPatternType;
-import io.casehub.agency.core.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.eidos.org.api.RoleSpec;

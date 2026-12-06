@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.deployment;
+package io.casehub.agency.agentic.yaml.deployment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
@@ -17,15 +17,15 @@ public class AvatarConfigProcessor {
     @BuildStep
     @Record(STATIC_INIT)
     SyntheticBeanBuildItem registerAvatarConfig(
-            io.casehub.agency.core.yaml.runtime.AvatarRecorder recorder,
+            io.casehub.agency.agentic.yaml.runtime.AvatarRecorder recorder,
             AvatarConfigBuildItem avatarConfig) throws com.fasterxml.jackson.core.JsonProcessingException {
         if (avatarConfig.definition() == null) {
             return null;
         }
         String json = JSON.writeValueAsString(avatarConfig.definition());
-        RuntimeValue<io.casehub.agency.core.yaml.runtime.AvatarConfigBean> rv =
+        RuntimeValue<io.casehub.agency.agentic.yaml.runtime.AvatarConfigBean> rv =
                 recorder.createAvatarConfigBean(avatarConfig.definition(), json);
-        return SyntheticBeanBuildItem.configure(io.casehub.agency.core.yaml.runtime.AvatarConfigBean.class)
+        return SyntheticBeanBuildItem.configure(io.casehub.agency.agentic.yaml.runtime.AvatarConfigBean.class)
                                      .scope(Singleton.class)
                                      .runtimeValue(rv)
                                      .done();
@@ -36,6 +36,6 @@ public class AvatarConfigProcessor {
         if (avatarConfig.definition() == null) {
             return null;
         }
-        return AdditionalBeanBuildItem.unremovableOf(io.casehub.agency.core.yaml.runtime.AvatarConfigResource.class);
+        return AdditionalBeanBuildItem.unremovableOf(io.casehub.agency.agentic.yaml.runtime.AvatarConfigResource.class);
     }
 }

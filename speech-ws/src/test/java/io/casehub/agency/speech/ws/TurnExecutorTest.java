@@ -1,6 +1,6 @@
 package io.casehub.agency.speech.ws;
 
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.speech.GestureEntry;
 import io.casehub.agency.speech.MoodEntry;
 import io.casehub.agency.speech.PerformanceVocabulary;

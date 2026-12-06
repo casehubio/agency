@@ -1,9 +1,9 @@
 package io.casehub.agency.speech.deployment;
 
-import io.casehub.agency.core.yaml.compiler.CompiledAvatar;
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
-import io.casehub.agency.core.yaml.deployment.AvatarConfigBuildItem;
-import io.casehub.agency.core.yaml.runtime.AvatarRecorder;
+import io.casehub.agency.agentic.yaml.compiler.CompiledAvatar;
+import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.agentic.yaml.deployment.AvatarConfigBuildItem;
+import io.casehub.agency.agentic.yaml.runtime.AvatarRecorder;
 import io.casehub.agency.speech.CorrectionHooks;
 import io.casehub.agency.speech.TtsModelRegistry;
 import io.casehub.connectors.voice.spi.CleanupConfig;

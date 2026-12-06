@@ -1,7 +1,7 @@
-package io.casehub.agency.core.yaml.deployment;
+package io.casehub.agency.agentic.yaml.deployment;
 
-import io.casehub.agency.core.yaml.spec.PatternDefinition;
-import io.casehub.agency.core.yaml.spec.TopologySpec;
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
+import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

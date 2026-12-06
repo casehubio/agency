@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.orchestration.aggregation.CollectAll;
@@ -6,10 +6,10 @@ import io.casehub.agency.deliberation.judgment.JudgmentPolicy;
 import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
 import io.casehub.neocortex.cognition.drive.DriveAxis;
-import io.casehub.agency.core.yaml.compiler.NegotiationCompiler;
-import io.casehub.agency.core.yaml.registry.ConflictResolutionRegistry;
-import io.casehub.agency.core.yaml.registry.TerminationConditionRegistry;
-import io.casehub.agency.core.yaml.spec.ConflictResolutionSpec;
+import io.casehub.agency.agentic.yaml.compiler.NegotiationCompiler;
+import io.casehub.agency.agentic.yaml.registry.ConflictResolutionRegistry;
+import io.casehub.agency.agentic.yaml.registry.TerminationConditionRegistry;
+import io.casehub.agency.agentic.yaml.spec.ConflictResolutionSpec;
 import io.casehub.agency.deliberation.negotiation.NegotiationOutcome;
 import io.casehub.agency.deliberation.normative.MostRestrictiveResolution;
 import io.casehub.agency.summarisation.EventLevel;
@@ -93,7 +93,7 @@ class SupplyChainOpsExampleTest extends ExampleTestBase {
 
     @Test
     void negotiationCompiles() throws IOException {
-        var spec = load(SCENARIO, "negotiation.yaml", io.casehub.agency.core.yaml.spec.NegotiationDefinition.class);
+        var spec = load(SCENARIO, "negotiation.yaml", io.casehub.agency.agentic.yaml.spec.NegotiationDefinition.class);
         var compiler = new NegotiationCompiler(new TerminationConditionRegistry(), null);
         var compiled = compiler.compile(spec);
 
@@ -162,7 +162,7 @@ class SupplyChainOpsExampleTest extends ExampleTestBase {
 
     @Test
     void negotiationExecutesProposalToAgreement() throws IOException {
-        var spec = load(SCENARIO, "negotiation.yaml", io.casehub.agency.core.yaml.spec.NegotiationDefinition.class);
+        var spec = load(SCENARIO, "negotiation.yaml", io.casehub.agency.agentic.yaml.spec.NegotiationDefinition.class);
         var compiler = new NegotiationCompiler(new TerminationConditionRegistry(), null);
         var compiled = compiler.compile(spec);
 

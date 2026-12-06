@@ -1,19 +1,19 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.casehub.agency.core.yaml.spec.cognition.CognitionDefinition;
-import io.casehub.agency.core.yaml.spec.cognition.DriveConfigSpec;
-import io.casehub.agency.core.yaml.spec.cognition.GoalEscalationConfigSpec;
-import io.casehub.agency.core.yaml.spec.cognition.MentalModelConfigSpec;
-import io.casehub.agency.core.yaml.spec.cognition.MoodConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.cognition.CognitionDefinition;
+import io.casehub.agency.agentic.yaml.spec.cognition.DriveConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.cognition.GoalEscalationConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.cognition.MentalModelConfigSpec;
+import io.casehub.agency.agentic.yaml.spec.cognition.MoodConfigSpec;
 
 
 
-import io.casehub.agency.core.yaml.spec.world.AffordanceSpec;
-import io.casehub.agency.core.yaml.spec.world.EntitySpec;
-import io.casehub.agency.core.yaml.spec.world.ObservationSectionSpec;
-import io.casehub.agency.core.yaml.spec.world.RendererSpec;
+import io.casehub.agency.agentic.yaml.spec.world.AffordanceSpec;
+import io.casehub.agency.agentic.yaml.spec.world.EntitySpec;
+import io.casehub.agency.agentic.yaml.spec.world.ObservationSectionSpec;
+import io.casehub.agency.agentic.yaml.spec.world.RendererSpec;
 import io.casehub.yaml.jackson.YamlMappers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;

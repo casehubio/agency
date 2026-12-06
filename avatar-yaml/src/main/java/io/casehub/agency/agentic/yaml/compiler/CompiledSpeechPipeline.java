@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 public record CompiledSpeechPipeline(
         FilterChain postSttChain,

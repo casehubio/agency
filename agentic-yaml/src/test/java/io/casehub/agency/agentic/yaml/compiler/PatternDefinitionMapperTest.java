@@ -1,12 +1,12 @@
 package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.spec.AgentRefSpec;
-import io.casehub.agency.core.yaml.spec.AggregationSpec;
-import io.casehub.agency.core.yaml.spec.BranchSpec;
-import io.casehub.agency.core.yaml.spec.GovernanceSpec;
-import io.casehub.agency.core.yaml.spec.PatternDefinition;
-import io.casehub.agency.core.yaml.spec.RoutingSpec;
-import io.casehub.agency.core.yaml.spec.TerminationSpec;
+import io.casehub.agency.agentic.yaml.spec.AgentRefSpec;
+import io.casehub.agency.agentic.yaml.spec.AggregationSpec;
+import io.casehub.agency.agentic.yaml.spec.BranchSpec;
+import io.casehub.agency.agentic.yaml.spec.GovernanceSpec;
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
+import io.casehub.agency.agentic.yaml.spec.RoutingSpec;
+import io.casehub.agency.agentic.yaml.spec.TerminationSpec;
 import io.casehub.agency.orchestration.model.AgentModel;
 import io.casehub.agency.orchestration.model.AggregationModel;
 import io.casehub.agency.orchestration.model.PatternModel;

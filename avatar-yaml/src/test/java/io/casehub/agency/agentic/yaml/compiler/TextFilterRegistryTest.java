@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import io.casehub.connectors.voice.spi.TextFilter;
 import org.junit.jupiter.api.Test;

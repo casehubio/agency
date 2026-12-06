@@ -1,7 +1,7 @@
 package io.casehub.agency.speech.ws;
 
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
-import io.casehub.agency.core.yaml.compiler.FilterChain;
+import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.agentic.yaml.compiler.FilterChain;
 import io.casehub.agency.speech.ws.protocol.AvatarMessage;
 import io.casehub.connectors.voice.model.PhonemeTiming;
 import io.casehub.connectors.voice.model.SynthesisOptions;

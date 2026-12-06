@@ -1,7 +1,7 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
 import io.casehub.api.model.coordination.CommunicationMode;
-import io.casehub.agency.core.yaml.spec.CommunicationModeSpec;
+import io.casehub.agency.agentic.yaml.spec.CommunicationModeSpec;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

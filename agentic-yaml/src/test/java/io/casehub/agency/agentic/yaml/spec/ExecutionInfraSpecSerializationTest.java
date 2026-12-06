@@ -1,13 +1,13 @@
-package io.casehub.agency.core.yaml.spec;
+package io.casehub.agency.agentic.yaml.spec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.yaml.jackson.YamlMappers;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.casehub.agency.core.yaml.registry.CoalitionEvaluatorRegistry;
-import io.casehub.agency.core.yaml.registry.EventConcurrencyPolicyRegistry;
-import io.casehub.agency.core.yaml.registry.ExecutionBackendRegistry;
-import io.casehub.agency.core.yaml.registry.ExecutionListenerRegistry;
-import io.casehub.agency.core.yaml.registry.VerifierStrategyRegistry;
+import io.casehub.agency.agentic.yaml.registry.CoalitionEvaluatorRegistry;
+import io.casehub.agency.agentic.yaml.registry.EventConcurrencyPolicyRegistry;
+import io.casehub.agency.agentic.yaml.registry.ExecutionBackendRegistry;
+import io.casehub.agency.agentic.yaml.registry.ExecutionListenerRegistry;
+import io.casehub.agency.agentic.yaml.registry.VerifierStrategyRegistry;
 import io.casehub.agency.deliberation.coalition.CapabilityCoverageEvaluator;
 import io.casehub.agency.orchestration.listener.EventLogListener;
 import io.casehub.agency.orchestration.listener.LedgerExecutionListener;

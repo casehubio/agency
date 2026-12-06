@@ -1,13 +1,13 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.yaml.jackson.YamlMappers;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.casehub.agency.core.yaml.registry.ConvergencePolicyRegistry;
-import io.casehub.agency.core.yaml.registry.EpistemicRuleRegistry;
-import io.casehub.agency.core.yaml.registry.TerminationConditionRegistry;
-import io.casehub.agency.core.yaml.registry.TurnPolicyRegistry;
-import io.casehub.agency.core.yaml.spec.ChannelExecutionStrategySpec;
+import io.casehub.agency.agentic.yaml.registry.ConvergencePolicyRegistry;
+import io.casehub.agency.agentic.yaml.registry.EpistemicRuleRegistry;
+import io.casehub.agency.agentic.yaml.registry.TerminationConditionRegistry;
+import io.casehub.agency.agentic.yaml.registry.TurnPolicyRegistry;
+import io.casehub.agency.agentic.yaml.spec.ChannelExecutionStrategySpec;
 import io.casehub.agency.deliberation.conversation.orchestration.RoundRobinTurnPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

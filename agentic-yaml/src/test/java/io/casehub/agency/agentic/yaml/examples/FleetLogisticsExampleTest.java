@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.orchestration.aggregation.CollectAll;

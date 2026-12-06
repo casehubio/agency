@@ -1,7 +1,7 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
 import io.casehub.api.model.coordination.DecisionScope;
-import io.casehub.agency.core.yaml.spec.DecisionScopeSpec;
+import io.casehub.agency.agentic.yaml.spec.DecisionScopeSpec;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

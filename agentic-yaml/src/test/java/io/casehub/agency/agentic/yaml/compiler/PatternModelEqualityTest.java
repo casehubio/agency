@@ -2,7 +2,7 @@ package io.casehub.agency.agentic.yaml.compiler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import io.casehub.agency.core.yaml.spec.PatternDefinition;
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
 import io.casehub.agency.orchestration.model.AgentModel;
 import io.casehub.agency.orchestration.model.PatternModel;
 import io.casehub.agency.orchestration.model.PatternModels;

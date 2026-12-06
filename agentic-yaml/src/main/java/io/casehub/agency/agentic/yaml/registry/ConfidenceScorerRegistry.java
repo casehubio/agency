@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
-import io.casehub.agency.core.yaml.spec.ConfidenceScorerSpec;
+import io.casehub.agency.agentic.yaml.spec.ConfidenceScorerSpec;
 import io.casehub.neocortex.cognition.memory.ArousalScorer;
 import io.casehub.neocortex.cognition.memory.CompositeConfidenceScorer;
 import io.casehub.neocortex.cognition.memory.ConfidenceScorer;

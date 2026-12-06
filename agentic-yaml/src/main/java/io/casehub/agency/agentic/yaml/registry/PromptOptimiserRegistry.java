@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
-import io.casehub.agency.core.yaml.spec.PromptOptimiserSpec;
+import io.casehub.agency.agentic.yaml.spec.PromptOptimiserSpec;
 import io.casehub.agency.optimisation.prompt.PromptOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.FewShotOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.InstructionOptimiser;

@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import io.casehub.agency.deliberation.judgment.JudgmentPolicy;
 import io.casehub.agency.orchestration.execution.PatternType;

@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
 import io.casehub.agency.speech.TtsModelRegistry;
 import io.casehub.connectors.voice.spi.CleanupConfig;

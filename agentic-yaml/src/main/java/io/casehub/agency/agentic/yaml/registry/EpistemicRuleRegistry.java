@@ -1,6 +1,6 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
-import io.casehub.agency.core.yaml.spec.EpistemicRuleSpec;
+import io.casehub.agency.agentic.yaml.spec.EpistemicRuleSpec;
 import io.casehub.agency.deliberation.conversation.EpistemicRule;
 import io.casehub.agency.deliberation.conversation.EpistemicRules;
 

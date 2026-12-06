@@ -1,4 +1,4 @@
-package io.casehub.agency.core.yaml.registry;
+package io.casehub.agency.agentic.yaml.registry;
 
 import io.casehub.agency.orchestration.activation.MaxIterationsGuard;
 import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
@@ -15,7 +15,7 @@ import io.casehub.agency.orchestration.routing.RoundRobinRouting;
 import io.casehub.agency.orchestration.routing.SelectAllRouting;
 import io.casehub.agency.orchestration.routing.SequentialRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
-import io.casehub.agency.core.yaml.spec.*;
+import io.casehub.agency.agentic.yaml.spec.*;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 

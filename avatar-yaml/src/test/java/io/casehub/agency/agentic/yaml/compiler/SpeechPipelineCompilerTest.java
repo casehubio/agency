@@ -1,7 +1,7 @@
-package io.casehub.agency.core.yaml.compiler;
+package io.casehub.agency.agentic.yaml.compiler;
 
-import io.casehub.agency.core.yaml.spec.SpeechPipelineSpec;
-import io.casehub.agency.core.yaml.spec.StepSpec;
+import io.casehub.agency.agentic.yaml.spec.SpeechPipelineSpec;
+import io.casehub.agency.agentic.yaml.spec.StepSpec;
 import io.casehub.connectors.voice.spi.TextFilter;
 import org.junit.jupiter.api.Test;
 

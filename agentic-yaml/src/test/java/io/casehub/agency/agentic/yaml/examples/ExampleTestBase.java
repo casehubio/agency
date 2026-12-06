@@ -1,14 +1,14 @@
-package io.casehub.agency.core.yaml.examples;
+package io.casehub.agency.agentic.yaml.examples;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.yaml.jackson.YamlMappers;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.casehub.agency.core.yaml.compiler.CognitionCompiler;
-import io.casehub.agency.core.yaml.compiler.ObservationFilterRegistry;
-import io.casehub.agency.core.yaml.compiler.PatternCompiler;
-import io.casehub.agency.core.yaml.compiler.WorldCompiler;
-import io.casehub.agency.core.yaml.spec.cognition.CognitionDefinition;
-import io.casehub.agency.core.yaml.spec.world.WorldDefinition;
+import io.casehub.agency.agentic.yaml.compiler.CognitionCompiler;
+import io.casehub.agency.agentic.yaml.compiler.ObservationFilterRegistry;
+import io.casehub.agency.agentic.yaml.compiler.PatternCompiler;
+import io.casehub.agency.agentic.yaml.compiler.WorldCompiler;
+import io.casehub.agency.agentic.yaml.spec.cognition.CognitionDefinition;
+import io.casehub.agency.agentic.yaml.spec.world.WorldDefinition;
 import io.casehub.agency.summarisation.yaml.PipelineCompiler;
 import io.casehub.agency.summarisation.yaml.PipelineDefinition;
 import io.casehub.agency.summarisation.yaml.SummariserFactory;
@@ -130,8 +130,8 @@ abstract class ExampleTestBase {
         return registry;
     }
 
-    protected io.casehub.agency.core.yaml.spec.PatternDefinition loadPattern(String scenario) throws IOException {
-        return load(scenario, "pattern.yaml", io.casehub.agency.core.yaml.spec.PatternDefinition.class);
+    protected io.casehub.agency.agentic.yaml.spec.PatternDefinition loadPattern(String scenario) throws IOException {
+        return load(scenario, "pattern.yaml", io.casehub.agency.agentic.yaml.spec.PatternDefinition.class);
     }
 
     protected CognitionDefinition loadCognition(String scenario) throws IOException {

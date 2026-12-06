@@ -1,6 +1,6 @@
 package io.casehub.agency.speech.ws;
 
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.speech.ConversationTurn;
 import io.casehub.agency.speech.SpeechPromptAssembler;
 import io.casehub.agency.speech.ws.protocol.AvatarMessage;

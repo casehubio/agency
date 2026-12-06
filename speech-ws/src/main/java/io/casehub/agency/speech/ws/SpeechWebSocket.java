@@ -1,6 +1,6 @@
 package io.casehub.agency.speech.ws;
 
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.speech.CorrectionHooks;
 import io.casehub.agency.speech.TtsModelRegistry;
 import io.casehub.agency.speech.ws.protocol.AvatarMessage;
