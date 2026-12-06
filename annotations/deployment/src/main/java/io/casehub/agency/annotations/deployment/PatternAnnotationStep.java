@@ -75,7 +75,8 @@ class PatternAnnotationStep {
                         + "' — each pattern must have a unique name");
             }
 
-            descriptors.add(new PatternDescriptor(patternType, attributes, participants, beanName, null));
+            descriptors.add(new PatternDescriptor(patternType, attributes, participants, beanName, null,
+                    method.declaringClass().name().toString(), List.of()));
         }
 
         return descriptors;

@@ -1,8 +1,7 @@
 package io.casehub.agency.annotations.deployment;
 
 import io.casehub.agency.core.AgentRef;
-import io.casehub.agency.orchestration.pattern.DebateBuilder;
-import io.casehub.agency.orchestration.pattern.SupervisorBuilder;
+import io.casehub.agency.orchestration.execution.ExecutionModel;
 import io.casehub.agency.annotations.Agent;
 import io.casehub.agency.annotations.Debate;
 import io.casehub.agency.annotations.Debater;
@@ -51,7 +50,8 @@ class CustomizeValidationTest {
                 String document);
 
         @Customize
-        static void customize(DebateBuilder<?> builder, TestCdiBean myBean) {
+        static ExecutionModel<?> customize(ExecutionModel<?> model, TestCdiBean myBean) {
+            return model;
         }
     }
 
@@ -61,7 +61,8 @@ class CustomizeValidationTest {
                 @Agent(name = "a", systemPrompt = "p") AgentRef a);
 
         @Customize
-        static void customize(SupervisorBuilder<?> builder) {
+        static ExecutionModel<?> customize(ExecutionModel<?> model) {
+            return model;
         }
     }
 
@@ -72,18 +73,26 @@ class CustomizeValidationTest {
                 String doc);
 
         @Customize
-        static void customize(DebateBuilder<?> builder, String notCdiBean) {
+        static ExecutionModel<?> customize(ExecutionModel<?> model, String notCdiBean) {
+            return model;
         }
     }
 
     interface BadCustomizeNoPatternMatch {
+        @Customize
+        static ExecutionModel<?> customize(ExecutionModel<?> model) {
+            return model;
+        }
+    }
+
+    interface BadCustomizeVoidReturn {
         @Debate(maxRounds = 5)
         String review(
                 @Debater(role = "a", systemPrompt = "p") AgentRef a,
                 String doc);
 
         @Customize
-        static void customize(SupervisorBuilder<?> builder) {
+        static void customize(ExecutionModel<?> model) {
         }
     }
 
@@ -99,7 +108,7 @@ class CustomizeValidationTest {
     }
 
     @Test
-    void accepts_customize_with_builder_only() throws IOException {
+    void accepts_customize_with_model_only() throws IOException {
         Index index = indexClasses(ValidCustomizedSupervisor.class);
         var step = new CustomizeAnnotationStep();
 
@@ -118,13 +127,23 @@ class CustomizeValidationTest {
     }
 
     @Test
-    void rejects_customize_with_mismatched_builder() throws IOException {
+    void rejects_customize_without_pattern_annotation() throws IOException {
         Index index = indexClasses(BadCustomizeNoPatternMatch.class);
         var step = new CustomizeAnnotationStep();
 
         assertThatThrownBy(() -> step.validate(index))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("no matching pattern annotation");
+                .hasMessageContaining("no pattern annotation");
+    }
+
+    @Test
+    void rejects_customize_with_void_return() throws IOException {
+        Index index = indexClasses(BadCustomizeVoidReturn.class);
+        var step = new CustomizeAnnotationStep();
+
+        assertThatThrownBy(() -> step.validate(index))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("must return ExecutionModel");
     }
 
     @Test
@@ -134,7 +153,7 @@ class CustomizeValidationTest {
         var infos = step.scan(index);
 
         assertThat(infos).hasSize(1);
-        assertThat(infos.get(0).builderType()).contains("DebateBuilder");
+        assertThat(infos.get(0).declaringClass()).contains("ValidCustomizedDebate");
         assertThat(infos.get(0).cdiParameterTypes()).hasSize(1);
         assertThat(infos.get(0).cdiParameterTypes().get(0)).contains("TestCdiBean");
     }

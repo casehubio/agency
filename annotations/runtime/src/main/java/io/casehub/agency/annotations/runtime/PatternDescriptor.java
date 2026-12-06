@@ -12,13 +12,27 @@ public record PatternDescriptor(
         Map<String, Object> attributes,
         List<AgentParticipant> participants,
         String beanName,
-        @Nullable GovernanceModel governance
+        @Nullable GovernanceModel governance,
+        String declaringClassName,
+        List<CustomizerInfo> customizers
 ) {
+    public PatternDescriptor(PatternType patternType, Map<String, Object> attributes,
+                             List<AgentParticipant> participants, String beanName,
+                             @Nullable GovernanceModel governance) {
+        this(patternType, attributes, participants, beanName, governance, "", List.of());
+    }
+
     public record AgentParticipant(
             String label,
             String role,
             String systemPrompt,
             String agentId,
             boolean isJudge
+    ) {}
+
+    public record CustomizerInfo(
+            String declaringClass,
+            String methodName,
+            List<String> cdiParameterTypes
     ) {}
 }

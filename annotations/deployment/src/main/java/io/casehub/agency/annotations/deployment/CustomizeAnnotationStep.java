@@ -10,25 +10,20 @@ import org.jboss.jandex.Type;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 class CustomizeAnnotationStep {
 
     static final DotName CUSTOMIZE = DotName.createSimple("io.casehub.engine.annotations.Customize");
 
-    static final DotName ABSTRACT_PATTERN_BUILDER =
-            DotName.createSimple("io.casehub.agency.orchestration.pattern.AbstractPatternBuilder");
+    static final DotName EXECUTION_MODEL =
+            DotName.createSimple("io.casehub.agency.orchestration.execution.ExecutionModel");
 
-    static final Map<String, DotName> BUILDER_TO_PATTERN = Map.of(
-            "io.casehub.agency.orchestration.pattern.SupervisorBuilder", PatternAnnotationStep.SUPERVISOR,
-            "io.casehub.agency.orchestration.pattern.SequenceBuilder", PatternAnnotationStep.SEQUENCE,
-            "io.casehub.agency.orchestration.pattern.ParallelBuilder", PatternAnnotationStep.PARALLEL,
-            "io.casehub.agency.orchestration.pattern.LoopBuilder", PatternAnnotationStep.LOOP,
-            "io.casehub.agency.orchestration.pattern.ConditionalBuilder", PatternAnnotationStep.CONDITIONAL,
-            "io.casehub.agency.orchestration.pattern.DebateBuilder", PatternAnnotationStep.DEBATE,
-            "io.casehub.agency.orchestration.pattern.VotingBuilder", PatternAnnotationStep.VOTING,
-            "io.casehub.agency.orchestration.pattern.HtnBuilder", PatternAnnotationStep.HTN
+    static final Set<DotName> PATTERN_ANNOTATIONS = Set.of(
+            PatternAnnotationStep.SUPERVISOR, PatternAnnotationStep.SEQUENCE,
+            PatternAnnotationStep.PARALLEL, PatternAnnotationStep.LOOP,
+            PatternAnnotationStep.CONDITIONAL, PatternAnnotationStep.DEBATE,
+            PatternAnnotationStep.VOTING, PatternAnnotationStep.HTN
     );
 
     static final Set<String> NON_CDI_PACKAGES = Set.of(
@@ -38,7 +33,6 @@ class CustomizeAnnotationStep {
     record CustomizeInfo(
             String declaringClass,
             String methodName,
-            String builderType,
             List<String> cdiParameterTypes
     ) {}
 
@@ -62,17 +56,17 @@ class CustomizeAnnotationStep {
             Type firstParamType = method.parameterType(0);
             String firstParamName = firstParamType.name().toString();
 
-            if (!BUILDER_TO_PATTERN.containsKey(firstParamName)) {
+            if (!EXECUTION_MODEL.toString().equals(firstParamName)) {
                 continue;
             }
 
-            validatePatternMatch(method, firstParamName);
+            validatePatternPresent(method);
+            validateReturnType(method);
             List<String> cdiParams = validateAndExtractCdiParams(method);
 
             results.add(new CustomizeInfo(
                     method.declaringClass().name().toString(),
                     method.name(),
-                    firstParamName,
                     cdiParams
             ));
         }
@@ -80,26 +74,31 @@ class CustomizeAnnotationStep {
         return results;
     }
 
-    private void validatePatternMatch(MethodInfo method, String builderTypeName) {
-        DotName expectedPattern = BUILDER_TO_PATTERN.get(builderTypeName);
-        if (expectedPattern == null) {
-            return;
-        }
-
+    private void validatePatternPresent(MethodInfo method) {
         ClassInfo declaringClass = method.declaringClass();
-        boolean hasMatchingPattern = false;
+        boolean hasPattern = false;
         for (MethodInfo m : declaringClass.methods()) {
-            if (m.hasAnnotation(expectedPattern)) {
-                hasMatchingPattern = true;
-                break;
+            for (DotName pattern : PATTERN_ANNOTATIONS) {
+                if (m.hasAnnotation(pattern)) {
+                    hasPattern = true;
+                    break;
+                }
             }
+            if (hasPattern) break;
         }
-
-        if (!hasMatchingPattern) {
+        if (!hasPattern) {
             throw new IllegalStateException(
                     "@Customize method " + declaringClass.name() + "." + method.name()
-                            + " uses " + builderTypeName.substring(builderTypeName.lastIndexOf('.') + 1)
-                            + " but the declaring class has no matching pattern annotation");
+                            + " but the declaring class has no pattern annotation");
+        }
+    }
+
+    private void validateReturnType(MethodInfo method) {
+        Type returnType = method.returnType();
+        if (!EXECUTION_MODEL.equals(returnType.name())) {
+            throw new IllegalStateException(
+                    "@Customize method " + method.declaringClass().name() + "." + method.name()
+                            + " must return ExecutionModel<?>");
         }
     }
 

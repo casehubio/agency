@@ -10,7 +10,10 @@ import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.runtime.RuntimeValue;
 import jakarta.inject.Singleton;
 
+import io.casehub.agency.annotations.runtime.PatternDescriptor;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 import static io.quarkus.deployment.annotations.ExecutionTime.STATIC_INIT;
@@ -24,9 +27,39 @@ class AgencyAnnotationsProcessor {
 
     @BuildStep
     PatternDescriptorBuildItem scanPatternAnnotations(CombinedIndexBuildItem combinedIndex) {
-        var step = new PatternAnnotationStep();
-        var descriptors = step.scan(combinedIndex.getIndex());
-        return new PatternDescriptorBuildItem(descriptors);
+        var patternStep = new PatternAnnotationStep();
+        var descriptors = patternStep.scan(combinedIndex.getIndex());
+
+        var customizeStep = new CustomizeAnnotationStep();
+        var customizers = customizeStep.scan(combinedIndex.getIndex());
+
+        var enriched = mergeCustomizers(descriptors, customizers);
+        return new PatternDescriptorBuildItem(enriched);
+    }
+
+    private List<PatternDescriptor> mergeCustomizers(
+            List<PatternDescriptor> descriptors,
+            List<CustomizeAnnotationStep.CustomizeInfo> customizers) {
+        if (customizers.isEmpty()) {
+            return descriptors;
+        }
+        var byClass = new HashMap<String, List<PatternDescriptor.CustomizerInfo>>();
+        for (var c : customizers) {
+            byClass.computeIfAbsent(c.declaringClass(), k -> new ArrayList<>())
+                    .add(new PatternDescriptor.CustomizerInfo(
+                            c.declaringClass(), c.methodName(), c.cdiParameterTypes()));
+        }
+        return descriptors.stream()
+                .map(d -> {
+                    var match = byClass.getOrDefault(d.declaringClassName(), List.of());
+                    if (match.isEmpty()) {
+                        return d;
+                    }
+                    return new PatternDescriptor(d.patternType(), d.attributes(),
+                            d.participants(), d.beanName(), d.governance(),
+                            d.declaringClassName(), match);
+                })
+                .toList();
     }
 
     @BuildStep
