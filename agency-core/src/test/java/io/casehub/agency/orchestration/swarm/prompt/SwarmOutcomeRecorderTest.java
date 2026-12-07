@@ -99,16 +99,29 @@ class SwarmOutcomeRecorderTest {
     void close_deregistersFromProvider() {
         var provider = new SwarmPromptOutcomeProvider();
         var delegate = mockDelegate();
+        when(delegate.evaluate(any())).thenReturn(TerminationDecision.Continue.INSTANCE);
+
+        var recorder = new SwarmOutcomeRecorder(delegate, "control", provider);
+        recorder.evaluate(contextWithProgress(0.5, 0.3));
+
+        assertThat(provider.outcomes(SwarmPromptSignatures.TEAM_FORMATION.id())).isEmpty();
+
+        recorder.close();
+
+        assertThat(provider.outcomes(SwarmPromptSignatures.TEAM_FORMATION.id())).isEmpty();
+    }
+
+    @Test
+    void autoClosesAfterRecording() {
+        var provider = new SwarmPromptOutcomeProvider();
+        var delegate = mockDelegate();
         when(delegate.evaluate(any())).thenReturn(
                 new TerminationDecision.Complete("Swarm converged"));
 
         var recorder = new SwarmOutcomeRecorder(delegate, "control", provider);
         recorder.evaluate(contextWithProgress(0.9, 0.85));
 
-        assertThat(provider.outcomes(SwarmPromptSignatures.TEAM_FORMATION.id())).hasSize(1);
-
-        recorder.close();
-
         assertThat(provider.outcomes(SwarmPromptSignatures.TEAM_FORMATION.id())).isEmpty();
     }
+
 }

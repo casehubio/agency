@@ -44,6 +44,7 @@ public class SwarmOutcomeRecorder implements TerminationCondition<SwarmContext>,
         var decision = delegate.evaluate(context);
         if (isTerminal(decision) && recorded.compareAndSet(false, true)) {
             recordOutcomes(context.state(), decision);
+            close();
         }
         return decision;
     }
