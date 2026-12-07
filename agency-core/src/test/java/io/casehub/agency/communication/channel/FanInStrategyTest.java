@@ -144,6 +144,48 @@ class FanInStrategyTest {
         assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
     }
 
+    @Test
+    void fanIn_dispatchesInParallel() {
+        var dispatcher = mock(MessageDispatcher.class);
+        var latch      = new java.util.concurrent.CountDownLatch(1);
+
+        // Agent 1 waits for latch — only succeeds if agent 2 runs concurrently
+        var agent1 = AgentRef.external("waiter", (Object ctx) -> {
+            var future = new CompletableFuture<AgentResult>();
+            Thread.startVirtualThread(() -> {
+                try {
+                    if (!latch.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                        future.complete(AgentResult.failure(null, "latch timeout"));
+                    } else {
+                        future.complete(AgentResult.success(null, "waited"));
+                    }
+                } catch (InterruptedException e) {
+                    future.complete(AgentResult.failure(null, "interrupted"));
+                }
+            });
+            return future;
+        });
+
+        // Agent 2 counts down the latch immediately
+        var agent2 = AgentRef.external("signaller", (Object ctx) -> {
+            latch.countDown();
+            return CompletableFuture.completedFuture(AgentResult.success(null, "signalled"));
+        });
+
+        var strategy = new ChannelExecutionStrategy.FanIn<String>(
+                AgentInvoker.defaultInvoker(), resultToDispatchBuilder());
+        var binding = new ChannelBinding(UUID.randomUUID(), ChannelSemantic.COLLECT);
+        var model   = buildModel(agent1, agent2);
+
+        var result = strategy.run(binding, model, "go", dispatcher)
+                             .await().atMost(java.time.Duration.ofSeconds(5));
+
+        assertThat(result).isInstanceOf(ExecutionResult.Completed.class);
+        @SuppressWarnings("unchecked")
+        var results = (List<AgentResult>) ((ExecutionResult.Completed) result).result();
+        assertThat(results).allMatch(r -> r.status() == AgentResult.AgentResultStatus.SUCCESS);
+    }
+
 
     private static java.util.function.Function<AgentResult, MessageDispatch.Builder> resultToDispatchBuilder() {
         return result -> MessageDispatch.builder()

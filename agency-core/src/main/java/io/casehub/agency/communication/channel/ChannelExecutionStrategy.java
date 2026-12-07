@@ -11,6 +11,7 @@ import io.smallrye.mutiny.Uni;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -57,16 +58,23 @@ public sealed interface ChannelExecutionStrategy<T>
                                         MessageDispatcher dispatcher) {
             return Uni.createFrom().item(() -> {
                 var candidates = model.candidateSupplier().get();
-                var results    = new ArrayList<AgentResult>();
+                var futures = new ArrayList<CompletableFuture<AgentResult>>();
                 for (var candidate : candidates) {
                     var ref = candidate.ref();
-                    var result = invokeWithTimeout(ref, initialContext);
-                    results.add(result);
-                    var dispatch = resultMapper.apply(result)
-                                               .channelId(binding.channelId())
-                                               .sender(ref.name())
-                                               .build();
-                    dispatcher.dispatch(dispatch);
+                    futures.add(CompletableFuture.supplyAsync(() -> {
+                        var result = invokeWithTimeout(ref, initialContext);
+                        var dispatch = resultMapper.apply(result)
+                                .channelId(binding.channelId())
+                                .sender(ref.name())
+                                .build();
+                        dispatcher.dispatch(dispatch);
+                        return result;
+                    }));
+                }
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+                var results = new ArrayList<AgentResult>();
+                for (var future : futures) {
+                    results.add(future.join());
                 }
                 return (ExecutionResult) new ExecutionResult.Completed(results);
             });
@@ -104,15 +112,20 @@ public sealed interface ChannelExecutionStrategy<T>
                                         MessageDispatcher dispatcher) {
             return Uni.createFrom().item(() -> {
                 var candidates = model.candidateSupplier().get();
-                var results    = new ArrayList<AgentResult>();
+                var futures = new ArrayList<CompletableFuture<AgentResult>>();
                 for (var candidate : candidates) {
                     var ref = candidate.ref();
-                    var result = invokeWithTimeout(ref, initialContext);
+                    futures.add(CompletableFuture.supplyAsync(() -> invokeWithTimeout(ref, initialContext)));
+                }
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+                var results = new ArrayList<AgentResult>();
+                for (var future : futures) {
+                    var result = future.join();
                     results.add(result);
                     var dispatch = resultMapper.apply(result)
-                                               .channelId(binding.channelId())
-                                               .sender(ref.name())
-                                               .build();
+                            .channelId(binding.channelId())
+                            .sender(candidates.get(results.size() - 1).ref().name())
+                            .build();
                     dispatcher.dispatch(dispatch);
                 }
                 return (ExecutionResult) new ExecutionResult.Completed(results);
