@@ -17,6 +17,8 @@ public class SwarmContext {
     private volatile List<RetrievedExperience> experiences = List.of();
     private volatile int                       currentSize;
     private volatile int                       maxSize;
+    private volatile String                    variantSlot;
+
     private final java.util.concurrent.CopyOnWriteArrayList<String> completedMembers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 
@@ -68,4 +70,8 @@ public class SwarmContext {
     public int maxSize()                   {return maxSize;}
 
     public List<String> completedMembers() {return List.copyOf(completedMembers);}
+
+    public String variantSlot()                    {return variantSlot;}
+
+    public void setVariantSlot(String variantSlot) {this.variantSlot = variantSlot;}
 }

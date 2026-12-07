@@ -120,6 +120,12 @@ public class SwarmCoordinatorBuilder {
         }
 
         var swarmContext = new SwarmContext();
+        swarmContext.setVariantSlot(slot);
+        for (var section : additionalSections) {
+            if (section instanceof io.casehub.agency.orchestration.swarm.prompt.SwarmOptimisedFewShotSection fewShot) {
+                fewShot.setVariantSlot(slot);
+            }
+        }
         var provisioner  = new SwarmProvisioningAdvisorImpl(agentProvider, swarmContext, promptCustomiser);
         provisioner.setVariantSlot(slot);
 

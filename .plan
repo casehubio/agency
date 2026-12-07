@@ -22,20 +22,20 @@ branch: issue-570-routing-signal-prompt-opt
 - [x] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
 - [x] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
 - [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High) ← active
-  - [ ] Batch 1: Routing signals
-    - [ ] Task 1: D6 Exclude-Escalate in CBR
-    - [ ] Task 2: D24 CANCELLED weight
-    - [ ] Task 3: D20 Triage modifications
-    - [ ] Task 4: D21 Predecessor context
-  - [ ] Batch 2: Bootstrap
-    - [ ] Task 5: D4 First control
-    - [ ] Task 6: D5 A-B serving
-  - [ ] Batch 3: Safety
-    - [ ] Task 7: D23 SafetyConfig wiring
-    - [ ] Task 8: D12 Thrash prevention
-    - [ ] Task 9: D13 Empty delta
-  - [ ] Batch 4: Thread safety
-    - [ ] Task 10: D11 Store concurrency
+  - [x] Batch 1: Routing signals
+    - [x] Task 1: D6 Exclude-Escalate in CBR
+    - [x] Task 2: D24 CANCELLED weight
+    - [x] Task 3: D20 Triage modifications
+    - [x] Task 4: D21 Predecessor context
+  - [x] Batch 2: Bootstrap
+    - [x] Task 5: D4 First control
+    - [x] Task 6: D5 A-B serving
+  - [x] Batch 3: Safety
+    - [x] Task 7: D23 SafetyConfig wiring
+    - [x] Task 8: D12 Thrash prevention
+    - [x] Task 9: D13 Empty delta
+  - [x] Batch 4: Thread safety
+    - [x] Task 10: D11 Store concurrency
   - [ ] Batch 5: Swarm
     - [ ] Task 11: C13 Single slot
     - [ ] Task 12: C14 Recorder lifecycle
