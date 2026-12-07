@@ -110,4 +110,33 @@ class InMemoryPromptVariantStoreTest {
         assertThat(active.qualityScore()).isEqualTo(0.9);
     }
 
+    @Test
+    void concurrentStoreAndGetHistoryDoNotThrow() throws Exception {
+        var store    = new InMemoryPromptVariantStore();
+        var baseline = variant("sig1", "v0", 0.0);
+        store.store(baseline);
+        store.activate("sig1", "v0", "control");
+
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(8);
+        var latch    = new java.util.concurrent.CountDownLatch(1);
+        var futures  = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+
+        for (int i = 1; i <= 100; i++) {
+            final int idx = i;
+            futures.add(executor.submit(() -> {
+                latch.await();
+                store.store(variant("sig1", "v" + idx, 0.0));
+                store.getHistory("sig1", 10);
+                return null;
+            }));
+        }
+
+        latch.countDown();
+        for (var f : futures) {f.get(5, java.util.concurrent.TimeUnit.SECONDS);}
+        executor.shutdown();
+
+        assertThat(store.getHistory("sig1", 200)).hasSizeGreaterThanOrEqualTo(100);
+    }
+
+
 }

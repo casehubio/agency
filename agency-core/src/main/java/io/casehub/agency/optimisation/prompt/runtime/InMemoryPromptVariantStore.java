@@ -6,10 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class InMemoryPromptVariantStore implements PromptVariantStore {
 
@@ -18,7 +18,7 @@ public class InMemoryPromptVariantStore implements PromptVariantStore {
 
     @Override
     public void store(PromptVariant variant) {
-        history.computeIfAbsent(variant.signatureId(), k -> new ArrayList<>()).add(variant);
+        history.computeIfAbsent(variant.signatureId(), k -> new CopyOnWriteArrayList<>()).add(variant);
     }
 
     @Override
@@ -29,9 +29,10 @@ public class InMemoryPromptVariantStore implements PromptVariantStore {
 
     @Override
     public List<PromptVariant> getHistory(String signatureId, int limit) {
-        var entries = history.getOrDefault(signatureId, List.of());
-        int from = Math.max(0, entries.size() - limit);
-        var result = new ArrayList<>(entries.subList(from, entries.size()));
+        var entries  = history.getOrDefault(signatureId, List.of());
+        var snapshot = new ArrayList<>(entries);
+        int from     = Math.max(0, snapshot.size() - limit);
+        var result   = new ArrayList<>(snapshot.subList(from, snapshot.size()));
         Collections.reverse(result);
         return List.copyOf(result);
     }
@@ -40,16 +41,17 @@ public class InMemoryPromptVariantStore implements PromptVariantStore {
     public void activate(String signatureId, @Nullable String variantId, String variantSlot) {
         if (variantId == null) {
             var slots = activeSlots.get(signatureId);
-            if (slots != null) slots.remove(variantSlot);
+            if (slots != null) {slots.remove(variantSlot);}
             return;
         }
-        var entries = history.getOrDefault(signatureId, List.of());
-        var variant = entries.stream()
-                .filter(v -> v.variantId().equals(variantId))
-                .reduce((a, b) -> b)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Unknown variant: " + variantId + " for signature: " + signatureId));
-        activeSlots.computeIfAbsent(signatureId, k -> new LinkedHashMap<>())
-                .put(variantSlot, variant);
+        var entries  = history.getOrDefault(signatureId, List.of());
+        var snapshot = new ArrayList<>(entries);
+        var variant = snapshot.stream()
+                              .filter(v -> v.variantId().equals(variantId))
+                              .reduce((a, b) -> b)
+                              .orElseThrow(() -> new IllegalArgumentException(
+                                      "Unknown variant: " + variantId + " for signature: " + signatureId));
+        activeSlots.computeIfAbsent(signatureId, k -> new ConcurrentHashMap<>())
+                   .put(variantSlot, variant);
     }
 }
