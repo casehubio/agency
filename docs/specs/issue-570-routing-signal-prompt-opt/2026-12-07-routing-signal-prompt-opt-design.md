@@ -39,14 +39,15 @@ Independent fixes, no internal dependencies. Work these first to build test conf
 
 **Bug:** Scoring is identical to `PlanCompositionAnalyser`. The predecessor's identity is recorded in the reason string but the score doesn't use it. Evidence is counted 2-3x when multiple providers are active.
 
-**Fix:** Rewrite the scoring loop to:
-1. Extract the current case's immediate predecessor (capability + worker) from the routing context
-2. Find historical plan steps where the same capability follows the same predecessor pair
-3. Score candidates by their success rate in that specific predecessor context (not overall plan success)
+**Fix:** Rewrite the scoring loop to differentiate from PlanCompositionAnalyser:
+1. For each historical plan trace, find steps matching the target capability and extract their predecessor step (capability + worker at index `i-1`)
+2. Group historical outcomes by predecessor pair: `(predecessorCapability, predecessorWorker) → Map<candidateWorker, weightedScore>`
+3. If `caseContext` carries predecessor info (e.g. `_routing.predecessor`), filter to that group and score candidates by their success rate in that specific predecessor context
+4. If `caseContext` does not carry predecessor info (first step in plan, or engine doesn't populate it), return null (no signal) — do not fall back to plan-composition scoring
 
-If no predecessor context is available (first step in plan), return null (no signal).
+**Cross-repo note:** `AgentRoutingContext.caseContext()` is a `JsonNode`. The engine may or may not populate predecessor information. If it doesn't, file an engine issue to add `_routing.predecessor.capabilityName` and `_routing.predecessor.workerName` to the routing context. Until then, the analyser returns null and the signal is inactive — which is correct, since the current implementation is actively wrong (double-counting).
 
-**Test:** Candidate A succeeds globally but fails after predecessor X; candidate B fails globally but succeeds after predecessor X. With predecessor X active, B must score higher than A.
+**Test:** Candidate A succeeds globally but fails after predecessor X; candidate B fails globally but succeeds after predecessor X. With predecessor X in caseContext, B must score higher than A. Without predecessor info, analyser must return null.
 
 #### D24: DefaultCbrOutcomeWeights — CANCELLED missing
 
