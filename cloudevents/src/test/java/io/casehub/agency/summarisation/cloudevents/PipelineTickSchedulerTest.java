@@ -17,7 +17,7 @@ class PipelineTickSchedulerTest {
     void ticks_allTickables_atInterval() throws Exception {
         var tickCount = new AtomicInteger();
         var latch = new CountDownLatch(3);
-        PipelineTickScheduler.Tickable tickable = now -> {
+        io.casehub.agency.summarisation.Tickable tickable = now -> {
             tickCount.incrementAndGet();
             latch.countDown();
             return CompletableFuture.completedFuture(null);
@@ -37,12 +37,12 @@ class PipelineTickSchedulerTest {
         var count2 = new AtomicInteger();
         var latch = new CountDownLatch(4);
 
-        PipelineTickScheduler.Tickable t1 = now -> {
+        io.casehub.agency.summarisation.Tickable t1 = now -> {
             count1.incrementAndGet();
             latch.countDown();
             return CompletableFuture.completedFuture(null);
         };
-        PipelineTickScheduler.Tickable t2 = now -> {
+        io.casehub.agency.summarisation.Tickable t2 = now -> {
             count2.incrementAndGet();
             latch.countDown();
             return CompletableFuture.completedFuture(null);
@@ -60,7 +60,7 @@ class PipelineTickSchedulerTest {
     @Test
     void stop_flushesAllTickables() throws Exception {
         var flushed = new AtomicInteger();
-        PipelineTickScheduler.Tickable tickable = new PipelineTickScheduler.Tickable() {
+        io.casehub.agency.summarisation.Tickable tickable = new io.casehub.agency.summarisation.Tickable() {
             @Override
             public CompletionStage<Void> tick(long now) {
                 return CompletableFuture.completedFuture(null);
@@ -85,7 +85,7 @@ class PipelineTickSchedulerTest {
         var tickCount = new AtomicInteger();
         var latch = new CountDownLatch(2);
 
-        PipelineTickScheduler.Tickable failing = now -> {
+        io.casehub.agency.summarisation.Tickable failing = now -> {
             tickCount.incrementAndGet();
             latch.countDown();
             return CompletableFuture.failedFuture(new RuntimeException("boom"));
@@ -97,5 +97,19 @@ class PipelineTickSchedulerTest {
         scheduler.stop();
 
         assertThat(tickCount.get()).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void constructor_rejectsZeroInterval() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                   () -> new PipelineTickScheduler(List.of(), 0))
+                                       .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void constructor_rejectsNegativeInterval() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                   () -> new PipelineTickScheduler(List.of(), -1))
+                                       .isInstanceOf(IllegalArgumentException.class);
     }
 }
