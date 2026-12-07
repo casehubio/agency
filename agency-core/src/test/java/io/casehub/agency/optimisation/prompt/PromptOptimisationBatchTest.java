@@ -299,5 +299,30 @@ class PromptOptimisationBatchTest {
         assertThat(optimiserCalled.get()).isFalse();
     }
 
+    @Test
+    void experimentBelowFloorSurvivesWhenUnderMinSamples() {
+        var safetyConfig = new SafetyConfig(0.3, 5, Duration.ofDays(30), 5, true);
+        var batch = new PromptOptimisationBatch(
+                List.of(stubOptimiser(List.of(), null)), metric, store, safetyConfig);
+        var config = new OptimiserConfig(5, 0.0, 1, 5);
+
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.8,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
+        var experiment = new PromptVariant("test-sig", "v-exp", List.of(), null, 0.1,
+                                           Instant.now(), "v-control", 0);
+        store.store(experiment);
+        store.activate("test-sig", "v-exp", "experiment");
+
+        var outcomes = List.of(
+                outcome("v-control", "SUCCESS"),
+                outcome("v-exp", "FAILURE"), outcome("v-exp", "FAILURE"));
+        var dataset = new OptimisationDataset(outcomes, List.of());
+        batch.run(signature, dataset, config).toCompletableFuture().join();
+        assertThat(store.getActive("test-sig", "experiment")).isNotNull();
+    }
+
 
 }

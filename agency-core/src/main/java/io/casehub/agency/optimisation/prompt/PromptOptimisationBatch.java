@@ -26,6 +26,8 @@ public class PromptOptimisationBatch {
     private final PromptVariantStore store;
     private final SafetyConfig safetyConfig;
     private final Set<String> runningSignatures = ConcurrentHashMap.newKeySet();
+    private final Set<String> killedContentHashes = ConcurrentHashMap.newKeySet();
+
 
     public PromptOptimisationBatch(
             List<PromptOptimiser> optimisers,
@@ -93,7 +95,8 @@ public class PromptOptimisationBatch {
 
         if (currentExperiment != null) {
             var expOutcomes = byVariant.getOrDefault(currentExperiment.variantId(), List.of());
-            if (!expOutcomes.isEmpty() && experimentScore < safetyConfig.qualityFloor()) {
+            if (expOutcomes.size() >= config.minVariantOutcomes() && experimentScore < safetyConfig.qualityFloor()) {
+                killedContentHashes.add(contentHash(currentExperiment));
                 store.activate(signature.id(), null, "experiment");
                 LOG.log(System.Logger.Level.INFO,
                         "Experiment {0} deactivated: quality {1} below floor {2}",
@@ -159,7 +162,7 @@ public class PromptOptimisationBatch {
             }
             return runOptimisersAndCreateVariant(signature, dataset, config, control)
                     .thenApply(newVariant -> {
-                        if (newVariant == null) {
+                        if (newVariant == null || killedContentHashes.contains(contentHash(newVariant))) {
                             return (BatchResult) new BatchResult.NoImprovement(controlScore, 0.0);
                         }
                         store.store(newVariant);
@@ -233,5 +236,11 @@ public class PromptOptimisationBatch {
                     signature.id(), variantId, deduped, delta, 0.0,
                     Instant.now(), parent != null ? parent.variantId() : null, 0);
         });
+    }
+
+    private static String contentHash(PromptVariant variant) {
+        return Integer.toHexString(java.util.Objects.hash(
+                variant.instructionDelta(),
+                variant.examples().stream().map(FewShotExample::input).toList()));
     }
 }
