@@ -61,4 +61,30 @@ class ConsensusAgreementTest {
         var result = policy.evaluate(List.of());
         assertThat(result).isInstanceOf(AgreementResult.Disagreed.class);
     }
+
+    @Test
+    void threshold_zero_throwsException() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ConsensusAgreement.threshold(0))
+                                       .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void tiedDecisions_deterministicResult() {
+        var policy    = ConsensusAgreement.majority();
+        var responses = List.of(resp("APPROVE"), resp("REJECT"));
+
+        String firstResult = null;
+        for (int i = 0; i < 100; i++) {
+            var result = policy.evaluate(responses);
+            if (result instanceof AgreementResult.Agreed agreed) {
+                var decision = String.valueOf(agreed.selectedResponse().decision());
+                if (firstResult == null) {
+                    firstResult = decision;
+                } else {
+                    assertThat(decision).isEqualTo(firstResult);
+                }
+            }
+        }
+    }
+
 }

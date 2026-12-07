@@ -2,6 +2,7 @@ package io.casehub.agency.deliberation.judgment;
 
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public final class ConsensusAgreement implements AgreementPolicy {
@@ -25,6 +26,7 @@ public final class ConsensusAgreement implements AgreementPolicy {
     }
 
     public static ConsensusAgreement threshold(int required) {
+        if (required < 1) throw new IllegalArgumentException("threshold required must be >= 1");
         return new ConsensusAgreement(required, ConsensusMode.THRESHOLD);
     }
 
@@ -34,8 +36,11 @@ public final class ConsensusAgreement implements AgreementPolicy {
             return new AgreementResult.Disagreed("No responses");
         }
 
-        Map<String, List<JudgmentResponse>> grouped = responses.stream()
-                .collect(Collectors.groupingBy(r -> String.valueOf(r.decision())));
+        TreeMap<String, List<JudgmentResponse>> grouped = responses.stream()
+                .collect(Collectors.groupingBy(
+                        r -> String.valueOf(r.decision()),
+                        TreeMap::new,
+                        Collectors.toList()));
 
         var largest = grouped.entrySet().stream()
                 .max(Map.Entry.comparingByValue((a, b) -> a.size() - b.size()))
