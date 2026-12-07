@@ -101,7 +101,8 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
     private CompletionStage<Void> tickLegacy(long now) {
         var batch = accumulator.drainIfReady(now);
         if (batch.isEmpty()) {return CompletableFuture.completedFuture(null);}
-        return process(batch, now, "Summarisation");
+        process(batch, now, "Summarisation");
+        return CompletableFuture.completedFuture(null);
     }
 
     @SuppressWarnings("unchecked")
@@ -115,29 +116,22 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
             return CompletableFuture.completedFuture(null);
         }
         var batch = accumulator.drain();
-        return process(batch, now, "Summarisation");
+        process(batch, now, "Summarisation");
+        return CompletableFuture.completedFuture(null);
     }
 
     public synchronized CompletionStage<Void> flush() {
         var batch = accumulator.drain();
         if (batch.isEmpty()) {return CompletableFuture.completedFuture(null);}
-        return process(batch, System.currentTimeMillis(), "Flush");
+        process(batch, System.currentTimeMillis(), "Flush");
+        return CompletableFuture.completedFuture(null);
     }
 
-    /**
-     * Compacts and summarises one drained batch. The batch has already left the accumulator,
-     * so a compactor or summariser that throws on this thread is reported as a failed stage:
-     * the drained events reach {@code onFailure} instead of being lost with the exception.
-     */
-    private CompletionStage<Void> process(List<LevelEvent<IN>> drained, long now, String what) {
+    private void process(List<LevelEvent<IN>> drained, long now, String what) {
         var byTenant = splitByTenancy(drained);
-        if (byTenant.size() == 1) {
-            return processOneTenant(drained, now, what);
+        for (var batch : byTenant) {
+            processOneTenant(batch, now, what);
         }
-        var stages = byTenant.stream()
-                             .map(batch -> processOneTenant(batch, now, what).toCompletableFuture())
-                             .toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(stages);
     }
 
     /**
@@ -154,67 +148,53 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
         return List.copyOf(byTenant.values());
     }
 
-    private CompletionStage<Void> processOneTenant(List<LevelEvent<IN>> drained, long now, String what) {
-        // What onFailure receives: the compacted batch once compaction has succeeded,
-        // otherwise the events exactly as drained.
-        List<LevelEvent<IN>>  batch = drained;
-        CompletionStage<Void> stage;
+    private void processOneTenant(List<LevelEvent<IN>> drained, long now, String what) {
+        List<LevelEvent<IN>> batch = drained;
         try {
             if (compactor != null) {
                 batch = compactor.compact(drained);
             }
-            stage = invokeSummariser(batch, now);
+            completeSummarisation(batch, now);
         } catch (RuntimeException e) {
-            stage = CompletableFuture.failedFuture(e);
-        }
-        var failedBatch = batch;
-        return stage.handle((v, ex) -> {
-            if (ex != null) {
-                LOG.log(System.Logger.Level.WARNING,
-                        what + " failed, batch size=" + failedBatch.size(), ex);
-                if (onFailure != null) {
-                    onFailure.accept(failedBatch);
-                }
+            LOG.log(System.Logger.Level.WARNING,
+                    what + " failed, batch size=" + batch.size(), e);
+            if (onFailure != null) {
+                onFailure.accept(batch);
             }
-            return null;
-        });
+        }
     }
 
     @SuppressWarnings("unchecked")
-    private CompletionStage<Void> invokeSummariser(List<LevelEvent<IN>> batch, long now) {
+    private void completeSummarisation(List<LevelEvent<IN>> batch, long now) {
         String tenancyId    = batch.isEmpty() ? null : batch.get(0).tenancyId();
         String partitionKey = resolvePartitionKey(batch);
         if (summariser instanceof StatefulSummariser<IN, OUT, ?> stateful) {
             var    typedStateful = (StatefulSummariser<IN, OUT, Object>) stateful;
             Object prevState     = resolveState(partitionKey);
-            return typedStateful.summarise(batch, prevState).thenAccept(result -> {
-                if (result.newState() != null) {
-                    partitionState.put(partitionKey, result.newState());
-                    if (stateStore != null) {
-                        ((StateStore<Object>) stateStore).store(partitionKey, result.newState());
-                    }
+            var    result        = typedStateful.summarise(batch, prevState).toCompletableFuture().join();
+            if (result.newState() != null) {
+                partitionState.put(partitionKey, result.newState());
+                if (stateStore != null) {
+                    ((StateStore<Object>) stateStore).store(partitionKey, result.newState());
                 }
-                var outputs = result.outputs();
-                if (outputProcessor != null) {
-                    outputs = ((OutputProcessor<OUT, Object>) outputProcessor)
-                                      .process(outputs, result.newState());
-                }
-                for (var payload : outputs) {
-                    outputBus.publish(new LevelEvent<>(payload, now, outputLevel, tenancyId));
-                }
-            });
+            }
+            publishOutputs(result.outputs(), result.newState(), tenancyId, now);
+        } else {
+            var results = summariser.summarise(batch).toCompletableFuture().join();
+            publishOutputs(results, null, tenancyId, now);
         }
-        return summariser.summarise(batch).thenAccept(results -> {
-            var outputs = results;
-            if (outputProcessor != null) {
-                outputs = ((OutputProcessor<OUT, Object>) outputProcessor)
-                                  .process(outputs, null);
-            }
-            for (var payload : outputs) {
-                outputBus.publish(new LevelEvent<>(payload, now, outputLevel, tenancyId));
-            }
-        });
     }
+
+    @SuppressWarnings("unchecked")
+    private void publishOutputs(List<OUT> outputs, Object state, String tenancyId, long now) {
+        if (outputProcessor != null) {
+            outputs = ((OutputProcessor<OUT, Object>) outputProcessor).process(outputs, state);
+        }
+        for (var payload : outputs) {
+            outputBus.publish(new LevelEvent<>(payload, now, outputLevel, tenancyId));
+        }
+    }
+
 
     @SuppressWarnings("unchecked")
     private Object resolveState(String partitionKey) {

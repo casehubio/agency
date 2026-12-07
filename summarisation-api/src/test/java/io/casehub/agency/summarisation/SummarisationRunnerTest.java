@@ -332,4 +332,35 @@ class SummarisationRunnerTest {
         runner.tick(20);
         assertThat(received).as("second window fires").containsExactly(2, 2);
     }
+
+    @Test
+    void tick_statefulAsyncSummariser_stateNotLost() {
+        var stateLog = new ArrayList<String>();
+        var summariser = new StatefulSummariser<String, String, String>() {
+            @Override
+            public CompletionStage<SummariseResult<String, String>> summarise(
+                    List<LevelEvent<String>> batch, String previousState) {
+                String newState = (previousState == null ? "" : previousState) + batch.size();
+                return CompletableFuture.supplyAsync(() -> {
+                    try {Thread.sleep(50);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+                    stateLog.add(newState);
+                    return new SummariseResult<>(List.of("out"), newState);
+                });
+            }
+        };
+
+        var bus = new EventStreamBus<String>();
+        var runner = SummarisationRunner.<String, String>builder(summariser, bus, OUTPUT_LEVEL)
+                                        .windowPolicy(WindowPolicy.ofCount(1))
+                                        .build();
+
+        runner.collect(new LevelEvent<>("a", 1L, INPUT_LEVEL, "t1"));
+        runner.tick(1L);
+        runner.collect(new LevelEvent<>("b", 2L, INPUT_LEVEL, "t1"));
+        runner.tick(2L);
+
+// State accumulates: "" + 1 = "1", then "1" + 1 = "11"
+// Before the fix, the second tick would read stale state and also produce "1"
+        assertThat(stateLog).containsExactly("1", "11");
+    }
 }
