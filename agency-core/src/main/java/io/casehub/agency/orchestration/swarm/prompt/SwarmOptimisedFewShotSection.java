@@ -39,8 +39,12 @@ public class SwarmOptimisedFewShotSection implements SwarmPromptSection {
     public @Nullable String contribute(SwarmContext context) {
         var slot = this.variantSlot != null
                    ? this.variantSlot
-                   : selector.selectSlot(executionId(context), signatureId);
+                   : (context.variantSlot() != null ? context.variantSlot()
+                   : selector.selectSlot(executionId(context), signatureId));
         var variant = store.getActive(signatureId, slot);
+        if (variant == null && "experiment".equals(slot)) {
+            variant = store.getActive(signatureId, "control");
+        }
         if (variant == null || variant.examples().isEmpty()) {
             return null;
         }
