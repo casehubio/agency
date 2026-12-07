@@ -55,6 +55,9 @@ class ConversationChannelAdapter<T> {
                             .sender(responseMessage.sender())
                             .type(responseMessage.type() != null ? responseMessage.type() : MessageType.STATUS)
                             .content(responseMessage.content())
+                            .correlationId(responseMessage.correlationId())
+                            .topic(responseMessage.topic())
+                            .target(responseMessage.target())
                             .actorType(ActorType.AGENT)
                             .build());
 

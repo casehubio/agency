@@ -1,7 +1,7 @@
 package io.casehub.agency.deliberation.conversation;
 
-import io.casehub.api.model.TaskStatus;
 import io.casehub.agency.communication.dispatch.ChannelMessageMeta;
+import io.casehub.api.model.TaskStatus;
 import io.casehub.qhorus.api.message.MessageView;
 import org.junit.jupiter.api.Test;
 
@@ -197,6 +197,34 @@ class ConversationProjectionTest {
         // Point should still exist unmodified
         assertThat(result.points().get("point-1").thread()).hasSize(1);
     }
+
+    @Test
+    void reply_appendedToExistingThread_evenWhenEntryTypeIsInitiator() {
+        var state = projection.identity();
+
+        // Message 1: creates point "point-1" with OPEN_TOPIC (a point initiator)
+        var msg1 = message(encode(meta(
+                "entryType", "OPEN_TOPIC",
+                "role", "REVIEWER",
+                "round", "1",
+                "priority", "MEDIUM"), "initial claim"), "point-1");
+        state = projection.apply(state, msg1);
+        assertThat(state.points()).containsKey("point-1");
+        assertThat(state.points().get("point-1").thread()).hasSize(1);
+
+        // Message 2: same correlationId, same entry type (also a point initiator)
+        // Should NOT overwrite — should append as a response
+        var msg2 = message(encode(meta(
+                "entryType", "OPEN_TOPIC",
+                "role", "IMPLEMENTOR",
+                "round", "2"), "counter-argument"), "point-1");
+        when(msg2.sender()).thenReturn("agent-B");
+        state = projection.apply(state, msg2);
+
+        assertThat(state.points().get("point-1").thread()).hasSize(2);
+        assertThat(state.points().get("point-1").thread().get(1).role()).isEqualTo("IMPLEMENTOR");
+    }
+
 
     // ── unknown domain type ──────────────────────────────────────────────────
 

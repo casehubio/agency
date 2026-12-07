@@ -4,6 +4,8 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.core.FailurePolicy;
 import io.casehub.agency.core.RoutingCandidate;
+import io.casehub.agency.deliberation.conversation.ConversationState;
+import io.casehub.agency.deliberation.conversation.orchestration.AgentParticipant;
 import io.casehub.agency.orchestration.activation.OnExplicitDispatch;
 import io.casehub.agency.orchestration.aggregation.PassThrough;
 import io.casehub.agency.orchestration.decomposition.IdentityDecomposition;
@@ -14,8 +16,6 @@ import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
-import io.casehub.agency.deliberation.conversation.ConversationState;
-import io.casehub.agency.deliberation.conversation.orchestration.AgentParticipant;
 import io.casehub.qhorus.api.channel.ChannelSemantic;
 import io.casehub.qhorus.api.message.MessageDispatcher;
 import io.casehub.qhorus.api.message.MessageView;
@@ -105,6 +105,59 @@ class ConversationChannelAdapterTest {
         var completed = (ExecutionResult.Completed) result;
         assertThat(completed.result()).isInstanceOf(ConversationState.class);
     }
+
+    @Test
+    void dispatch_passesCorrelationIdTopicAndTarget() {
+        var agent = AgentRef.external("analyst", (Object ctx) ->
+                                                         CompletableFuture.completedFuture(AgentResult.success(null, "done")));
+
+        var dispatched = new java.util.ArrayList<io.casehub.qhorus.api.message.MessageDispatch>();
+
+        AgentInvoker<String> invoker = (a, s) ->
+                                               io.smallrye.mutiny.Uni.createFrom().item(AgentResult.success(a, "ok"));
+
+        var config = new ConversationConfig<String>(
+                (ag, drain, state) -> "prompt",
+                (ag, result, state) -> {
+                    var msg = mock(MessageView.class);
+                    when(msg.sender()).thenReturn(ag.agentId());
+                    when(msg.content()).thenReturn("reply");
+                    when(msg.correlationId()).thenReturn("point-42");
+                    when(msg.topic()).thenReturn("risk-topic");
+                    when(msg.target()).thenReturn("target-agent");
+                    when(msg.type()).thenReturn(io.casehub.qhorus.api.message.MessageType.STATUS);
+                    when(msg.id()).thenReturn(1L);
+                    when(msg.createdAt()).thenReturn(Instant.now());
+                    return msg;
+                },
+                s -> mockMessage("trigger", s),
+                null, invoker, null, null, null);
+
+        @SuppressWarnings("unchecked")
+        var termination = (TerminationCondition<ConversationState>)
+                                  (TerminationCondition<?>) new MaxIterationsTermination<>(1);
+
+        var strategy = new ChannelExecutionStrategy.Conversation<>(
+                config, termination,
+                a -> new AgentParticipant(a, "role", null));
+
+        var binding    = new ChannelBinding(UUID.randomUUID(), io.casehub.qhorus.api.channel.ChannelSemantic.APPEND);
+        var model      = buildModel(PatternType.DEBATE, agent);
+        var dispatcher = mock(MessageDispatcher.class);
+        when(dispatcher.dispatch(any())).thenAnswer(inv -> {
+            dispatched.add(inv.getArgument(0));
+            return mock(io.casehub.qhorus.api.message.DispatchResult.class);
+        });
+
+        strategy.run(binding, model, "go", dispatcher).await().indefinitely();
+
+        assertThat(dispatched).isNotEmpty();
+        var msg = dispatched.getFirst();
+        assertThat(msg.correlationId()).isEqualTo("point-42");
+        assertThat(msg.topic()).isEqualTo("risk-topic");
+        assertThat(msg.target()).isEqualTo("target-agent");
+    }
+
 
     private static MessageView mockMessage(String sender, String content) {
         var msg = mock(MessageView.class);

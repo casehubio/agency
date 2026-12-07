@@ -99,6 +99,11 @@ public abstract class ConversationProjection implements ChannelProjection<Conver
             return state;
         }
 
+        // State-aware routing: if correlationId matches an existing point, treat as response
+        if (message.correlationId() != null && state.points().containsKey(message.correlationId())) {
+            return handlePointResponse(state, message, meta, role, entryType);
+        }
+
         if (isPointInitiator(entryType)) {
             return handlePointInitiation(state, message, meta, role, entryType);
         } else {
