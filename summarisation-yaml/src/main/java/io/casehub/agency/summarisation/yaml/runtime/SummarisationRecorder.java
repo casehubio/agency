@@ -23,7 +23,8 @@ public class SummarisationRecorder {
         registry.register("threshold-classify", (SummariserFactory)
                                                         config -> ThresholdClassifySummariser.create(config, expressionEngine));
         registry.register("phase-detect", (SummariserFactory)
-                                                  config -> PhaseDetectSummariser.create(config, java.util.List.of()));
+                                                  config -> PhaseDetectSummariser.create(config,
+                                                          (java.util.List<String>) config.getOrDefault("_aggregateFields", java.util.List.of())));
         registry.register("count", (SummariserFactory) config -> CountSummariser.create(config));
         registry.register("field-extract", (SummariserFactory)
                                                    config -> FieldExtractSummariser.create(config, expr -> {

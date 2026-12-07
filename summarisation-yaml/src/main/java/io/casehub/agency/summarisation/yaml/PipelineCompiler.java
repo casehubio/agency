@@ -47,8 +47,12 @@ public class PipelineCompiler {
             var outputLevel = new EventLevel(level.name(), i + 1);
             var outputBus   = new EventStreamBus<Object>();
 
+            var config = new java.util.HashMap<>(level.summariser().config());
+            if (level.aggregateFields() != null && !level.aggregateFields().isEmpty()) {
+                config.put("_aggregateFields", level.aggregateFields());
+            }
             Summariser<Object, Object> summariser = registry.create(
-                    level.summariser().type(), level.summariser().config());
+                    level.summariser().type(), config);
 
             if (level.grouping() instanceof GroupingDefinition.Keyed keyed) {
                 if (expressionEngine == null) {
@@ -100,7 +104,12 @@ public class PipelineCompiler {
                 (LevelEvent<Object> e) -> {
                     var payload = e.payload();
                     if (payload instanceof Map<?, ?> m) {
-                        return keyExpr.eval((Map) m);
+                        Object key = keyExpr.eval((Map) m);
+                        if (key == null) {
+                            throw new IllegalStateException(
+                                    "Key expression returned null for event: " + m);
+                        }
+                        return key;
                     }
                     return payload.toString();
                 },

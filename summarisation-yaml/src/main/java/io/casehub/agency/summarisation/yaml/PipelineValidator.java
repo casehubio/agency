@@ -44,6 +44,17 @@ public class PipelineValidator {
         if (level.grouping() == null) {
             errors.add(ValidationError.error(level.name(),
                     "Level requires a grouping definition"));
+        } else if (level.grouping() instanceof GroupingDefinition.Keyed keyed) {
+            if (keyed.keyExpression() == null || keyed.keyExpression().isBlank()) {
+                errors.add(ValidationError.error(level.name(),
+                        "Keyed grouping requires a non-empty 'keyExpression'"));
+            }
+            if (keyed.staleTimeout() == 0
+                    && (keyed.completionExpression() == null || keyed.completionExpression().isBlank())) {
+                errors.add(ValidationError.error(level.name(),
+                        "Keyed grouping with staleTimeout=0 requires a 'completionExpression', "
+                                + "otherwise groups will never drain"));
+            }
         }
 
         var type = level.summariser().type();
@@ -96,6 +107,34 @@ public class PipelineValidator {
             if (!reachable.contains(state)) {
                 errors.add(ValidationError.error(levelName,
                         "phase-detect state '" + state + "' is unreachable from initial '" + initial + "'"));
+            }
+        }
+
+        var stateSet = new HashSet<>(states);
+        var validOps = Set.of("eq", "neq", "gt", "gte", "lt", "lte");
+
+        for (var t : transitions) {
+            var from = (String) t.get("from");
+            var to   = (String) t.get("to");
+            if (from != null && !stateSet.contains(from)) {
+                errors.add(ValidationError.error(levelName,
+                        "phase-detect transition references undeclared state 'from: " + from + "'"));
+            }
+            if (to != null && !stateSet.contains(to)) {
+                errors.add(ValidationError.error(levelName,
+                        "phase-detect transition references undeclared state 'to: " + to + "'"));
+            }
+            var when = (String) t.get("when");
+            if ("count-field".equals(when)) {
+                if (t.get("threshold") == null) {
+                    errors.add(ValidationError.error(levelName,
+                            "phase-detect count-field transition requires 'threshold'"));
+                }
+                var op = (String) t.get("op");
+                if (op != null && !validOps.contains(op)) {
+                    errors.add(ValidationError.error(levelName,
+                            "phase-detect unknown op '" + op + "', valid: " + validOps));
+                }
             }
         }
 

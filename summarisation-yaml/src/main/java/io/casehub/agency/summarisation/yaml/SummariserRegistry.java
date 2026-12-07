@@ -51,9 +51,12 @@ public class SummariserRegistry {
         final String mediumType = (String) config.getOrDefault("medium", (String) config.get("large"));
         final String largeType  = (String) config.get("large");
 
-        final Summariser<Object, Object> small  = create(smallType, Map.of());
-        final Summariser<Object, Object> medium = create(mediumType, Map.of());
-        final Summariser<Object, Object> large  = create(largeType, Map.of());
+        final Summariser<Object, Object> small  = create(smallType,
+                (Map<String, Object>) config.getOrDefault("small-config", Map.of()));
+        final Summariser<Object, Object> medium = create(mediumType,
+                (Map<String, Object>) config.getOrDefault("medium-config", Map.of()));
+        final Summariser<Object, Object> large  = create(largeType,
+                (Map<String, Object>) config.getOrDefault("large-config", Map.of()));
 
         return batch -> {
             if (batch.size() <= smallThreshold) {return small.summarise(batch);}
