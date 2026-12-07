@@ -1,6 +1,8 @@
 package io.casehub.agency.governance.routing.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.casehub.api.spi.routing.AgentCandidate;
 import io.casehub.api.spi.routing.AgentHealth;
 import io.casehub.api.spi.routing.AgentRoutingContext;
@@ -38,6 +40,18 @@ class PredecessorAnalyserTest {
                 UUID.randomUUID(), capability, NullNode.instance, "test-tenant", experiences, null, null);
     }
 
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private AgentRoutingContext contextWithPredecessor(String capability, List<RetrievedExperience> experiences, String predCapability, String predWorker) {
+        ObjectNode caseContext = MAPPER.createObjectNode();
+        ObjectNode routing     = caseContext.putObject("_routing");
+        ObjectNode predecessor = routing.putObject("predecessor");
+        predecessor.put("capabilityName", predCapability);
+        predecessor.put("workerName", predWorker);
+        return new AgentRoutingContext(UUID.randomUUID(), capability, caseContext, "test-tenant", experiences, null, null);
+    }
+
+
     private AgentCandidate candidate(String id) {
         return new AgentCandidate(
                 id, Set.of("analysis"), 0, AgentHealth.READY, null, new MatchDegree.None(), Map.of());
@@ -53,12 +67,13 @@ class PredecessorAnalyserTest {
 
     @Test
     void experienceWithNoRecordedOutcomeIsIgnored() {
-        var trace = List.of(step("intake", "agent-x", 0), step("analysis", "agent-a", 1));
+        var trace = List.of(step("analysis", "analyst-1", 0), step("review", "agent-a", 1));
 
         var result = analyser.evaluate(
-                context("analysis", List.of(
-                        experience(null, 0.9, trace),
-                        experience("COMPLETED", 0.9, trace))),
+                contextWithPredecessor("review", List.of(
+                                               experience(null, 0.9, trace),
+                                               experience("COMPLETED", 0.9, trace)),
+                                       "analysis", "analyst-1"),
                 List.of(candidate("agent-a")));
 
         assertThat(result).isNotNull();
@@ -102,6 +117,16 @@ class PredecessorAnalyserTest {
             var result = analyser.evaluate(context("review", List.of(exp)), List.of(candidate("a")));
             assertThat(result).isNull();
         }
+
+        @Test
+        void whenNoPredecessorInCaseContext() {
+            var exp = experience("COMPLETED", 0.9, List.of(
+                    step("analysis", "analyst-1", 0),
+                    step("review", "reviewer-a", 1)));
+            var result = analyser.evaluate(context("review", List.of(exp)), List.of(candidate("reviewer-a")));
+            assertThat(result).isNull();
+        }
+
     }
 
     @Nested
@@ -113,12 +138,12 @@ class PredecessorAnalyserTest {
                     step("review", "reviewer-a", 1)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp)),
+                    contextWithPredecessor("review", List.of(exp), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
             assertThat(result).isNotNull();
             assertThat(result.candidates()).containsKey("reviewer-a");
-            assertThat(result.candidates().get("reviewer-a")); assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(1.0, within(0.01));
+            assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(1.0, within(0.01));
         }
 
         @Test
@@ -128,11 +153,11 @@ class PredecessorAnalyserTest {
                     step("review", "reviewer-a", 1)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp)),
+                    contextWithPredecessor("review", List.of(exp), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
             assertThat(result).isNotNull();
-            assertThat(result.candidates().get("reviewer-a")); assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(0.2, within(0.01));
+            assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(0.2, within(0.01));
         }
 
         @Test
@@ -142,10 +167,10 @@ class PredecessorAnalyserTest {
                     step("review", "reviewer-a", 1)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp)),
+                    contextWithPredecessor("review", List.of(exp), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
-            assertThat(result.candidates().get("reviewer-a")); assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("predecessor");
+            assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("predecessor");
         }
 
         @Test
@@ -158,12 +183,12 @@ class PredecessorAnalyserTest {
                     step("review", "reviewer-a", 1)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp1, exp2)),
+                    contextWithPredecessor("review", List.of(exp1, exp2), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
             assertThat(result).isNotNull();
             // (1.0*0.9 + 0.2*0.9) / (0.9+0.9) = 0.6
-            assertThat(result.candidates().get("reviewer-a")); assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(0.6, within(0.01));
+            assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(0.6, within(0.01));
         }
 
         @Test
@@ -174,12 +199,12 @@ class PredecessorAnalyserTest {
                     step("review", "reviewer-a", 2)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp)),
+                    contextWithPredecessor("review", List.of(exp), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
             assertThat(result).isNotNull();
-            assertThat(result.candidates().get("reviewer-a")); assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(1.0, within(0.01));
-            assertThat(result.candidates().get("reviewer-a")); assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("analysis:analyst-1");
+            assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(1.0, within(0.01));
+            assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("analysis:analyst-1");
         }
 
         @Test
@@ -190,11 +215,30 @@ class PredecessorAnalyserTest {
                     step("analysis", "analyst-1", 1)));
 
             var result = analyser.evaluate(
-                    context("review", List.of(exp)),
+                    contextWithPredecessor("review", List.of(exp), "analysis", "analyst-1"),
                     List.of(candidate("reviewer-a")));
 
             assertThat(result).isNotNull();
-            assertThat(result.candidates().get("reviewer-a")); assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("analysis:analyst-1");
+            assertThat(rationaleOf(result.candidates().get("reviewer-a"))).contains("analysis:analyst-1");
+        }
+
+        @Test
+        void scoresFilteredByMatchingPredecessor() {
+            // reviewer-a succeeds after analysis:analyst-1 but fails after triage:triage-bot
+            var exp1 = experience("COMPLETED", 0.9, List.of(
+                    step("analysis", "analyst-1", 0),
+                    step("review", "reviewer-a", 1)));
+            var exp2 = experience("FAULTED", 0.9, List.of(
+                    step("triage", "triage-bot", 0),
+                    step("review", "reviewer-a", 1)));
+
+            // Current predecessor is analysis:analyst-1 — only exp1 matches
+            var result = analyser.evaluate(
+                    contextWithPredecessor("review", List.of(exp1, exp2), "analysis", "analyst-1"),
+                    List.of(candidate("reviewer-a")));
+
+            assertThat(result).isNotNull();
+            assertThat(scoreOf(result.candidates().get("reviewer-a"))).isCloseTo(1.0, within(0.01));
         }
     }
 }

@@ -30,6 +30,16 @@ public class PredecessorAnalyser implements RoutingSignalProvider {
 
     @Override
     public @Nullable RoutingSignal evaluate(AgentRoutingContext context, List<AgentCandidate> eligible) {
+        var caseContext     = context.caseContext();
+        var predecessorNode = caseContext != null ? caseContext.path("_routing").path("predecessor") : null;
+        if (predecessorNode == null || predecessorNode.isMissingNode()
+            || !predecessorNode.has("capabilityName") || !predecessorNode.has("workerName")) {
+            return null;
+        }
+
+        String predCapability = predecessorNode.get("capabilityName").asText();
+        String predWorker     = predecessorNode.get("workerName").asText();
+
         List<RetrievedExperience> experiences = context.experiences();
         if (experiences == null || experiences.isEmpty()) {
             return null;
@@ -37,9 +47,8 @@ public class PredecessorAnalyser implements RoutingSignalProvider {
 
         Set<String> eligibleIds =
                 eligible.stream().map(AgentCandidate::workerId).collect(Collectors.toSet());
-        Map<String, Double> weights = caseOutcomeWeights.weights();
+        Map<String, Double>   weights     = caseOutcomeWeights.weights();
         Map<String, double[]> workerStats = new HashMap<>();
-        Map<String, String> workerPredecessors = new HashMap<>();
 
         for (var exp : experiences) {
             if (exp.planTrace().size() < 2) {
@@ -55,24 +64,26 @@ public class PredecessorAnalyser implements RoutingSignalProvider {
             }
 
             List<ExperiencePlanStep> sorted = exp.planTrace().stream()
-                    .sorted(Comparator.comparingInt(ExperiencePlanStep::priority))
-                    .toList();
+                                                 .sorted(Comparator.comparingInt(ExperiencePlanStep::priority))
+                                                 .toList();
 
             for (int i = 1; i < sorted.size(); i++) {
                 ExperiencePlanStep step = sorted.get(i);
                 if (!context.capabilityName().equals(step.capabilityName())
-                        || step.workerName() == null
-                        || !eligibleIds.contains(step.workerName())) {
+                    || step.workerName() == null
+                    || !eligibleIds.contains(step.workerName())) {
                     continue;
                 }
 
                 ExperiencePlanStep predecessor = sorted.get(i - 1);
+                if (!predCapability.equals(predecessor.capabilityName())
+                    || !predWorker.equals(predecessor.workerName())) {
+                    continue;
+                }
+
                 var stats = workerStats.computeIfAbsent(step.workerName(), k -> new double[]{0.0, 0.0});
                 stats[0] += caseWeight * relevance;
                 stats[1] += relevance;
-
-                String predKey = predecessor.capabilityName() + ":" + predecessor.workerName();
-                workerPredecessors.putIfAbsent(step.workerName(), predKey);
             }
         }
 
@@ -85,10 +96,9 @@ public class PredecessorAnalyser implements RoutingSignalProvider {
             double evidenceMass = entry.getValue()[1];
             if (evidenceMass > 0.0) {
                 double score = entry.getValue()[0] / evidenceMass;
-                String pred = workerPredecessors.getOrDefault(entry.getKey(), "unknown");
                 candidates.put(entry.getKey(),
-                        new RoutingSignal.CandidateSignal.Score(score,
-                                "predecessor analysis (after " + pred + ")"));
+                               new RoutingSignal.CandidateSignal.Score(score,
+                                                                       "predecessor analysis (after " + predCapability + ":" + predWorker + ")"));
             }
         }
 
