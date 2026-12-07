@@ -124,7 +124,7 @@ Add a size guard: if the input list has fewer than 2 decisions, there is no conf
 ### 11. JudgmentProjection timestamp and subject (B23)
 
 - Use `message.createdAt()` instead of `Instant.now()` for verdict timestamps — makes replay produce identical state to incremental processing
-- Subject should only be captured from the first message of a designated type (e.g., the first PROPOSE or the first non-reviewer message), not from any message with non-null content
+- Subject should only be captured from the first message sent by a non-reviewer (the submitter), not from any message with non-null content. A reviewer's verdict content is a verdict, not the subject under review
 
 ## Testing strategy
 
