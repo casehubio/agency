@@ -17,7 +17,6 @@ import io.casehub.qhorus.api.message.MessageDispatch;
 import io.casehub.qhorus.api.message.MessageDispatcher;
 import io.casehub.qhorus.api.message.MessageType;
 import io.smallrye.mutiny.Uni;
-
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
@@ -25,7 +24,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
@@ -90,8 +88,8 @@ public class BottomUpFormationOrchestrator {
         }
 
         var memberNames = proposal.proposedMembers().stream()
-                .map(AgentRef::name)
-                .toList();
+                                  .map(AgentRef::name)
+                                  .toList();
 
         var allPartyNames = new LinkedHashSet<>(memberNames);
         allPartyNames.add(proposal.proposer().name());
@@ -101,30 +99,21 @@ public class BottomUpFormationOrchestrator {
             allParticipants.add(proposal.proposer().name());
         }
 
-        var channelName = "formation/" + slugify(proposal.taskId()) + "/" + slugify(proposal.proposer().name());
+        var channelName = "formation/" + slugify(proposal.taskId())
+                          + "/" + slugify(proposal.proposer().name())
+                          + "/r" + java.util.UUID.randomUUID().toString().substring(0, 7);
 
         var findResult = channelManager.findOrCreate(
                 ChannelCreateRequest.builder(channelName)
-                        .protocols(List.of("NEGOTIATION"))
-                        .protocolParticipants(allParticipants)
-                        .allowedWriters(allParticipants)
-                        .build());
+                                    .protocols(List.of("NEGOTIATION"))
+                                    .protocolParticipants(allParticipants)
+                                    .allowedWriters(allParticipants)
+                                    .build());
         var channelId = findResult.channel().id();
 
-        var projection = new NegotiationProjection(allPartyNames, acceptancePolicy);
-        var observer = ChannelObserver.of(projection, channelName);
+        var projection         = new NegotiationProjection(allPartyNames, acceptancePolicy);
+        var observer           = ChannelObserver.of(projection, channelName);
         var registrationCancel = observerRegistrar.register(observer);
-
-        messageDispatcher.dispatch(MessageDispatch.builder()
-                .channelId(channelId)
-                .sender(proposal.proposer().name())
-                .type(MessageType.PROPOSE)
-                .actorType(ActorType.AGENT)
-                .correlationId(proposal.taskId())
-                .tenancyId(tenancyId)
-                .content("Coalition proposal: " + proposal.taskId()
-                        + " requires: " + proposal.requiredCapabilities())
-                .build());
 
         var handled = new AtomicBoolean(false);
 
@@ -139,6 +128,17 @@ public class BottomUpFormationOrchestrator {
                     }
                 }
             });
+
+            messageDispatcher.dispatch(MessageDispatch.builder()
+                                                      .channelId(channelId)
+                                                      .sender(proposal.proposer().name())
+                                                      .type(MessageType.PROPOSE)
+                                                      .actorType(ActorType.AGENT)
+                                                      .correlationId(proposal.taskId())
+                                                      .tenancyId(tenancyId)
+                                                      .content("Coalition proposal: " + proposal.taskId()
+                                                               + " requires: " + proposal.requiredCapabilities())
+                                                      .build());
 
             emitter.onTermination(() -> {
                 subscription.cancel();
@@ -162,8 +162,21 @@ public class BottomUpFormationOrchestrator {
         if (state.outcome() == NegotiationOutcome.AGREED) {
             var instance = groupLifecycle.proposeGroup(specId, tenancyId, proposal.proposer().name());
             groupLifecycle.approveProposal(instance.instanceId(), tenancyId);
-            for (var member : proposal.proposedMembers()) {
-                groupLifecycle.joinGroup(instance.instanceId(), member.name(), tenancyId);
+            var joined = new ArrayList<AgentRef>();
+            try {
+                for (var member : proposal.proposedMembers()) {
+                    groupLifecycle.joinGroup(instance.instanceId(), member.name(), tenancyId);
+                    joined.add(member);
+                }
+            } catch (Exception e) {
+                for (var member : joined) {
+                    try {
+                        groupLifecycle.leaveGroup(instance.instanceId(), member.name(), tenancyId);
+                    } catch (Exception rollbackEx) {
+                        // best-effort rollback
+                    }
+                }
+                return FormationResult.negotiationFailed("partial join failure: " + e.getMessage());
             }
             return FormationResult.accepted(instance.instanceId());
         }

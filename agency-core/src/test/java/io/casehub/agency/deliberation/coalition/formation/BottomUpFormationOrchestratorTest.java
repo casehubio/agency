@@ -31,9 +31,12 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class BottomUpFormationOrchestratorTest {
 
@@ -214,7 +217,8 @@ class BottomUpFormationOrchestratorTest {
         stubChannelCreation();
         captureObserver();
 
-        orchestrator().propose(proposal(), context());
+        orchestrator().propose(proposal(), context())
+                      .subscribe().with(r -> {}, e -> {});
 
         var captor = ArgumentCaptor.forClass(MessageDispatch.class);
         verify(messageDispatcher).dispatch(captor.capture());
@@ -234,11 +238,12 @@ class BottomUpFormationOrchestratorTest {
         stubChannelCreation();
         captureObserver();
 
-        orchestrator().propose(proposal(), context());
+        orchestrator().propose(proposal(), context())
+                      .subscribe().with(r -> {}, e -> {});
 
         var captor = ArgumentCaptor.forClass(ChannelCreateRequest.class);
         verify(channelManager).findOrCreate(captor.capture());
-        assertThat(captor.getValue().name()).isEqualTo("formation/task-1/proposer-1");
+        assertThat(captor.getValue().name()).startsWith("formation/task-1/proposer-1/");
     }
 
     @Test
@@ -339,7 +344,8 @@ class BottomUpFormationOrchestratorTest {
                 SPEC_ID, TENANCY_ID, new UnanimousAcceptance(), TIMEOUT,
                 null);
 
-        guarded.propose(proposal(), context());
+        guarded.propose(proposal(), context())
+               .subscribe().with(r -> {}, e -> {});
 
         verify(evaluator).evaluate(any(), any());
     }
@@ -350,7 +356,8 @@ class BottomUpFormationOrchestratorTest {
         stubChannelCreation();
         captureObserver();
 
-        orchestrator().propose(proposal(), context());
+        orchestrator().propose(proposal(), context())
+                      .subscribe().with(r -> {}, e -> {});
 
         var captor = ArgumentCaptor.forClass(ChannelCreateRequest.class);
         verify(channelManager).findOrCreate(captor.capture());
