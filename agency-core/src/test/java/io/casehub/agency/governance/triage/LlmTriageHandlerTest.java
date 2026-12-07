@@ -148,6 +148,39 @@ class LlmTriageHandlerTest {
         assertThat(((TriageDecision.Retry) result).modifications()).isEmpty();
     }
 
+    @Test
+    void structuredModificationsPreserved() {
+        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
+                new AgentEvent.TextDelta("""
+                                         {"decision": "retry", "modifications": {"config": {"timeout": 30, "retries": 3}}, "reason": "adjust config"}"""),
+                completionEvent()
+                                                                             ));
+
+        var result = handler.evaluate(context());
+
+        assertThat(result).isInstanceOf(TriageDecision.Retry.class);
+        var retry = (TriageDecision.Retry) result;
+        assertThat(retry.modifications().get("config")).isNotNull();
+        assertThat(retry.modifications().get("config").toString()).contains("timeout");
+    }
+
+    @Test
+    void returnsAbandonWhenAtMaxAttempts() {
+        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
+                new AgentEvent.TextDelta("""
+                                         {"decision": "retry", "modifications": {}, "reason": "try again"}"""),
+                completionEvent()
+                                                                             ));
+
+        var ctx = new TriageContext("op-1", "playbook", 3, 3,
+                                    "timeout", Map.of(), Map.of());
+        var result = handler.evaluate(ctx);
+
+        assertThat(result).isInstanceOf(TriageDecision.Abandon.class);
+        assertThat(((TriageDecision.Abandon) result).reason()).contains("max attempts");
+    }
+
+
     private static AgentEvent.InvocationComplete completionEvent() {
         return new AgentEvent.InvocationComplete(
                 10, 5, 0, 0, 0, 0.001, 200L, 150L, "s1", 1, false, null, null);

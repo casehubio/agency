@@ -57,8 +57,13 @@ public class LlmTriageHandler implements TriageHandler {
 
     @Override
     public TriageDecision evaluate(TriageContext context) {
+        if (context.attemptNumber() >= context.maxAttempts()) {
+            return new TriageDecision.Abandon(
+                    "max attempts reached (" + context.maxAttempts() + ")");
+        }
+
         var userPrompt = buildUserPrompt(context);
-        var config = AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt);
+        var config     = AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt);
 
         var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
 
@@ -106,18 +111,27 @@ public class LlmTriageHandler implements TriageHandler {
 
     private static TriageDecision parseDecision(JsonNode node) {
         var decision = node.path("decision").asText("");
-        var reason = node.path("reason").asText("no reason provided");
+        var reason   = node.path("reason").asText("no reason provided");
 
         if ("retry".equalsIgnoreCase(decision)) {
             Map<String, Object> modifications = new LinkedHashMap<>();
-            var modsNode = node.path("modifications");
+            var                 modsNode      = node.path("modifications");
             if (modsNode.isObject()) {
                 modsNode.fields().forEachRemaining(entry ->
-                        modifications.put(entry.getKey(), entry.getValue().asText()));
+                                                           modifications.put(entry.getKey(), toJavaValue(entry.getValue())));
             }
             return new TriageDecision.Retry(modifications);
         }
 
         return new TriageDecision.Abandon(reason);
     }
+
+    private static Object toJavaValue(JsonNode node) {
+        if (node.isTextual()) {return node.asText();}
+        if (node.isNumber()) {return node.numberValue();}
+        if (node.isBoolean()) {return node.asBoolean();}
+        if (node.isNull()) {return null;}
+        return node;
+    }
+
 }
