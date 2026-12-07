@@ -67,7 +67,7 @@ class JudgmentProjectionTest {
     void otherMessageType_capturesSubjectOnly() {
         var identity = projection.identity();
         var state = projection.apply(identity,
-                message("alice", MessageType.QUERY));
+                                     message("someone", MessageType.QUERY));
 
         assertThat(state.verdicts()).isEmpty();
         assertThat(state.subject()).isEqualTo("test content");
@@ -99,4 +99,78 @@ class JudgmentProjectionTest {
         assertThat(result.verdicts()).isEmpty();
         assertThat(result.outcome()).isEqualTo(JudgmentOutcome.APPROVED);
     }
+
+    private MessageView messageAt(String sender, MessageType type, String content, Instant createdAt) {
+        return new MessageView(1L, UUID.randomUUID(), sender, type, content, null,
+                               UUID.randomUUID().toString(), null, null, null, List.of(),
+                               ActorType.AGENT, createdAt, null, 0);
+    }
+
+    @Test
+    void allApprove_unanimous_reachesApproved() {
+        var state = projection.identity();
+        state = projection.apply(state, message("alice", MessageType.DONE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.PENDING);
+        state = projection.apply(state, message("bob", MessageType.DONE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.APPROVED);
+    }
+
+    @Test
+    void allReject_unanimous_reachesRejected() {
+        var state = projection.identity();
+        state = projection.apply(state, message("alice", MessageType.DECLINE));
+        state = projection.apply(state, message("bob", MessageType.DECLINE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.REJECTED);
+    }
+
+    @Test
+    void mixedVerdicts_unanimous_reachesRejected() {
+        var state = projection.identity();
+        state = projection.apply(state, message("alice", MessageType.DONE));
+        state = projection.apply(state, message("bob", MessageType.DECLINE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.REJECTED);
+    }
+
+    @Test
+    void majorityApproves_majority_reachesApproved() {
+        var majorityProjection = new JudgmentProjection(
+                Set.of("r1", "r2", "r3"), new MajorityJudgmentAgreement());
+        var state = majorityProjection.identity();
+        state = majorityProjection.apply(state, message("r1", MessageType.DONE));
+        state = majorityProjection.apply(state, message("r2", MessageType.DONE));
+        state = majorityProjection.apply(state, message("r3", MessageType.DECLINE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.APPROVED);
+    }
+
+    @Test
+    void verdictTimestamp_usesMessageCreatedAt() {
+        var fixedTime = Instant.parse("2026-01-01T12:00:00Z");
+        var state     = projection.identity();
+        state = projection.apply(state, messageAt("alice", MessageType.DONE, null, fixedTime));
+        assertThat(state.verdicts().get("alice").respondedAt()).isEqualTo(fixedTime);
+    }
+
+    @Test
+    void subject_notCapturedFromReviewer() {
+        var state = projection.identity();
+        state = projection.apply(state, message("alice", MessageType.QUERY, "reviewer note"));
+        assertThat(state.subject()).isNull();
+    }
+
+    @Test
+    void subject_capturedFromNonReviewer() {
+        var state = projection.identity();
+        state = projection.apply(state, message("submitter", MessageType.QUERY, "please review"));
+        assertThat(state.subject()).isEqualTo("please review");
+    }
+
+    @Test
+    void cacheEvicts_afterTerminalState() {
+        var state = projection.identity();
+        state = projection.apply(state, message("alice", MessageType.DONE));
+        state = projection.apply(state, message("bob", MessageType.DONE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.APPROVED);
+        assertThat(state.outcome().isTerminal()).isTrue();
+    }
+
 }

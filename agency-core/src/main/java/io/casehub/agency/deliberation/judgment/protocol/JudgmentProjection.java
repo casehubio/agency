@@ -4,16 +4,22 @@ import io.casehub.qhorus.api.message.MessageType;
 import io.casehub.qhorus.api.message.MessageView;
 import io.casehub.qhorus.api.spi.ChannelProjection;
 
-import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 public class JudgmentProjection implements ChannelProjection<JudgmentState> {
 
     private final Set<String> reviewers;
+    private final JudgmentAgreementPolicy agreementPolicy;
 
     public JudgmentProjection(Set<String> reviewers) {
+        this(reviewers, new UnanimousJudgmentAgreement());
+    }
+
+    public JudgmentProjection(Set<String> reviewers, JudgmentAgreementPolicy agreementPolicy) {
         this.reviewers = Set.copyOf(reviewers);
+        this.agreementPolicy = Objects.requireNonNull(agreementPolicy);
     }
 
     @Override
@@ -29,22 +35,33 @@ public class JudgmentProjection implements ChannelProjection<JudgmentState> {
         String sender = message.sender();
 
         if (type == MessageType.DONE && reviewers.contains(sender)) {
-            return JudgmentFold.submitVerdict(state,
+            JudgmentState updated = JudgmentFold.submitVerdict(state,
                     new JudgmentVerdict(sender, JudgmentVerdict.Decision.APPROVE,
-                            null, Instant.now()));
+                            null, message.createdAt()));
+            return evaluateAgreement(updated);
         }
 
         if (type == MessageType.DECLINE && reviewers.contains(sender)) {
-            return JudgmentFold.submitVerdict(state,
+            JudgmentState updated = JudgmentFold.submitVerdict(state,
                     new JudgmentVerdict(sender, JudgmentVerdict.Decision.REJECT,
-                            message.content(), Instant.now()));
+                            message.content(), message.createdAt()));
+            return evaluateAgreement(updated);
         }
 
-        if (state.subject() == null && message.content() != null) {
+        if (state.subject() == null && message.content() != null
+                && !reviewers.contains(sender)) {
             return new JudgmentState(state.reviewers(), state.verdicts(),
                     state.outcome(), message.content());
         }
 
         return state;
+    }
+
+    private JudgmentState evaluateAgreement(JudgmentState state) {
+        if (!state.hasAllReviewed()) return state;
+        if (agreementPolicy.isAgreed(state)) {
+            return JudgmentFold.approve(state);
+        }
+        return JudgmentFold.reject(state);
     }
 }
