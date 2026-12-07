@@ -140,4 +140,22 @@ class PatternWorkerFunctionProviderTest {
                 io.casehub.agency.orchestration.routing.SequentialRouting.class);
     }
 
+    @Test
+    void preservesPatternDefinitionFromJson() {
+        ObjectNode node    = mapper.createObjectNode();
+        ObjectNode pattern = node.putObject("pattern");
+        pattern.put("type", "supervisor");
+        var agents = pattern.putArray("agents");
+        var agent  = agents.addObject();
+        agent.put("type", "worker");
+        agent.put("name", "agent-1");
+
+        var fn = (PatternWorkerFunction) provider.create(node);
+        assertThat(fn.patternDefinition()).isNotNull();
+        assertThat(fn.patternDefinition()).isInstanceOf(io.casehub.agency.agentic.yaml.spec.PatternDefinition.Supervisor.class);
+        assertThat(fn.patternDefinition().agents()).hasSize(1);
+        assertThat(fn.patternDefinition().agents().get(0).name()).isEqualTo("agent-1");
+    }
+
+
 }

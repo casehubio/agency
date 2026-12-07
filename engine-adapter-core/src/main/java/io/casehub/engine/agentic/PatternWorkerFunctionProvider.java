@@ -81,7 +81,14 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
             model = compiler.compile(patternModel, PLACEHOLDER_RESOLVER);
         }
 
-        return new PatternWorkerFunction(model, patternType, checkpointing, constraints, null, judgmentConfig);
+        io.casehub.agency.agentic.yaml.spec.PatternDefinition patternDef = null;
+        try {
+            patternDef = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .treeToValue(patternNode, io.casehub.agency.agentic.yaml.spec.PatternDefinition.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+        }
+
+        return new PatternWorkerFunction(model, patternType, checkpointing, constraints, null, judgmentConfig, patternDef);
     }
 
     private static final AgentResolver PLACEHOLDER_RESOLVER = agent ->

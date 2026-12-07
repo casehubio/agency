@@ -15,6 +15,7 @@
  */
 package io.casehub.engine.agentic;
 
+import io.casehub.agency.agentic.yaml.spec.PatternDefinition;
 import io.casehub.agency.orchestration.execution.ExecutionModel;
 import io.casehub.agency.orchestration.execution.PatternType;
 import io.casehub.engine.agentic.judgment.PatternJudgmentConfig;
@@ -30,12 +31,13 @@ public record PatternWorkerFunction(
     boolean checkpointingEnabled,
     PlanningConstraints planningConstraints,
     TaskNode<?> rootTask,
-    @Nullable PatternJudgmentConfig judgmentConfig)
+    @Nullable PatternJudgmentConfig judgmentConfig,
+    @Nullable PatternDefinition patternDefinition)
     implements WorkerFunction<Map, Map> {
 
   public PatternWorkerFunction(
       ExecutionModel<?> model, PatternType patternType, boolean checkpointingEnabled) {
-    this(model, patternType, checkpointingEnabled, null, null, null);
+    this(model, patternType, checkpointingEnabled, null, null, null, null);
   }
 
   public PatternWorkerFunction(
@@ -43,7 +45,7 @@ public record PatternWorkerFunction(
       PatternType patternType,
       boolean checkpointingEnabled,
       PlanningConstraints planningConstraints) {
-    this(model, patternType, checkpointingEnabled, planningConstraints, null, null);
+    this(model, patternType, checkpointingEnabled, planningConstraints, null, null, null);
   }
 
   public PatternWorkerFunction(
@@ -52,7 +54,7 @@ public record PatternWorkerFunction(
       boolean checkpointingEnabled,
       PlanningConstraints planningConstraints,
       TaskNode<?> rootTask) {
-    this(model, patternType, checkpointingEnabled, planningConstraints, rootTask, null);
+    this(model, patternType, checkpointingEnabled, planningConstraints, rootTask, null, null);
   }
 
   @Override
