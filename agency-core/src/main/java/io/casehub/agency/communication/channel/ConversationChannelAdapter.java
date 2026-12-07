@@ -82,6 +82,7 @@ class ConversationChannelAdapter<T> {
                 case TerminationDecision.Complete c -> new ExecutionResult.Completed(outcome.finalState());
                 case TerminationDecision.Failed f -> new ExecutionResult.Failed(f.reason(), null);
                 case TerminationDecision.Escalate e -> new ExecutionResult.Escalated(e.reason());
+                case TerminationDecision.Cancelled c -> new ExecutionResult.Cancelled();
                 case TerminationDecision.Continue ignored -> new ExecutionResult.Cancelled();
             };
         });

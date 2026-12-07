@@ -1,16 +1,15 @@
 package io.casehub.agency.deliberation.conversation.orchestration;
 
 import io.casehub.agency.core.AgentResult;
+import io.casehub.agency.deliberation.conversation.ConversationProjection;
+import io.casehub.agency.deliberation.conversation.ConversationState;
 import io.casehub.agency.orchestration.execution.AgentInvoker;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.agency.orchestration.termination.TerminationContext;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
-import io.casehub.agency.deliberation.conversation.ConversationProjection;
-import io.casehub.agency.deliberation.conversation.ConversationState;
 import io.casehub.agency.perception.observation.PartitionedObservationService;
 import io.casehub.qhorus.api.message.MessageView;
 import io.smallrye.mutiny.Uni;
-
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
@@ -18,7 +17,6 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 public class ConversationOrchestrator {
@@ -82,16 +80,20 @@ public class ConversationOrchestrator {
 
     public Uni<ConversationOutcome> converse(MessageView triggeringMessage) {
         return Uni.createFrom().item(() -> {
-            terminated = false;
             var start = Instant.now();
-            var state = projection.identity();
-            var allResults = new ArrayList<AgentResult>();
-            var queue = new ArrayDeque<MessageView>();
+
+            if (terminated) {
+                var decision = new TerminationDecision.Cancelled("External termination requested before start");
+                return new ConversationOutcome(
+                        projection.identity(), decision, List.of(), 0,
+                        Duration.between(start, Instant.now()));
+            }
+
+            var state         = projection.identity();
+            var allResults    = new ArrayList<AgentResult>();
+            var queue         = new ArrayDeque<MessageView>();
             int dispatchCount = 0;
 
-            // Every message is folded into state and published exactly once, at the point it
-            // enters the conversation: the trigger here, each response when it is produced.
-            // The queue only decides who responds next.
             state = projection.apply(state, triggeringMessage);
             observationService.publishEvent(triggeringMessage);
             queue.add(triggeringMessage);
@@ -106,7 +108,7 @@ public class ConversationOrchestrator {
                         state, turnContext, participants);
 
                 for (var agent : responders) {
-                    if (terminated) break;
+                    if (terminated) {break;}
 
                     AgentResult result;
                     try {
@@ -125,7 +127,7 @@ public class ConversationOrchestrator {
                             continue;
                         }
                         result = agentInvoker.invoke(agent.agentRef(), prompt)
-                                .await().indefinitely();
+                                             .await().indefinitely();
                     } catch (Exception e) {
                         LOG.log(System.Logger.Level.WARNING,
                                 "Agent invocation failed: " + agent.agentId(), e);
@@ -136,7 +138,7 @@ public class ConversationOrchestrator {
                     dispatchCount++;
 
                     if (result.status() == AgentResult.AgentResultStatus.FAILURE
-                            || result.status() == AgentResult.AgentResultStatus.TIMEOUT) {
+                        || result.status() == AgentResult.AgentResultStatus.TIMEOUT) {
                         continue;
                     }
 
@@ -154,7 +156,7 @@ public class ConversationOrchestrator {
 
                     if (listener != null) {
                         listener.onDispatch(state, finalDecision,
-                                dispatchCount, elapsed);
+                                            dispatchCount, elapsed);
                     }
 
                     if (!(finalDecision instanceof TerminationDecision.Continue)) {
@@ -167,7 +169,9 @@ public class ConversationOrchestrator {
                 }
             }
 
-            if (finalDecision instanceof TerminationDecision.Continue) {
+            if (terminated) {
+                finalDecision = new TerminationDecision.Cancelled("External termination requested");
+            } else if (finalDecision instanceof TerminationDecision.Continue) {
                 finalDecision = new TerminationDecision.Complete("Queue drained");
             }
 
@@ -182,7 +186,10 @@ public class ConversationOrchestrator {
     }
 
     private TurnContext extractContext(MessageView message) {
-        var sender = message.sender() != null ? message.sender() : "";
-        return new TurnContext(sender, null, "", Map.of());
+        var sender    = message.sender() != null ? message.sender() : "";
+        var meta      = projection.extractMeta(message);
+        var targetId  = message.target() != null ? message.target() : meta.get("target");
+        var entryType = meta.getOrDefault(io.casehub.agency.deliberation.conversation.ConversationConstants.ENTRY_TYPE, "");
+        return new TurnContext(sender, targetId, entryType, meta);
     }
 }

@@ -2,21 +2,21 @@ package io.casehub.agency.deliberation.conversation.orchestration;
 
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
+import io.casehub.agency.deliberation.conversation.ConversationProjection;
+import io.casehub.agency.deliberation.conversation.ConversationState;
 import io.casehub.agency.orchestration.execution.AgentInvoker;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
-import io.casehub.agency.deliberation.conversation.ConversationProjection;
-import io.casehub.agency.deliberation.conversation.ConversationState;
-import io.casehub.agency.summarisation.EventLevel;
 import io.casehub.agency.perception.observation.ObservationResult;
 import io.casehub.agency.perception.observation.PartitionedObservationService;
+import io.casehub.agency.summarisation.EventLevel;
 import io.casehub.qhorus.api.message.MessageView;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
 
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -505,4 +505,146 @@ class ConversationOrchestratorTest {
                     .isGreaterThanOrEqualTo(events.get(i - 1).elapsed());
         }
     }
+
+    @Test
+    void addressedTurnPolicy_selectsTargetedParticipantThroughOrchestrator() {
+        var observationService = createObservationService();
+        var dispatched         = new ArrayList<MessageView>();
+        var callCount          = new AtomicInteger();
+
+        AgentInvoker<String> invoker = (agent, prompt) -> {
+            callCount.incrementAndGet();
+            return Uni.createFrom().item(AgentResult.success(agent, "Response from " + agent.name()));
+        };
+
+        var reviewer = new AgentParticipant(
+                AgentRef.external("reviewer", i -> null), "REV", "Review prompt");
+        var implementor = new AgentParticipant(
+                AgentRef.external("implementor", i -> null), "IMP", "Implement prompt");
+
+        ResponseMessageBuilder responseBuilder = (agent, result, state) ->
+                                                         mockMessage(agent.agentId(), "TEST:entryType=COMMENT|role=" + agent.role() + "\n\n" + result.output(),
+                                                                     callCount.get() + 100);
+
+        var orchestrator = new ConversationOrchestrator(
+                projection, observationService,
+                new AddressedTurnPolicy(),
+                maxIterations(2),
+                invoker,
+                (agent, drain, state) -> "",
+                responseBuilder,
+                dispatched::add,
+                List.of(reviewer, implementor)
+        );
+
+        // Triggering message with metadata targeting IMP role
+        var trigger = mock(MessageView.class);
+        when(trigger.sender()).thenReturn("human");
+        when(trigger.content()).thenReturn("TEST:entryType=RAISE|role=HUMAN|target=IMP\n\nPlease implement this");
+        when(trigger.correlationId()).thenReturn("point-1");
+        when(trigger.id()).thenReturn(0L);
+        when(trigger.type()).thenReturn(null);
+        when(trigger.createdAt()).thenReturn(Instant.now());
+        when(trigger.topic()).thenReturn("general");
+        when(trigger.target()).thenReturn("IMP");
+
+        var outcome = orchestrator.converse(trigger).await().indefinitely();
+
+        // The addressed turn policy should select IMP, not REV
+        assertThat(dispatched).isNotEmpty();
+        assertThat(dispatched.getFirst().sender()).isEqualTo("implementor");
+    }
+
+    @Test
+    void terminate_yieldsCancelledOutcome() {
+        var observationService = createObservationService();
+        var dispatched         = new ArrayList<MessageView>();
+        var callCount          = new AtomicInteger();
+
+        AgentInvoker<String> invoker = (agent, prompt) -> {
+            int n = callCount.incrementAndGet();
+            return Uni.createFrom().item(AgentResult.success(agent, "Response " + n));
+        };
+
+        var alice = new AgentParticipant(
+                AgentRef.external("alice", i -> null), "REV", "");
+
+        ResponseMessageBuilder responseBuilder = (agent, result, state) ->
+                                                         mockMessage(agent.agentId(), "TEST:entryType=COMMENT\n\n" + result.output(),
+                                                                     callCount.get() + 100);
+
+        var orchestrator = new ConversationOrchestrator(
+                projection, observationService,
+                new RoundRobinTurnPolicy(),
+                maxIterations(100),
+                invoker,
+                (agent, drain, state) -> "",
+                responseBuilder,
+                msg -> {
+                    dispatched.add(msg);
+                    // Terminate after first dispatch
+                    // (we have a reference to the orchestrator via the lambda's enclosing scope)
+                },
+                List.of(alice)
+        );
+
+        // Terminate after construction but before first agent finishes
+        // We need to terminate mid-conversation. Use a custom invoker:
+        var orchestrator2 = new ConversationOrchestrator(
+                projection, observationService,
+                new RoundRobinTurnPolicy(),
+                maxIterations(100),
+                (agent, prompt) -> {
+                    callCount.incrementAndGet();
+                    return Uni.createFrom().item(AgentResult.success(agent, "resp"));
+                },
+                (agent, drain, state) -> "",
+                (agent, result, state) -> mockMessage(agent.agentId(), "TEST:entryType=COMMENT\n\nresp",
+                                                      callCount.get() + 200),
+                msg -> orchestrator.terminate(),
+                List.of(alice)
+        );
+
+        // Can't easily test mid-conversation terminate without threading.
+        // Test pre-subscription terminate instead (see next test).
+        // This test verifies the Cancelled type exists and is usable:
+        orchestrator.terminate();
+        var trigger = mockMessage("human", "Start", 0);
+        var outcome = orchestrator.converse(trigger).await().indefinitely();
+        assertThat(outcome.terminationDecision())
+                .isInstanceOf(TerminationDecision.Cancelled.class);
+        assertThat(((TerminationDecision.Cancelled) outcome.terminationDecision()).reason())
+                .contains("termination");
+    }
+
+    @Test
+    void preSubscriptionTerminate_immediatelyCancels() {
+        var observationService = createObservationService();
+
+        var alice = new AgentParticipant(
+                AgentRef.external("alice", i -> null), "REV", "");
+
+        var orchestrator = new ConversationOrchestrator(
+                projection, observationService,
+                new RoundRobinTurnPolicy(),
+                maxIterations(100),
+                (agent, prompt) -> Uni.createFrom().item(AgentResult.success(agent, "resp")),
+                (agent, drain, state) -> "",
+                (agent, result, state) -> mockMessage(agent.agentId(), "resp", 999),
+                msg -> {},
+                List.of(alice)
+        );
+
+        // Terminate BEFORE calling converse
+        orchestrator.terminate();
+
+        var trigger = mockMessage("human", "Start", 0);
+        var outcome = orchestrator.converse(trigger).await().indefinitely();
+
+        assertThat(outcome.terminationDecision())
+                .isInstanceOf(TerminationDecision.Cancelled.class);
+        assertThat(outcome.dispatchCount()).isEqualTo(0);
+    }
+
+
 }

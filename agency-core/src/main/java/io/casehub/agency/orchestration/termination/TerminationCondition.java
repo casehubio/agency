@@ -31,6 +31,7 @@ public interface TerminationCondition<T> {
     private static int priority(TerminationDecision d) {
         return switch (d) {
             case TerminationDecision.Escalate e -> 3;
+            case TerminationDecision.Cancelled c -> 2;
             case TerminationDecision.Failed f -> 2;
             case TerminationDecision.Complete c -> 1;
             case TerminationDecision.Continue ignored -> 0;

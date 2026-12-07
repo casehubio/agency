@@ -212,6 +212,11 @@ public abstract class ConversationProjection implements ChannelProjection<Conver
 
     // ── utility ─────────────────────────────────────────────────────────────
 
+
+    public Map<String, String> extractMeta(MessageView message) {
+        return ChannelMessageMeta.parseMeta(sentinel(), message.content());
+    }
+
     private Priority parsePriority(String s) {
         if (s == null) {return Priority.LOW;}
         try {
