@@ -11,26 +11,28 @@
 
 ## D2: Detect negotiation deadlock in the projection
 
-**Choice:** `NegotiationProjection.handleDecline()` checks after each rejection whether acceptance has become impossible, and calls `NegotiationFold.deadlock()` when it has. `AcceptancePolicy` gains an `isImpossible(NegotiationState)` method.
+**Choice:** `NegotiationProjection.handleDecline()` checks after each rejection whether acceptance has become impossible, and calls `NegotiationFold.deadlock()` when it has. `AcceptancePolicy` gains an `isImpossible(NegotiationState)` default method (returning `false`). Drop `@FunctionalInterface` from `AcceptancePolicy` — no lambdas create it in production.
 **Alternatives:**
 - Leave deadlock detection to external termination conditions only — DEADLOCKED is never reached from messages alone, violating the acceptance criterion.
-**Rationale:** Mirrors the existing accept-side check (`acceptancePolicy.isAccepted()`). Gives consumers an immediate signal without requiring termination condition configuration.
-**Trade-offs:** AcceptancePolicy SPI gains a new method; existing implementations need updating.
-**Sources:** NegotiationProjection.java:78 (accept-side pattern), NegotiationFold.java:79 (unused deadlock method), issue acceptance criteria
+- Make `isImpossible()` a static utility instead of an SPI method — avoids SPI change but loses polymorphism for custom policies.
+**Rationale:** Mirrors the existing accept-side check (`acceptancePolicy.isAccepted()`). Gives consumers an immediate signal without requiring termination condition configuration. `@FunctionalInterface` removal is safe — no lambdas found creating `AcceptancePolicy` in production. Default `false` means custom impls silently skip deadlock detection, which is acceptable for a bug-fix issue.
+**Trade-offs:** AcceptancePolicy SPI gains a new method and loses `@FunctionalInterface`; existing implementations need updating with real `isImpossible()` logic.
+**Sources:** NegotiationProjection.java:78 (accept-side pattern), NegotiationFold.java:79 (unused deadlock method), AcceptancePolicy.java:3 (@FunctionalInterface), issue acceptance criteria
 **Exploration:** quick
-**Status:** captured
+**Status:** revised (decision review: drop @FunctionalInterface)
 
 ## D3: Pass AgreementPolicy to JudgmentProjection
 
-**Choice:** `JudgmentProjection` takes an `AgreementPolicy` at construction and evaluates agreement after each `submitVerdict()`. When all reviewers have submitted and agreement is reached → `approve()`. When all have submitted and no agreement → `reject()`.
+**Choice:** `JudgmentProjection` takes a `JudgmentAgreementPolicy` at construction — a new projection-level interface operating on `JudgmentState` (not `List<JudgmentResponse>`). After each `submitVerdict()`, evaluate: all reviewers submitted and agreement reached → `approve()`; all submitted and no agreement → `reject()`. ESCALATED is not a projection-level outcome — `JudgmentVerdict.Decision` has only APPROVE and REJECT. ESCALATED is driven by `JudgmentPolicy` (the orchestrator), which is architecturally correct.
 **Alternatives:**
+- Reuse existing `AgreementPolicy` interface — type mismatch: it takes `List<JudgmentResponse>` (orchestrator type with `Object decision`, `Evidence`, `CallerIdentity`), but projection works with `JudgmentVerdict` (reviewer, Decision enum, reason, Instant). Impedance mismatch.
 - Have `JudgmentRules.evaluate()` transition state via a callback — breaks the clean separation between projection (pure fold) and rules (advisory emission).
-**Rationale:** Mirrors `NegotiationProjection(parties, acceptancePolicy)` exactly. Keeps the projection self-contained. Protocol cache evicts correctly since state becomes terminal.
-**Trade-offs:** `JudgmentRules` agreement check becomes redundant advisory (can warn before terminal, or be simplified).
-**Sources:** JudgmentProjection.java (only calls submitVerdict), JudgmentFold.java (unused approve/reject/escalate), NegotiationProjection.java (pattern to follow)
+**Rationale:** A projection-level `JudgmentAgreementPolicy` taking `JudgmentState` avoids the type mismatch and keeps the projection self-contained. The existing `AgreementPolicy`/`ConsensusAgreement` continue to serve the orchestrator layer. Two agreement interfaces at two layers is cleaner than bridging incompatible types.
+**Trade-offs:** Two agreement interfaces exist (projection-level and orchestrator-level). `JudgmentRules` agreement check becomes a pre-terminal advisory.
+**Sources:** JudgmentProjection.java (only calls submitVerdict), JudgmentVerdict.java (Decision: APPROVE/REJECT only), JudgmentResponse.java (Object decision — different type), AgreementPolicy.java (takes List<JudgmentResponse>)
 **Exploration:** quick
-**Status:** captured
-**Depends on:** D7 (agreement policy shape)
+**Status:** revised (decision review: type mismatch found, new projection-level interface)
+**Depends on:** D7 (clarifies the two-layer split)
 
 ## D4: DeadlineTermination uses clock time; MaxRounds fires after complete round
 
@@ -68,7 +70,7 @@ Terminal states (DROPPED, FULFILLED) reject all transitions with `IllegalStateEx
 
 **Choice:**
 - **ESCALATE:** treat as first-class outcome in `dispatchAndVerify()` — return `JudgmentDecision.Escalated` immediately. For EscalationChain, ESCALATE from one caller means "skip to next caller in chain."
-- **Fan-out:** make genuinely parallel using `CompletableFuture`, consistent with `ChannelExecutionStrategy.FanIn`/`Barrier` patterns in agency.
+- **Fan-out:** make genuinely parallel using `CompletableFuture`, consistent with `ChannelExecutionStrategy.FanIn`/`Barrier` patterns in agency. Partial failure semantics: a timed-out caller is a missing vote, not a veto — agreement evaluates over the responses that arrived. `ConsensusAgreement` UNANIMOUS mode naturally disagrees (count != total), MAJORITY can still agree with partial results.
 - **Timeout:** wire `dispatchTimeout` through to `DirectJudgmentDispatcher` — change `.await().indefinitely()` to `.await().atMost(duration)`. Accept Duration on the dispatcher.
 **Alternatives:**
 - Keep sequential fan-out — contradicts the name and is slower.
@@ -81,11 +83,15 @@ Terminal states (DROPPED, FULFILLED) reject all transitions with `IllegalStateEx
 
 ## D7: Unify judgment agreement onto negotiation's AcceptancePolicy pattern
 
-**Choice:** Judgment's new `AgreementPolicy` for D3 follows the same shape as negotiation's `AcceptancePolicy` — both evaluate "has a quorum of responses met a threshold." Fix `ConsensusAgreement` bugs (B15: nondeterministic ties, threshold(0)) in place. Keep `NegotiationCompositeTermination` as-is since it has distinct first-non-Continue-wins semantics vs `TerminationCondition.or()`.
+**Choice:** Two agreement interfaces at two layers, both following the same quorum pattern:
+- **Projection layer:** new `JudgmentAgreementPolicy` taking `JudgmentState` — used by `JudgmentProjection` to drive terminal state. Implementations: unanimous (all approve), majority (>50% approve), threshold (N approvals required).
+- **Orchestrator layer:** existing `AgreementPolicy` taking `List<JudgmentResponse>` — used by `JudgmentPolicy` fan-out. `ConsensusAgreement` stays here, with B15 fixes (deterministic ties, threshold(0) validation).
+Fix `ConsensusAgreement` bugs in place. Keep `NegotiationCompositeTermination` as-is (distinct first-non-Continue-wins semantics).
 **Alternatives:**
-- Create a shared interface across negotiation and judgment — the response types differ (`Response` vs `JudgmentVerdict`), requiring a common abstraction. More refactoring surface than a bug-fix issue warrants.
-**Rationale:** Same shape without shared types keeps scope manageable. The AcceptancePolicy pattern is proven; judgment follows it without coupling.
-**Trade-offs:** Two parallel quorum evaluator shapes exist (not unified by a common interface), but they're consistent in design. Unification can happen later if consumers need it.
-**Sources:** AcceptancePolicy (3 impls), ConsensusAgreement (3 modes in one class), issue notes ("three separate definitions")
+- Create a shared interface across negotiation and judgment — the response types differ (`Response`/`JudgmentVerdict`/`JudgmentResponse`), requiring a common abstraction. More refactoring surface than a bug-fix issue warrants.
+- Single agreement interface at the orchestrator level, with type bridging in the projection — adds impedance mismatch complexity.
+**Rationale:** Two layers, two interfaces, same shape. Each operates on the natural types for its layer. No bridging code needed. Consistent design without forced coupling.
+**Trade-offs:** Three quorum evaluator shapes exist (AcceptancePolicy, JudgmentAgreementPolicy, AgreementPolicy/ConsensusAgreement). Unification can happen later if consumers need it.
+**Sources:** AcceptancePolicy.java (negotiation), AgreementPolicy.java (orchestrator), JudgmentVerdict.java vs JudgmentResponse.java (type mismatch), ConsensusAgreement.java (B15 bugs)
 **Exploration:** quick
-**Status:** captured
+**Status:** revised (decision review: clarified two-layer split)

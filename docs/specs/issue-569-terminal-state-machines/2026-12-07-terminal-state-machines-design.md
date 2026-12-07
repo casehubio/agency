@@ -42,20 +42,26 @@ The `participantMatcher` parameter replaces the per-protocol `matches()` check �
 
 ### 2. Negotiation reaches DEADLOCKED (B3)
 
-Add `isImpossible(NegotiationState)` to `AcceptancePolicy`. After each rejection in `NegotiationProjection.handleDecline()`, check whether the remaining unresponded parties can still reach the acceptance threshold. If not, call `NegotiationFold.deadlock()`.
+Add `isImpossible(NegotiationState)` as a default method (returning `false`) to `AcceptancePolicy`. Drop `@FunctionalInterface` from `AcceptancePolicy` — no lambdas create it in production. After each rejection in `NegotiationProjection.handleDecline()`, check whether the remaining unresponded parties can still reach the acceptance threshold. If not, call `NegotiationFold.deadlock()`.
 
 **Implementation per policy:**
 - `UnanimousAcceptance.isImpossible()`: any rejection makes it impossible
 - `MajorityAcceptance.isImpossible()`: rejections exceed half of non-proposer parties
 - `ThresholdAcceptance.isImpossible()`: remaining unresponded + accepted < threshold
 
+Custom `AcceptancePolicy` implementations that don't override `isImpossible()` will silently skip deadlock detection (default `false`). This is acceptable — no custom implementations exist outside agency, and the default is safe (never falsely deadlocks).
+
 ### 3. Judgment reaches terminal state (B4)
 
-`JudgmentProjection` takes an `AgreementPolicy` at construction (following the same shape as negotiation's `AcceptancePolicy`). After each `submitVerdict()`, evaluate:
+`JudgmentProjection` takes a new `JudgmentAgreementPolicy` at construction — a projection-level interface operating on `JudgmentState`. After each `submitVerdict()`, evaluate:
 - All reviewers have submitted and agreement is reached → `JudgmentFold.approve()`
 - All reviewers have submitted and no agreement → `JudgmentFold.reject()`
 
-`AgreementPolicy` for judgment follows the same unanimous/majority/threshold pattern as negotiation's `AcceptancePolicy` but operates on `JudgmentVerdict` responses. `ConsensusAgreement` is the existing implementation — it already has the three modes.
+**Two agreement layers exist by design:**
+- **Projection layer:** `JudgmentAgreementPolicy` takes `JudgmentState` (which holds `Map<String, JudgmentVerdict>` with `Decision.APPROVE`/`REJECT`). Implementations: unanimous, majority, threshold — same quorum pattern as negotiation's `AcceptancePolicy`.
+- **Orchestrator layer:** existing `AgreementPolicy` takes `List<JudgmentResponse>` (which holds `Object decision`, `Evidence`, `CallerIdentity`). `ConsensusAgreement` stays here, with B15 fixes.
+
+These are different types at different layers — no bridging needed. ESCALATED is not a projection-level outcome (`JudgmentVerdict.Decision` has only APPROVE and REJECT). ESCALATED is driven by `JudgmentPolicy` (the orchestrator), which is architecturally correct.
 
 The `JudgmentRules` agreement advisory becomes a pre-terminal warning (emitted when quorum is approaching but not yet reached) rather than the driver of terminal state.
 
@@ -78,7 +84,7 @@ In `NegotiationProjection.handleDecline()`, add a correlationId check before the
 **MaxRoundsTermination:**
 - A "round" is a complete proposal-response cycle
 - Fire when `round() > maxRounds` (past the limit entirely), or when `round() == maxRounds` and all non-proposer parties have responded to the current proposal
-- Requires the state to expose response count or the termination context to carry party count
+- `round()` semantics are unchanged — it still returns proposal count. The termination condition uses `state.responses().size()` vs `state.parties().size() - 1` (minus proposer) to determine round completeness
 
 **NegotiationRules deadline:**
 - Already uses `Instant.now()` — correct semantics, but should use injected `Clock` for consistency and testability
@@ -99,7 +105,7 @@ Enforce a strict state machine with `IllegalStateException` on invalid transitio
 
 **ESCALATE handling:** In `dispatchAndVerify()`, when verifier returns `VerificationResult.TrustTooLow` or any escalation signal, return `JudgmentDecision.Escalated` immediately instead of falling through to `applyExhaustion()`. For `EscalationChain`, a verifier ESCALATE on one caller means "skip to next caller in the chain" — only escalate the entire judgment when the chain is exhausted.
 
-**Parallel fan-out:** `evaluateFanOut()` dispatches all callers in parallel using `CompletableFuture.supplyAsync()`, collects all responses, then evaluates agreement. This is consistent with `ChannelExecutionStrategy.FanIn`/`Barrier` patterns.
+**Parallel fan-out:** `evaluateFanOut()` dispatches all callers in parallel using `CompletableFuture.supplyAsync()`, collects all responses, then evaluates agreement. This is consistent with `ChannelExecutionStrategy.FanIn`/`Barrier` patterns. **Partial failure semantics:** a timed-out caller is a missing vote, not a veto — agreement evaluates over the responses that arrived. `ConsensusAgreement` UNANIMOUS mode naturally disagrees (count != total), MAJORITY can still agree with partial results.
 
 **Timeout:** `DirectJudgmentDispatcher` accepts a `Duration` timeout parameter. Change `.await().indefinitely()` to `.await().atMost(timeout)`. Timeout produces a failure response (not an exception) so agreement evaluation can proceed with partial results if the failure policy permits.
 
@@ -138,8 +144,8 @@ Key test scenarios:
 
 | Change | Breaking? | Migration |
 |--------|-----------|-----------|
-| `AcceptancePolicy.isImpossible()` added | Yes (SPI) | Implement in existing impls; default method returning `false` for backward compat |
-| `JudgmentProjection` constructor takes `AgreementPolicy` | Yes | Callers must supply policy (JudgmentProtocol passes it through) |
+| `AcceptancePolicy.isImpossible()` added, `@FunctionalInterface` dropped | Yes (SPI) | Implement in existing impls; default method returning `false` for backward compat. No lambdas create `AcceptancePolicy` in production |
+| `JudgmentProjection` constructor takes `JudgmentAgreementPolicy` | Yes | Callers must supply policy (JudgmentProtocol passes it through). New interface, not a change to existing `AgreementPolicy` |
 | `DeadlineTermination` constructor takes `Clock` | No | Overloaded constructor; original preserved |
 | `JointIntention` lifecycle guards | Potentially | Any caller relying on permissive transitions needs updating |
 | `DirectJudgmentDispatcher` takes `Duration` | Yes | Constructor parameter added |
