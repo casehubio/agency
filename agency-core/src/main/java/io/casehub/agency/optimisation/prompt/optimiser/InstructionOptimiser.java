@@ -57,13 +57,18 @@ public class InstructionOptimiser implements PromptOptimiser {
 
         var result = StructuredAgentInvoker.invokeText(agentProvider, sessionConfig);
         if (result instanceof InvocationResult.Success<String> s) {
+            var stripped = s.value().strip();
+            var delta = stripped.isBlank() && currentVariant != null
+                    ? currentVariant.instructionDelta()
+                    : stripped;
             return CompletableFuture.completedFuture(
-                    new OptimiserResult(List.of(), s.value().strip(), 0.0));
+                    new OptimiserResult(List.of(), delta, 0.0));
         }
         if (result instanceof InvocationResult.AgentError<?> err) {
             LOG.log(System.Logger.Level.WARNING, "Instruction optimisation failed: {0}", err.reason());
         }
-        return CompletableFuture.completedFuture(new OptimiserResult(List.of(), null, 0.0));
+        var fallbackDelta = currentVariant != null ? currentVariant.instructionDelta() : null;
+        return CompletableFuture.completedFuture(new OptimiserResult(List.of(), fallbackDelta, 0.0));
     }
 
     private String buildMetaPrompt(PromptSignature signature, List<VariantOutcome> outcomes) {

@@ -189,6 +189,9 @@ public class PromptOptimisationBatch {
             @Nullable PromptVariant parent) {
 
         List<FewShotExample> allExamples = new ArrayList<>();
+        if (parent != null && !parent.examples().isEmpty()) {
+            allExamples.addAll(parent.examples());
+        }
         List<String> allDeltas = new ArrayList<>();
 
         CompletionStage<Void> chain = CompletableFuture.completedFuture(null);

@@ -111,4 +111,21 @@ class InstructionOptimiserTest {
                 OptimiserConfig.defaults()).toCompletableFuture().join();
         assertThat(result.instructionDelta()).isNull();
     }
+
+    @Test
+    void blankResponsePreservesParentDelta() {
+        when(agentProvider.invoke(any(AgentSessionConfig.class)))
+                .thenReturn(Multi.createFrom().items(
+                        new AgentEvent.TextDelta("   "),
+                        new AgentEvent.InvocationComplete(
+                                10, 5, 0, 0, 0, 0.001, 200L, 150L, "s1", 1, false, null, null)));
+        var parent = new io.casehub.agency.optimisation.prompt.PromptVariant(
+                "sig", "v-parent", List.of(), "Be concise and precise",
+                0.8, Instant.now(), null, 0);
+        var optimiser = new InstructionOptimiser(agentProvider);
+        var result = optimiser.optimise(signature(), parent, dataset(List.of(outcome("SUCCESS"))),
+                                        OptimiserConfig.defaults()).toCompletableFuture().join();
+        assertThat(result.instructionDelta()).isEqualTo("Be concise and precise");
+    }
+
 }
