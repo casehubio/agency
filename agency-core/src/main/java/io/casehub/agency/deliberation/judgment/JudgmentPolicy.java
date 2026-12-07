@@ -10,6 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
 
@@ -55,19 +59,19 @@ public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
         String feedback = context.previousFeedback();
         for (int attempt = 0; attempt <= retryPolicy.maxRetries(); attempt++) {
             var    responses        = new ArrayList<JudgmentResponse>();
-            var    futures          = new ArrayList<java.util.concurrent.CompletableFuture<JudgmentResponse>>();
+            var    futures          = new ArrayList<CompletableFuture<JudgmentResponse>>();
             String dispatchFeedback = feedback;
 
             for (var caller : fanOut.callers()) {
                 var request = new JudgmentDispatchRequest(context, caller, dispatchFeedback);
-                futures.add(java.util.concurrent.CompletableFuture
+                futures.add(CompletableFuture
                                     .supplyAsync(() -> dispatcher.dispatch(request)));
             }
 
-            long timeoutMs = dispatchTimeout != null ? dispatchTimeout.toMillis() : 300_000L;
+            long timeoutMs = dispatchTimeout.toMillis();
             for (var future : futures) {
                 try {
-                    responses.add(future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS));
+                    responses.add(future.get(timeoutMs, TimeUnit.MILLISECONDS));
                 } catch (Exception ignored) {
                     // timed-out or failed caller is a missing vote
                 }
@@ -140,16 +144,13 @@ public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
 
     private JudgmentResponse dispatchWithTimeout(JudgmentContext<T> context, CallerRef caller, String feedback) {
         var request = new JudgmentDispatchRequest(context, caller, feedback);
-        if (dispatchTimeout == null) {
-            return dispatcher.dispatch(request);
-        }
         try {
-            return java.util.concurrent.CompletableFuture
+            return CompletableFuture
                            .supplyAsync(() -> dispatcher.dispatch(request))
-                           .get(dispatchTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException e) {
+                           .get(dispatchTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
             throw new RuntimeException("Dispatch timed out after " + dispatchTimeout);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             throw new RuntimeException("Dispatch failed", e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

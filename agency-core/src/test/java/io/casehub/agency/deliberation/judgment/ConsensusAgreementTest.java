@@ -70,19 +70,18 @@ class ConsensusAgreementTest {
 
     @Test
     void tiedDecisions_deterministicResult() {
-        var policy    = ConsensusAgreement.majority();
+        var policy = ConsensusAgreement.threshold(1);
         var responses = List.of(resp("APPROVE"), resp("REJECT"));
 
         String firstResult = null;
         for (int i = 0; i < 100; i++) {
             var result = policy.evaluate(responses);
-            if (result instanceof AgreementResult.Agreed agreed) {
-                var decision = String.valueOf(agreed.selectedResponse().decision());
-                if (firstResult == null) {
-                    firstResult = decision;
-                } else {
-                    assertThat(decision).isEqualTo(firstResult);
-                }
+            assertThat(result).isInstanceOf(AgreementResult.Agreed.class);
+            var decision = String.valueOf(((AgreementResult.Agreed) result).selectedResponse().decision());
+            if (firstResult == null) {
+                firstResult = decision;
+            } else {
+                assertThat(decision).as("Iteration %d must match first result", i).isEqualTo(firstResult);
             }
         }
     }

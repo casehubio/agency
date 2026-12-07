@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
@@ -101,7 +102,7 @@ public class BottomUpFormationOrchestrator {
 
         var channelName = "formation/" + slugify(proposal.taskId())
                           + "/" + slugify(proposal.proposer().name())
-                          + "/r" + java.util.UUID.randomUUID().toString().substring(0, 7);
+                          + "/r" + UUID.randomUUID().toString().substring(0, 7);
 
         var findResult = channelManager.findOrCreate(
                 ChannelCreateRequest.builder(channelName)
