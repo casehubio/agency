@@ -9,7 +9,7 @@ design-section-hashes:
 flyway-next-v: none
 status: active
 covers: casehubio/agency#569
-branch: 
+branch: issue-569-terminal-state-machines
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
