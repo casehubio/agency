@@ -224,7 +224,8 @@ class NegotiationProjectionTest {
             var state = projection.identity();
             state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "Price: $100", "p1", T1));
             state = projection.apply(state, msg(MessageType.DECLINE, "bob", "No", "p1", T2));
-            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
+            // Unanimous cannot detect deadlock — a counter-proposal is always possible
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.PENDING);
         }
 
         @Test
@@ -253,12 +254,15 @@ class NegotiationProjectionTest {
 
         @Test
         void messagesAfterDeadlockedAreIgnored() {
-            var state = projection.identity();
-            state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "$100", "p1", T1));
-            state = projection.apply(state, msg(MessageType.DECLINE, "bob", "No", "p1", T2));
+            var majorityProjection = new NegotiationProjection(
+                    Set.of("alice", "bob", "carol", "dave"), new MajorityAcceptance());
+            var state = majorityProjection.identity();
+            state = majorityProjection.apply(state, msg(MessageType.PROPOSE, "alice", "$100", "p1", T1));
+            state = majorityProjection.apply(state, msg(MessageType.DECLINE, "bob", "no", "p1", T2));
+            state = majorityProjection.apply(state, msg(MessageType.DECLINE, "carol", "no", "p1", T3));
             assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
             var deadlocked = state;
-            state = projection.apply(state, msg(MessageType.PROPOSE, "bob", "$50", "p2", T3));
+            state = majorityProjection.apply(state, msg(MessageType.PROPOSE, "dave", "$50", "p2", T3));
             assertThat(state).isEqualTo(deadlocked);
         }
     }

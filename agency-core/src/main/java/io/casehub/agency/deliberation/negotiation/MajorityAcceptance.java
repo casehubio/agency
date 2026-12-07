@@ -22,10 +22,13 @@ public record MajorityAcceptance() implements AcceptancePolicy {
         long nonProposerCount = state.parties().stream()
                                      .filter(p -> !p.equals(active.proposer())).count();
         if (nonProposerCount == 0) {return false;}
-        long rejectedCount = state.responses().entrySet().stream()
+        long respondedNonProposer = state.responses().entrySet().stream()
+                                         .filter(e -> !e.getKey().equals(active.proposer())).count();
+        long unresponded = nonProposerCount - respondedNonProposer;
+        long acceptedCount = state.responses().entrySet().stream()
                                   .filter(e -> !e.getKey().equals(active.proposer()))
-                                  .filter(e -> e.getValue().decision() == PartyDecision.REJECTED).count();
-        return rejectedCount > nonProposerCount / 2;
+                                  .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
+        return acceptedCount + unresponded <= nonProposerCount / 2;
     }
 
 }

@@ -20,10 +20,7 @@ public record UnanimousAcceptance() implements AcceptancePolicy {
 
     @Override
     public boolean isImpossible(NegotiationState state) {
-        Proposal active = state.activeProposal();
-        if (active == null) {return false;}
-        return state.responses().values().stream()
-                    .anyMatch(r -> r.decision() == PartyDecision.REJECTED);
+        return false;
     }
 
 }
