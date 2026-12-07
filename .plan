@@ -8,8 +8,8 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#567
-branch: issue-567-summarisation-runners-safety
+covers: casehubio/agency#570
+branch: 
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -20,7 +20,7 @@ branch: issue-567-summarisation-runners-safety
 - [x] casehubio/agency#572 — Correct-stigmergy-observation-dispatch-and-per-agent-cognition-state (M/Med)
 - [x] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med)
 - [x] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
-- [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High) ← active
+- [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High) ← done on issue-567-summarisation-runners-safety
   - [x] Batch 1: Foundation
     - [x] Task 1: EventStreamBus isolation D15
     - [x] Task 2: StateStore.delete + eviction D17
@@ -35,6 +35,7 @@ branch: issue-567-summarisation-runners-safety
     - [x] Task 8: ThreadSummaryObserver B17
   - [x] Batch 5: Docs
     - [x] Task 9: Update guides + full build
-- [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High)
+- [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High) ← active
 - [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
 - [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
+- [ ] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
