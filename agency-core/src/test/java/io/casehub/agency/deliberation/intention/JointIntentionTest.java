@@ -115,4 +115,67 @@ class JointIntentionTest {
             assertThat(monitor.evaluate(ji)).isNull();
         }
     }
+
+    @Nested
+    class LifecycleGuards {
+        @Test
+        void droppedIntention_cannotActivate() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1)
+                                   .activate().drop("cancelled");
+            org.assertj.core.api.Assertions.assertThatThrownBy(ji::activate)
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void fulfilledIntention_cannotDrop() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1)
+                                   .activate().fulfill();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> ji.drop("reason"))
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void formedIntention_cannotFulfill() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1);
+            org.assertj.core.api.Assertions.assertThatThrownBy(ji::fulfill)
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void formedIntention_cannotReconsider() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1);
+            org.assertj.core.api.Assertions.assertThatThrownBy(ji::reconsider)
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void activeIntention_cannotActivateAgain() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1).activate();
+            org.assertj.core.api.Assertions.assertThatThrownBy(ji::activate)
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void fulfilledIntention_cannotWithPartyDropped() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1)
+                                   .activate().fulfill();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> ji.withPartyDropped("a"))
+                                           .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void reconsideringIntention_canActivate() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1)
+                                   .activate().reconsider().activate();
+            assertThat(ji.status()).isEqualTo(IntentionStatus.ACTIVE);
+        }
+
+        @Test
+        void formedIntention_canDrop() {
+            var ji = JointIntention.form("ji-1", "plan", Set.of("a", "b"), T1)
+                                   .drop("not needed");
+            assertThat(ji.status()).isEqualTo(IntentionStatus.DROPPED);
+        }
+    }
+
 }
