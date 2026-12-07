@@ -133,5 +133,22 @@ class ResolutionStrategyTest {
             var result = strategy.resolve(List.of(a, b, c));
             assertThat(result.overridden()).containsExactly(a, b, c);
         }
+
+        @Test
+        void singleDecision_returnsItAsWinner() {
+            var strategy = new EscalationResolution<>("ESCALATED");
+            var single   = new NormDecision<>("a", "approve", 1, NormSpecificity.UNIVERSAL, T1);
+            var result   = strategy.resolve(List.of(single));
+            assertThat(result.winner().decision()).isEqualTo("approve");
+            assertThat(result.method()).isNotEqualTo(ResolutionMethod.ESCALATION);
+        }
+
+        @Test
+        void emptyInput_throwsException() {
+            var strategy = new EscalationResolution<>("ESCALATED");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> strategy.resolve(List.of()))
+                                           .isInstanceOf(IllegalArgumentException.class);
+        }
+
     }
 }

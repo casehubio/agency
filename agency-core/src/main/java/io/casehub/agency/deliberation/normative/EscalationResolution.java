@@ -10,10 +10,17 @@ public record EscalationResolution<T>(T escalationDecision) implements ConflictR
 
     @Override
     public NormResolution<T> resolve(List<NormDecision<T>> conflicting) {
+        if (conflicting.isEmpty()) {
+            throw new IllegalArgumentException("Cannot resolve empty decision list");
+        }
+        if (conflicting.size() == 1) {
+            return new NormResolution<>(conflicting.get(0), List.of(),
+                                        "Single decision — no conflict", ResolutionMethod.PRIORITY);
+        }
         var escalation = new NormDecision<>("escalation", escalationDecision, 0,
-                NormSpecificity.UNIVERSAL, java.time.Instant.now());
+                                            NormSpecificity.UNIVERSAL, java.time.Instant.now());
         return new NormResolution<>(escalation, List.copyOf(conflicting),
-                "Conflict detected — escalating to human resolution (" + conflicting.size() + " conflicting norms)",
-                ResolutionMethod.ESCALATION);
+                                    "Conflict detected — escalating (" + conflicting.size() + " conflicting norms)",
+                                    ResolutionMethod.ESCALATION);
     }
 }
