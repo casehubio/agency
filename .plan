@@ -9,7 +9,7 @@ design-section-hashes:
 flyway-next-v: none
 status: active
 covers: casehubio/agency#570
-branch: 
+branch: issue-570-routing-signal-prompt-opt
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
