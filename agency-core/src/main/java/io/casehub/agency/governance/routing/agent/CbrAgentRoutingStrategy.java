@@ -30,7 +30,9 @@ import io.casehub.ledger.routing.TrustCandidateClassifier;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ScoredCandidate;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,68 +80,73 @@ public class CbrAgentRoutingStrategy implements AgentRoutingStrategy {
         return doSelect(context, candidates);
     }
 
-  private RoutingResult doSelect(
-      final AgentRoutingContext context, final List<AgentCandidate> candidates) {
-    final var trustOutcome =
-        RoutingSupport.applyTrustFilter(
-            classifier, scoreSource, policyProvider, context, candidates);
+    private RoutingResult doSelect(
+            final AgentRoutingContext context, final List<AgentCandidate> candidates) {
+        final var trustOutcome =
+                RoutingSupport.applyTrustFilter(
+                        classifier, scoreSource, policyProvider, context, candidates);
 
-    if (trustOutcome instanceof RoutingSupport.TrustFilterOutcome.Decided decided) {
-      return decided.assignment();
-    }
-
-    final var proceed = (RoutingSupport.TrustFilterOutcome.Proceed) trustOutcome;
-    final var eligible = proceed.eligible();
-    final Set<String> eligibleIds =
-        eligible.stream().map(AgentCandidate::workerId).collect(Collectors.toSet());
-
-    final Map<String, Double> experienceScores =
-        analyseExperiences(context.experiences(), eligibleIds, context.capabilityName());
-
-    final Map<String, Double> finalScores = new HashMap<>(experienceScores);
-    if (signalAssembler != null) {
-      final Map<String, RoutingSignal> signals = signalAssembler.assemble(context, eligible);
-      for (final var signalEntry : signals.values()) {
-        for (final var candidateEntry : signalEntry.candidates().entrySet()) {
-          if (eligibleIds.contains(candidateEntry.getKey())) {
-            finalScores.merge(
-                candidateEntry.getKey(), candidateEntry.getValue() instanceof RoutingSignal.CandidateSignal.Score s ? s.value() : 0.0, Double::sum);
-          }
+        if (trustOutcome instanceof RoutingSupport.TrustFilterOutcome.Decided decided) {
+            return decided.assignment();
         }
-      }
-    }
 
-    String bestCandidate = null;
-    double bestScore = 0.0;
-    for (final var entry : finalScores.entrySet()) {
-      if (entry.getValue() > bestScore) {
-        bestScore = entry.getValue();
-        bestCandidate = entry.getKey();
-      }
-    }
+        final var proceed  = (RoutingSupport.TrustFilterOutcome.Proceed) trustOutcome;
+        final var eligible = proceed.eligible();
+        final Set<String> eligibleIds =
+                new HashSet<>(eligible.stream().map(AgentCandidate::workerId).collect(Collectors.toSet()));
 
-    if (bestCandidate != null) {
-      return RoutingResult.assigned(bestCandidate, "CBR selected based on historical success rate");
-    }
+        final Map<String, Double> experienceScores =
+                analyseExperiences(context.experiences(), eligibleIds, context.capabilityName());
 
-    if (graphQuery != null) {
-      final String graphResult = tryGraphQuery(context, eligibleIds);
-      if (graphResult != null) {
-        return RoutingResult.assigned(
-            graphResult, "graph query fallback — CBR produced no match");
-      }
-    }
+        final Map<String, Double> finalScores = new HashMap<>(experienceScores);
+        if (signalAssembler != null) {
+            final Map<String, RoutingSignal> signals = signalAssembler.assemble(context, eligible);
+            for (final var signalEntry : signals.values()) {
+                for (final var candidateEntry : signalEntry.candidates().entrySet()) {
+                    if (!eligibleIds.contains(candidateEntry.getKey())) {continue;}
+                    var signal = candidateEntry.getValue();
+                    if (signal instanceof RoutingSignal.CandidateSignal.Escalate escalate) {
+                        return RoutingResult.escalate(context.capabilityName(), escalate.reason(), escalate.rationale());
+                    }
+                    if (signal instanceof RoutingSignal.CandidateSignal.Exclude) {
+                        eligibleIds.remove(candidateEntry.getKey());
+                        finalScores.remove(candidateEntry.getKey());
+                    } else if (signal instanceof RoutingSignal.CandidateSignal.Score s) {
+                        finalScores.merge(candidateEntry.getKey(), s.value(), Double::sum);
+                    }
+                }
+            }
+        }
 
-    if (proceed.classified() != null) {
-      final List<ScoredCandidate> scored =
-          proceed.classified().stream()
-              .map(c -> new ScoredCandidate(c, 0.0, "no CBR or graph match"))
-              .toList();
-      return classifier.decide(proceed.classified(), scored, context.capabilityName());
-    }
+        String bestCandidate = finalScores.entrySet().stream()
+                                          .filter(e -> e.getValue() > 0.0)
+                                          .max(Comparator.<Map.Entry<String, Double>>comparingDouble(Map.Entry::getValue)
+                                                         .thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
+                                          .map(Map.Entry::getKey)
+                                          .orElse(null);
 
-    return RoutingResult.unresolvable("no CBR or graph match found");
-  }
+        if (bestCandidate != null) {
+            return RoutingResult.assigned(bestCandidate, "CBR selected based on historical success rate");
+        }
+
+        if (graphQuery != null) {
+            final String graphResult = tryGraphQuery(context, eligibleIds);
+            if (graphResult != null) {
+                return RoutingResult.assigned(
+                        graphResult, "graph query fallback — CBR produced no match");
+            }
+        }
+
+        if (proceed.classified() != null) {
+            final List<ScoredCandidate> scored =
+                    proceed.classified().stream()
+                           .map(c -> new ScoredCandidate(c, 0.0, "no CBR or graph match"))
+                           .toList();
+            return classifier.decide(proceed.classified(), scored, context.capabilityName());
+        }
+
+        return RoutingResult.unresolvable("no CBR or graph match found");
+    }
 
     Map<String, Double> analyseExperiences(
             final List<RetrievedExperience> experiences,

@@ -4,9 +4,9 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import io.casehub.api.spi.routing.AgentCandidate;
 import io.casehub.api.spi.routing.AgentHealth;
 import io.casehub.api.spi.routing.AgentRoutingContext;
+import io.casehub.api.spi.routing.EscalationReason;
 import io.casehub.api.spi.routing.ExperiencePlanStep;
 import io.casehub.api.spi.routing.RetrievedExperience;
-import io.casehub.api.spi.routing.RoutingOutcome;
 import io.casehub.api.spi.routing.RoutingOutcome;
 import io.casehub.api.spi.routing.RoutingResult;
 import io.casehub.api.spi.routing.RoutingSignal;
@@ -135,33 +135,32 @@ class CbrAgentRoutingStrategyTest {
       assertThat(result).isInstanceOf(RoutingResult.Unresolvable.class);
     }
 
-    @Test
-    void tiesBrokenByTotalCount() {
-      var exp =
-          new RetrievedExperience(
-              "p",
-              "s",
-              "COMPLETED",
-              0.9,
-              0.8,
-              Map.of(),
-              List.of(
-                  new ExperiencePlanStep("b", "analysis", "agent-a", RoutingOutcome.SUCCESS, 0, Map.of()),
-                  new ExperiencePlanStep("b", "analysis", "agent-b", RoutingOutcome.SUCCESS, 0, Map.of()),
-                  new ExperiencePlanStep("b", "analysis", "agent-b", RoutingOutcome.SUCCESS, 0, Map.of())),
-              Map.of());
+      @Test
+      void tiesBrokenDeterministicallyByAlphabeticalId() {
+          var exp =
+                  new RetrievedExperience(
+                          "p",
+                          "s",
+                          "COMPLETED",
+                          0.9,
+                          0.8,
+                          Map.of(),
+                          List.of(
+                                  new ExperiencePlanStep("b", "analysis", "agent-a", RoutingOutcome.SUCCESS, 0, Map.of()),
+                                  new ExperiencePlanStep("b", "analysis", "agent-b", RoutingOutcome.SUCCESS, 0, Map.of()),
+                                  new ExperiencePlanStep("b", "analysis", "agent-b", RoutingOutcome.SUCCESS, 0, Map.of())),
+                          Map.of());
 
-      var strategy = new CbrAgentRoutingStrategy((AgentGraphQuery) null, null, null, null, new DefaultCbrOutcomeWeights(), null);
-      var result =
-          strategy
-              .select(
-                  context("analysis", List.of(exp)),
-                  List.of(candidate("agent-a"), candidate("agent-b")))
-              ;
+          var strategy = new CbrAgentRoutingStrategy((AgentGraphQuery) null, null, null, null, new DefaultCbrOutcomeWeights(), null);
+          var result =
+                  strategy
+                          .select(
+                                  context("analysis", List.of(exp)),
+                                  List.of(candidate("agent-a"), candidate("agent-b")));
 
-      assertThat(result).isInstanceOf(RoutingResult.Selected.class);
-      assertThat(((RoutingResult.Selected) result).single().executorId()).isEqualTo("agent-b");
-    }
+          assertThat(result).isInstanceOf(RoutingResult.Selected.class);
+          assertThat(((RoutingResult.Selected) result).single().executorId()).isEqualTo("agent-a");
+      }
 
       @Test
       void addedStepsExcludedFromAnalysis() {
@@ -547,5 +546,68 @@ class CbrAgentRoutingStrategyTest {
       assertThat(result).isInstanceOf(RoutingResult.Selected.class);
       assertThat(((RoutingResult.Selected) result).single().executorId()).isEqualTo("agent-a");
     }
+
+      @Test
+      void excludedCandidateIsRemovedFromSelection() {
+          var experiences = List.of(
+                  experience("analysis", "agent-a", RoutingOutcome.SUCCESS),
+                  experience("analysis", "agent-b", RoutingOutcome.GATE_EXPIRED));
+
+          var signal = new RoutingSignal(Map.of(
+                  "agent-a", new RoutingSignal.CandidateSignal.Exclude("policy violation"),
+                  "agent-b", new RoutingSignal.CandidateSignal.Score(0.1, "ok")));
+          var assembler = new RoutingSignalAssembler(
+                  List.of(signalProvider("test", signal)));
+
+          var strategy = new CbrAgentRoutingStrategy(
+                  (AgentGraphQuery) null, null, null, null,
+                  new DefaultCbrOutcomeWeights(), assembler);
+          var result = strategy.select(
+                  context("analysis", experiences),
+                  List.of(candidate("agent-a"), candidate("agent-b")));
+
+          assertThat(result).isInstanceOf(RoutingResult.Selected.class);
+          assertThat(((RoutingResult.Selected) result).single().executorId()).isEqualTo("agent-b");
+      }
+
+    @Test
+    void escalateSignalReturnsEscalationResult() {
+      var experiences = List.of(
+              experience("analysis", "agent-a", RoutingOutcome.SUCCESS));
+
+      var signal = new RoutingSignal(Map.of(
+              "agent-a", new RoutingSignal.CandidateSignal.Escalate(
+                      EscalationReason.NO_QUALIFIED_AGENT, "trust too low")));
+      var assembler = new RoutingSignalAssembler(
+              List.of(signalProvider("test", signal)));
+
+      var strategy = new CbrAgentRoutingStrategy(
+              (AgentGraphQuery) null, null, null, null,
+              new DefaultCbrOutcomeWeights(), assembler);
+      var result = strategy.select(
+              context("analysis", experiences),
+              List.of(candidate("agent-a")));
+
+      assertThat(result).isInstanceOf(RoutingResult.Escalated.class);
+    }
+
+    @Test
+    void tiesBrokenAlphabeticallyByWorkerId() {
+      var experiences = List.of(
+              experience("analysis", "agent-b", RoutingOutcome.SUCCESS),
+              experience("analysis", "agent-a", RoutingOutcome.SUCCESS));
+
+      var strategy = new CbrAgentRoutingStrategy(
+              (AgentGraphQuery) null, null, null, null,
+              new DefaultCbrOutcomeWeights(), null);
+      var result = strategy.select(
+              context("analysis", experiences),
+              List.of(candidate("agent-a"), candidate("agent-b")));
+
+      assertThat(result).isInstanceOf(RoutingResult.Selected.class);
+      assertThat(((RoutingResult.Selected) result).single().executorId()).isEqualTo("agent-a");
+    }
+
+
   }
 }
