@@ -2,26 +2,23 @@
 
 ## Last Session
 
-Completed #572 (stigmergy observation dispatch and per-agent cognition state — 5 bugs fixed with TDD). Designed and planned #568 (conversation projection, turn-taking and convergence — 9 findings across 6 batches). Diary entry written: "Five Bugs the Tests Didn't Catch."
+Completed #568 (conversation projection, turn-taking and convergence — 9 bugs fixed with TDD across 6 batches, code review clean). Diary entry written: "When Consensus Looks Like Deadlock."
 
-6 done items (#564, #596, #597, #595, #598, #572) await `work end` to land.
+7 done items (#564, #596, #597, #595, #598, #572, #568) await `work end` to land.
 
 ## Immediate Next Step
 
-Execute the implementation plan for #568: `/Users/mdproctor/claude/casehub/work/plans/2026-12-07-conversation-projection-convergence.md`. 10 tasks across 6 batches. Start with Batch 1 (B22 ChannelMessageMeta encode validation, B24 ChannelAgentDispatcher error classification).
+The next session should run `work end` to land the 7 done items, then continue with the next queue item (#569 — negotiation, judgment, and intention state machines).
 
 ## What the Next Session Must Know
 
-- Pre-existing MVEL test failures (`NoClassDefFoundError: DrlVoidVisitorAdapter`) — skip `summarisation-yaml` and exclude `RoutingStrategyRegistryTest` for full builds.
-- The parent `ConversationProjection.handleDomain()` already has correct create-vs-respond routing. B5's fix modifies `handleDomain` to check state before `isPointInitiator()` — if `correlationId` matches an existing point, route to response.
-- B9 sentinel mismatch: `ConversationChannelAdapter` uses `CH:` while `DefaultConversationProjection` uses `@@conv:`. Unify to `@@conv:`.
-- B11: `TerminationDecision` may need a `Cancelled` variant added — check whether it already exists in the sealed interface before implementing.
-- B12: Jaccard similarity for empty sets needs to return 0.0, not 1.0 — find where the similarity is computed (may be in `ConvergenceContext` builder or the analyser).
+- Pre-existing MVEL test failures (`NoClassDefFoundError: DrlVoidVisitorAdapter`) — skip `summarisation-yaml` tests and exclude `RoutingStrategyRegistryTest` for full builds.
+- `TerminationDecision.Cancelled` variant was added — peer repos with exhaustive switches on `TerminationDecision` will need a case added when they pick up the new agency version. No such switches found in a scan, but worth noting.
+- `ConversationProjection.extractMeta(MessageView)` is a new public method — consumers may want to use it for metadata access instead of sentinel-aware parsing.
 
 ## References
 
 - `docs/specs/issue-568-conversation-projection-convergence/2026-12-07-conversation-projection-convergence-design.md` — design spec
-- `work/plans/2026-12-07-conversation-projection-convergence.md` — implementation plan
-- `docs/specs/issue-572-stigmergy-cognition-state/2026-12-06-stigmergy-cognition-state-design.md` — #572 design spec (completed)
-- casehubio/agency#568 — active issue
-- casehubio/agency#572 — completed, awaiting landing
+- `docs/blog/2026-12-07-mdp02-when-consensus-looks-like-deadlock.md` — diary entry
+- casehubio/agency#568 — completed, awaiting landing
+- casehubio/agency#569 — next queue item
