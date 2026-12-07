@@ -160,4 +160,49 @@ class ChannelAgentDispatcherTest {
         assertThat(topicCaptor.get()).isEqualTo("risk-assessment");
         verify(messageSink).accept(argThat(d -> "risk-assessment".equals(d.topic())));
     }
+
+    @Test
+    void dispatch_sinkFailure_reportedAsDispatchError() {
+        Consumer<MessageDispatch> failingSink = msg -> {throw new RuntimeException("connection refused");};
+        List<String>              errors      = new ArrayList<>();
+        var dispatcher = new ChannelAgentDispatcher(agentProvider, failingSink,
+                                                    List.of(matchingHandler), "test-agent") {
+            @Override
+            protected void onError(ChannelAgentRequest request, String reason) {
+                errors.add(reason);
+            }
+        };
+        dispatcher.dispatch(new ChannelAgentRequest(channelId, "sub-1", outboundMessage, "general"));
+        assertThat(errors).hasSize(1);
+        assertThat(errors.getFirst()).contains("dispatch");
+    }
+
+    @Test
+    void dispatch_onError_notFiredTwice() {
+        ChannelAgentHandler throwingHandler = new ChannelAgentHandler() {
+            public boolean handles(ChannelAgentRequest r)       {return true;}
+
+            public AgentTask prepareTask(ChannelAgentRequest r) {return new AgentTask("s", "u");}
+
+            public MessageDispatch buildResponse(UUID c, String s, String o, ChannelAgentRequest t) {
+                throw new AgentResultParseException("bad format");
+            }
+        };
+        List<String> errors = new ArrayList<>();
+        var dispatcher = new ChannelAgentDispatcher(agentProvider, messageSink,
+                                                    List.of(throwingHandler), "test-agent") {
+            @Override
+            protected void onError(ChannelAgentRequest request, String reason) {
+                errors.add(reason);
+                throw new RuntimeException("onError side-effect");
+            }
+        };
+        try {
+            dispatcher.dispatch(new ChannelAgentRequest(channelId, "sub-1", outboundMessage, "general"));
+        } catch (RuntimeException ignored) {
+            // onError may propagate
+        }
+        assertThat(errors).hasSize(1);
+    }
+
 }

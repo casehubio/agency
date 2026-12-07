@@ -58,27 +58,40 @@ public class ChannelAgentDispatcher {
 
         if (handler == null) {
             LOG.warning("ChannelAgentDispatcher: no handler matched on channel "
-                    + request.channelId() + " — dispatching error");
+                        + request.channelId() + " — dispatching error");
             onError(request, "No handler matched this sub-task request.");
             return;
         }
 
+        boolean errorReported = false;
         try {
-            AgentTask task = handler.prepareTask(request);
-            String llmOutput = agentProvider.apply(task);
+            AgentTask       task      = handler.prepareTask(request);
+            String          llmOutput = agentProvider.apply(task);
+            MessageDispatch response;
             try {
-                MessageDispatch response = handler.buildResponse(
+                response = handler.buildResponse(
                         request.channelId(), senderId, llmOutput, request);
-                messageSink.accept(response);
             } catch (AgentResultParseException e) {
                 LOG.warning("ChannelAgentDispatcher: parse failure [" + request.correlationId()
-                        + "]: " + e.getClass().getSimpleName() + " — " + e.getMessage());
+                            + "]: " + e.getClass().getSimpleName() + " — " + e.getMessage());
+                errorReported = true;
                 onError(request, "Sub-agent returned an unreadable result.");
+                return;
+            }
+            try {
+                messageSink.accept(response);
+            } catch (Exception e) {
+                LOG.warning("ChannelAgentDispatcher: message dispatch failed [" + request.correlationId()
+                            + "]: " + e.getClass().getSimpleName() + " — " + e.getMessage());
+                errorReported = true;
+                onError(request, "Message dispatch failed for channel: " + request.channelId());
             }
         } catch (Exception e) {
-            LOG.warning("ChannelAgentDispatcher: sub-agent failed [" + request.correlationId()
-                    + "]: " + e.getClass().getSimpleName() + " — " + e.getMessage());
-            onError(request, "Sub-agent analysis failed.");
+            if (!errorReported) {
+                LOG.warning("ChannelAgentDispatcher: sub-agent failed [" + request.correlationId()
+                            + "]: " + e.getClass().getSimpleName() + " — " + e.getMessage());
+                onError(request, "Sub-agent analysis failed.");
+            }
         }
     }
 

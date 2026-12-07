@@ -43,6 +43,22 @@ public final class ChannelMessageMeta {
         return headerEnd > 0 ? content.substring(headerEnd + 2) : "";
     }
 
+
+    private static void validateMeta(String key, String value) {
+        if (key.contains("|") || key.contains("=")) {
+            throw new IllegalArgumentException(
+                    "Meta key must not contain '|' or '=': " + key);
+        }
+        if (value.contains("|") || value.contains("=")) {
+            throw new IllegalArgumentException(
+                    "Meta value must not contain '|' or '=': " + value);
+        }
+        if (value.contains("\n\n")) {
+            throw new IllegalArgumentException(
+                    "Meta value must not contain blank lines: " + key);
+        }
+    }
+
     /**
      * Encode a sentinel-prefixed message from metadata and body.
      */
@@ -50,6 +66,7 @@ public final class ChannelMessageMeta {
         StringBuilder sb = new StringBuilder(sentinel);
         boolean first = true;
         for (Map.Entry<String, String> e : meta.entrySet()) {
+            validateMeta(e.getKey(), e.getValue());
             if (!first) sb.append('|');
             sb.append(e.getKey()).append('=').append(e.getValue());
             first = false;

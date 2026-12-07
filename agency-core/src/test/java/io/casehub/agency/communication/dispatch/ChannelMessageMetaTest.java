@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChannelMessageMetaTest {
 
@@ -109,4 +110,36 @@ class ChannelMessageMetaTest {
         assertThat(parsed).containsAllEntriesOf(original);
         assertThat(ChannelMessageMeta.bodyContent(SENTINEL, encoded)).isEqualTo("hello");
     }
+
+    @Test
+    void encode_rejectsPipeInValue() {
+        assertThatThrownBy(() ->
+                                   ChannelMessageMeta.encode("@@test:", Map.of("key", "val|ue"), "body"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("|");
+    }
+
+    @Test
+    void encode_rejectsEqualsInValue() {
+        assertThatThrownBy(() ->
+                                   ChannelMessageMeta.encode("@@test:", Map.of("key", "a=b"), "body"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("=");
+    }
+
+    @Test
+    void encode_rejectsPipeInKey() {
+        assertThatThrownBy(() ->
+                                   ChannelMessageMeta.encode("@@test:", Map.of("k|ey", "value"), "body"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("|");
+    }
+
+    @Test
+    void encode_rejectsNewlineInValue() {
+        assertThatThrownBy(() ->
+                                   ChannelMessageMeta.encode("@@test:", Map.of("key", "line1\n\nline2"), "body"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
 }
