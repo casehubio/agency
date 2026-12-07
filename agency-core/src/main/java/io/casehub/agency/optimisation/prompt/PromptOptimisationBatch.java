@@ -243,6 +243,7 @@ public class PromptOptimisationBatch {
 
     private static String contentHash(PromptVariant variant) {
         return Integer.toHexString(java.util.Objects.hash(
+                variant.signatureId(),
                 variant.instructionDelta(),
                 variant.examples().stream().map(FewShotExample::input).toList()));
     }
