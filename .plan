@@ -9,7 +9,7 @@ design-section-hashes:
 flyway-next-v: none
 status: active
 covers: casehubio/agency#567
-branch: 
+branch: issue-567-summarisation-runners-safety
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -21,6 +21,20 @@ branch:
 - [x] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med)
 - [x] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
 - [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High) ← active
+  - [ ] Batch 1: Foundation
+    - [ ] Task 1: EventStreamBus isolation D15
+    - [ ] Task 2: StateStore.delete + eviction D17
+  - [ ] Batch 2: State-Race
+    - [ ] Task 3: Shared process path D3
+  - [ ] Batch 3: YAML-Surface
+    - [ ] Task 4: PipelineTickScheduler D16
+    - [ ] Task 5: Recorder+validator+tiered D9 D18 D19
+  - [ ] Batch 4: Perception-Channel
+    - [ ] Task 6: PartitionedObservationService D10
+    - [ ] Task 7: ObservationPipeline+ChannelEventAdapter D22 B8
+    - [ ] Task 8: ThreadSummaryObserver B17
+  - [ ] Batch 5: Docs
+    - [ ] Task 9: Update guides + full build
 - [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High)
 - [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
 - [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
