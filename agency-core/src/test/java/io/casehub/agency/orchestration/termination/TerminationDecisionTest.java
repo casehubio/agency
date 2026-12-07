@@ -7,8 +7,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TerminationDecisionTest {
 
     @Test
-    void sealedPermitsFourVariants() {
-        assertThat(TerminationDecision.class.getPermittedSubclasses()).hasSize(4);
+    void sealedPermitsFiveVariants() {
+        assertThat(TerminationDecision.class.getPermittedSubclasses()).hasSize(5);
+    }
+
+    @Test
+    void cancelledCarriesReason() {
+        var d = new TerminationDecision.Cancelled("external stop");
+        assertThat(d.reason()).isEqualTo("external stop");
     }
 
     @Test
