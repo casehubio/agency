@@ -85,7 +85,9 @@ public class PatternWorkerFunctionProvider implements WorkerFunctionProvider {
         try {
             patternDef = new com.fasterxml.jackson.databind.ObjectMapper()
                     .treeToValue(patternNode, io.casehub.agency.agentic.yaml.spec.PatternDefinition.class);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            java.util.logging.Logger.getLogger(PatternWorkerFunctionProvider.class.getName())
+                    .warning("Failed to deserialize PatternDefinition: " + e.getMessage());
         }
 
         return new PatternWorkerFunction(model, patternType, checkpointing, constraints, null, judgmentConfig, patternDef);
