@@ -152,4 +152,40 @@ class KeyedSummarisationRunnerStatefulTest {
 
         assertThat(stateReceived.get()).isEqualTo("a1");
     }
+
+    @Test
+    void evictState_alsoClearsStore() {
+        var deleted = new ArrayList<String>();
+        StateStore<String> store = new StateStore<>() {
+            @Override
+            public String load(String key)              {return null;}
+
+            @Override
+            public void store(String key, String state) {}
+
+            @Override
+            public void delete(String key)              {deleted.add(key);}
+        };
+
+        ContentSummariser<String, String> cs = (items, prev) ->
+                                                       CompletableFuture.completedFuture("state");
+
+        var bus = new EventStreamBus<String>();
+
+        var runner = KeyedSummarisationRunner.<String, String, String>builder(
+                                                     e -> e.payload().substring(0, 1),
+                                                     g -> g.size() >= 1, 0L,
+                                                     cs.asSummariser(), bus, OUTPUT)
+                                             .stateStore(store)
+                                             .build();
+
+        // Seed state
+        runner.collect(new LevelEvent<>("a1", 1, INPUT, null));
+        runner.tick(10);
+
+        // Evict
+        runner.evictState("a");
+
+        assertThat(deleted).containsExactly("a");
+    }
 }

@@ -229,4 +229,68 @@ class SummarisationRunnerBuilderTest {
         runner.tick(20);
         assertThat(policyStates).containsExactly("null", "state-1");
     }
+
+    @Test
+    void evictState_removesFromMapAndStore() {
+        var deleted = new ArrayList<String>();
+        StateStore<String> store = new StateStore<>() {
+            @Override
+            public String load(String key)              {return null;}
+
+            @Override
+            public void store(String key, String state) {}
+
+            @Override
+            public void delete(String key)              {deleted.add(key);}
+        };
+
+        ContentSummariser<String, String> cs = (items, prev) ->
+                                                       CompletableFuture.completedFuture("state-A");
+
+        var bus = new EventStreamBus<String>();
+        var runner = SummarisationRunner.builder(cs.asSummariser(), bus, OUTPUT)
+                                        .emissionPolicy((b, s, t) -> !b.isEmpty())
+                                        .stateStore(store)
+                                        .build();
+
+        // Seed state by ticking
+        runner.collect(new LevelEvent<>("a", 1, INPUT, "tenant-1"));
+        runner.tick(10);
+
+        // Evict
+        runner.evictState("tenant-1");
+
+        assertThat(deleted).containsExactly("tenant-1");
+    }
+
+    @Test
+    void clear_alsoClearsPartitionState() {
+        var prevStates = new ArrayList<String>();
+        ContentSummariser<String, String> cs = (items, prev) -> {
+            prevStates.add(prev);
+            return CompletableFuture.completedFuture("state-" + items.size());
+        };
+
+        var bus = new EventStreamBus<String>();
+
+        var runner = SummarisationRunner.builder(cs.asSummariser(), bus, OUTPUT)
+                                        .emissionPolicy((b, s, t) -> !b.isEmpty())
+                                        .build();
+
+        // Seed state
+        runner.collect(new LevelEvent<>("a", 1, INPUT, "t1"));
+        runner.tick(10);
+        assertThat(prevStates).containsExactly((String) null);
+
+        // Second tick sees accumulated state
+        runner.collect(new LevelEvent<>("b", 2, INPUT, "t1"));
+        runner.tick(20);
+        assertThat(prevStates).containsExactly(null, "state-1");
+
+        // Clear and tick again — should see null prev state
+        runner.clear();
+        runner.collect(new LevelEvent<>("c", 3, INPUT, "t1"));
+        runner.tick(30);
+        assertThat(prevStates).containsExactly(null, "state-1", null);
+    }
 }

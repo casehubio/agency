@@ -239,7 +239,17 @@ public class SummarisationRunner<IN, OUT> implements Tickable {
 
     public void clear() {
         accumulator.clear();
+        partitionState.clear();
     }
+
+    @SuppressWarnings("unchecked")
+    public void evictState(String partitionKey) {
+        partitionState.remove(partitionKey);
+        if (stateStore != null) {
+            ((StateStore<Object>) stateStore).delete(partitionKey);
+        }
+    }
+
 
     public int size() {
         return accumulator.size();

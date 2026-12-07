@@ -6,4 +6,6 @@ public interface StateStore<S> {
     @Nullable S load(String partitionKey);
 
     void store(String partitionKey, S state);
+
+    default void delete(String partitionKey) {}
 }

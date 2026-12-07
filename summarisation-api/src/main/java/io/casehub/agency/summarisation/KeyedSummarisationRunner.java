@@ -211,6 +211,7 @@ public class KeyedSummarisationRunner<K, IN, OUT> implements Tickable {
 
     public void clear() {
         accumulator.clear();
+        keyState.clear();
     }
 
     public int groupCount() {
@@ -221,8 +222,12 @@ public class KeyedSummarisationRunner<K, IN, OUT> implements Tickable {
         return accumulator.eventCount();
     }
 
+    @SuppressWarnings("unchecked")
     public void evictState(K key) {
         keyState.remove(key);
+        if (stateStore != null) {
+            ((StateStore<Object>) stateStore).delete(key.toString());
+        }
     }
 
     public static class Builder<K, IN, OUT> {
