@@ -255,7 +255,7 @@ Negotiation channel protocol -- reusable `ChannelProjection<NegotiationState>` f
 | `NegotiationState` | record | Immutable state: `proposals` (ordered chain), `parties`, `responses` (per-party to active proposal), `outcome`. |
 | `Proposal` | record | Individual proposal: proposalId, proposer, content, round, createdAt, status. |
 | `Response` | record | Per-party response: party, decision, reason, respondedAt. |
-| `AcceptancePolicy` | interface | `@FunctionalInterface`: `boolean isAccepted(NegotiationState)`. |
+| `AcceptancePolicy` | interface | `boolean isAccepted(NegotiationState)`, `default boolean isImpossible(NegotiationState)` (returns false). Deadlock detection: majority/threshold override `isImpossible()` to detect when acceptance is unreachable. |
 | `UnanimousAcceptance` | record | All non-proposer parties must accept. |
 | `MajorityAcceptance` | record | >50% of non-proposer parties. |
 | `ThresholdAcceptance` | record | At least N acceptances. |
@@ -267,10 +267,10 @@ Negotiation channel protocol -- reusable `ChannelProjection<NegotiationState>` f
 
 | Class | What it does |
 |-------|-------------|
-| `MaxRoundsTermination` | Complete at max rounds. |
+| `MaxRoundsTermination` | Complete after the max round is fully responded to by all non-proposer parties. |
 | `AcceptedTermination` | Complete when outcome == AGREED. |
 | `TerminalOutcomeTermination` | Complete for AGREED, Failed for DEADLOCKED/WITHDRAWN. |
-| `DeadlineTermination` | Complete when latest proposal exceeds deadline. |
+| `DeadlineTermination` | Complete when `clock.instant()` exceeds the configured deadline. Accepts `Clock` for testability (default `Clock.systemUTC()`). |
 | `NegotiationCompositeTermination` | First-non-Continue-wins composition. |
 
 **Consensus Gate pattern** (composition, not a separate type):
@@ -305,7 +305,11 @@ Judgment as a qhorus `ChannelProtocol` -- advisory-based enforcement of quorum-b
 |-------|------|-------------|
 | `JudgmentProtocol` | class | `@ApplicationScoped` `ChannelProtocol` impl. Projection caching per channel, policyOverrides per-call. |
 | `JudgmentRules` | final class | Pure, immutable. `defaults()`, `builder()`, `withOverrides(Map)`. Structural rules (terminal state, non-reviewer verdict) + policy rules (agreement type, min-reviewers, escalation). |
-| `JudgmentProjection` | class | `ChannelProjection<JudgmentState>`. DONE → approve, DECLINE → reject. Unknown senders ignored. Duplicate verdicts supersede. |
+| `JudgmentProjection` | class | `ChannelProjection<JudgmentState>`. Constructor: `(Set<String> reviewers)` or `(Set<String> reviewers, JudgmentAgreementPolicy)`. DONE → approve, DECLINE → reject. After all reviewers submit, evaluates agreement → APPROVED or REJECTED. ESCALATED is orchestrator-only (via `JudgmentPolicy`). Uses `message.createdAt()` for timestamps. Subject captured from non-reviewer messages only. |
+| `JudgmentAgreementPolicy` | interface | `@FunctionalInterface`: `boolean isAgreed(JudgmentState)`. Projection-level agreement evaluation. |
+| `UnanimousJudgmentAgreement` | record | All reviewers approve. |
+| `MajorityJudgmentAgreement` | record | >50% approve. |
+| `ThresholdJudgmentAgreement` | record | At least N approvals (validates N >= 1). |
 | `JudgmentState` | record | `reviewers`, `verdicts`, `outcome`, `subject`. Methods: `pendingReviewers()`, `hasAllReviewed()`, `approvalCount()`, `rejectionCount()`. |
 | `JudgmentFold` | final class | Pure static transitions: `submitVerdict()`, `approve()`, `reject()`, `escalate()`. |
 | `JudgmentVerdict` | record | `reviewer`, `decision` (APPROVE/REJECT), `reason`, `respondedAt`. |
