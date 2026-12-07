@@ -71,6 +71,15 @@ public class PromptOptimisationBatch {
         }
 
         final var control = store.getActive(signature.id(), "control");
+        if (control == null) {
+            var baselineId = java.util.UUID.randomUUID().toString();
+            var baseline = new PromptVariant(signature.id(), baselineId,
+                    List.of(), "", 0.0, java.time.Instant.now(), null, 0);
+            store.store(baseline);
+            store.activate(signature.id(), baselineId, "control");
+            return CompletableFuture.completedFuture(
+                    new BatchResult.VariantCreated(baseline, "control"));
+        }
         var currentExperiment = store.getActive(signature.id(), "experiment");
 
         var byVariant = outcomes.stream().collect(Collectors.groupingBy(VariantOutcome::variantId));

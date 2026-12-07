@@ -73,6 +73,12 @@ class PromptOptimisationBatchTest {
         var batch = new PromptOptimisationBatch(
                 List.of(stubOptimiser(List.of(example), null)), metric, store, SafetyConfig.defaults());
         var config = new OptimiserConfig(5, 0.0, 1, 1);
+
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.0,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
         var dataset = new OptimisationDataset(
                 List.of(outcome("v-control", "SUCCESS")), List.of());
         var result = batch.run(signature, dataset, config).toCompletableFuture().join();
@@ -159,23 +165,28 @@ class PromptOptimisationBatchTest {
 
     @Test
     void alreadyRunningPreventsParallelExecution() throws Exception {
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.0,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
         var slowOptimiser = new PromptOptimiser() {
             @Override
-            public String id() { return "slow"; }
+            public String id() {return "slow";}
 
             @Override
             public java.util.concurrent.CompletionStage<OptimiserResult> optimise(
                     PromptSignature sig, PromptVariant current, OptimisationDataset ds, OptimiserConfig cfg) {
                 return CompletableFuture.supplyAsync(() -> {
-                    try { Thread.sleep(500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    try {Thread.sleep(500);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
                     return new OptimiserResult(List.of(), null, 0.0);
                 });
             }
         };
-        var batch = new PromptOptimisationBatch(List.of(slowOptimiser), metric, store, SafetyConfig.defaults());
+        var batch  = new PromptOptimisationBatch(List.of(slowOptimiser), metric, store, SafetyConfig.defaults());
         var config = new OptimiserConfig(5, 0.0, 1, 1);
         var dataset = new OptimisationDataset(
-                List.of(outcome("v1", "SUCCESS")), List.of());
+                List.of(outcome("v-control", "SUCCESS")), List.of());
         var first = batch.run(signature, dataset, config);
         Thread.sleep(50);
         var second = batch.run(signature, dataset, config).toCompletableFuture().join();
@@ -187,7 +198,7 @@ class PromptOptimisationBatchTest {
     void handlesOptimiserFailureGracefully() {
         var failingOptimiser = new PromptOptimiser() {
             @Override
-            public String id() { return "failing"; }
+            public String id() {return "failing";}
 
             @Override
             public java.util.concurrent.CompletionStage<OptimiserResult> optimise(
@@ -196,12 +207,18 @@ class PromptOptimisationBatchTest {
             }
         };
         var example = new FewShotExample("in", "out", "SUCCESS", 0.9, null);
+
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.0,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
         var batch = new PromptOptimisationBatch(
                 List.of(failingOptimiser, stubOptimiser(List.of(example), null)),
                 metric, store, SafetyConfig.defaults());
         var config = new OptimiserConfig(5, 0.0, 1, 1);
         var dataset = new OptimisationDataset(
-                List.of(outcome("v1", "SUCCESS")), List.of());
+                List.of(outcome("v-control", "SUCCESS")), List.of());
         var result = batch.run(signature, dataset, config).toCompletableFuture().join();
         assertThat(result).isInstanceOf(BatchResult.VariantCreated.class);
     }
@@ -210,7 +227,7 @@ class PromptOptimisationBatchTest {
     void noImprovementWhenAllOptimisersFail() {
         var failingOptimiser = new PromptOptimiser() {
             @Override
-            public String id() { return "failing"; }
+            public String id() {return "failing";}
 
             @Override
             public java.util.concurrent.CompletionStage<OptimiserResult> optimise(
@@ -218,12 +235,37 @@ class PromptOptimisationBatchTest {
                 return CompletableFuture.failedFuture(new RuntimeException("LLM down"));
             }
         };
+
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.0,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
         var batch = new PromptOptimisationBatch(
                 List.of(failingOptimiser), metric, store, SafetyConfig.defaults());
         var config = new OptimiserConfig(5, 0.0, 1, 1);
         var dataset = new OptimisationDataset(
-                List.of(outcome("v1", "SUCCESS")), List.of());
+                List.of(outcome("v-control", "SUCCESS")), List.of());
         var result = batch.run(signature, dataset, config).toCompletableFuture().join();
         assertThat(result).isInstanceOf(BatchResult.NoImprovement.class);
     }
+
+    @Test
+    void bootstrapsBaselineControlFromEmptyStore() {
+        var batch = new PromptOptimisationBatch(
+                List.of(stubOptimiser(List.of(), null)), metric, store, SafetyConfig.defaults());
+        var config = new OptimiserConfig(5, 0.0, 1, 1);
+        var dataset = new OptimisationDataset(
+                List.of(outcome("v1", "SUCCESS")), List.of());
+
+        var result = batch.run(signature, dataset, config).toCompletableFuture().join();
+
+        assertThat(result).isInstanceOf(BatchResult.VariantCreated.class);
+        var created = (BatchResult.VariantCreated) result;
+        assertThat(created.assignedSlot()).isEqualTo("control");
+        assertThat(created.variant().instructionDelta()).isEmpty();
+        assertThat(created.variant().examples()).isEmpty();
+        assertThat(store.getActive("test-sig", "control")).isNotNull();
+    }
+
 }
