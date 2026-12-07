@@ -16,16 +16,18 @@
 package io.casehub.agency.governance.routing.agent;
 
 import io.casehub.api.spi.routing.RoutingOutcome;
+
 import java.util.Map;
 
 public class DefaultCbrOutcomeWeights implements CbrOutcomeWeights {
 
-  private static final Map<RoutingOutcome, Double> DEFAULTS =
-      Map.of(
-          RoutingOutcome.SUCCESS, 1.0,
-          RoutingOutcome.GATE_EXPIRED, 0.5,
-          RoutingOutcome.GATE_REJECTED, 0.25,
-          RoutingOutcome.FAILURE, 0.0);
+    private static final Map<RoutingOutcome, Double> DEFAULTS =
+            Map.of(
+                    RoutingOutcome.SUCCESS, 1.0,
+                    RoutingOutcome.GATE_EXPIRED, 0.5,
+                    RoutingOutcome.GATE_REJECTED, 0.25,
+                    RoutingOutcome.CANCELLED, 0.25,
+                    RoutingOutcome.FAILURE, 0.0);
 
   @Override
   public Map<RoutingOutcome, Double> weights() {
