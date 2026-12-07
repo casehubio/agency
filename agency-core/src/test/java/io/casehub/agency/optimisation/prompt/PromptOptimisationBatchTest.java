@@ -268,4 +268,36 @@ class PromptOptimisationBatchTest {
         assertThat(store.getActive("test-sig", "control")).isNotNull();
     }
 
+    @Test
+    void disabledSafetyConfigPreventsBatchExecution() {
+        var                                       disabledConfig  = new SafetyConfig(0.3, 5, Duration.ofDays(30), 5, false);
+        java.util.concurrent.atomic.AtomicBoolean optimiserCalled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var trackingOptimiser = new PromptOptimiser() {
+            @Override
+            public String id() {return "tracking";}
+
+            @Override
+            public java.util.concurrent.CompletionStage<OptimiserResult> optimise(
+                    PromptSignature sig, PromptVariant current, OptimisationDataset ds, OptimiserConfig cfg) {
+                optimiserCalled.set(true);
+                return CompletableFuture.completedFuture(new OptimiserResult(List.of(), null, 0.0));
+            }
+        };
+        var batch = new PromptOptimisationBatch(
+                List.of(trackingOptimiser), metric, store, disabledConfig);
+        var config = new OptimiserConfig(5, 0.0, 1, 1);
+
+        var control = new PromptVariant("test-sig", "v-control", List.of(), "", 0.0,
+                                        Instant.now(), null, 0);
+        store.store(control);
+        store.activate("test-sig", "v-control", "control");
+
+        var dataset = new OptimisationDataset(
+                List.of(outcome("v-control", "SUCCESS")), List.of());
+        var result = batch.run(signature, dataset, config).toCompletableFuture().join();
+        assertThat(result).isInstanceOf(BatchResult.NoImprovement.class);
+        assertThat(optimiserCalled.get()).isFalse();
+    }
+
+
 }

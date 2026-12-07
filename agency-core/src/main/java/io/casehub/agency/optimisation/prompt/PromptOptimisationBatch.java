@@ -61,6 +61,11 @@ public class PromptOptimisationBatch {
             OptimisationDataset dataset,
             OptimiserConfig config) {
 
+        if (!safetyConfig.enabled()) {
+            return CompletableFuture.completedFuture(
+                    new BatchResult.NoImprovement(0.0, 0.0));
+        }
+
         var outcomes = dataset.outcomes().stream()
                 .filter(o -> o.variantId() != null && !o.variantId().isEmpty())
                 .toList();
@@ -145,6 +150,13 @@ public class PromptOptimisationBatch {
         }
 
         if (store.getActive(signature.id(), "experiment") == null) {
+            long experimentCount = store.getHistory(signature.id(), Integer.MAX_VALUE).stream()
+                    .filter(v -> v.parentVariantId() != null)
+                    .count();
+            if (experimentCount >= safetyConfig.maxExperimentCycles()) {
+                return CompletableFuture.completedFuture(
+                        new BatchResult.NoImprovement(controlScore, 0.0));
+            }
             return runOptimisersAndCreateVariant(signature, dataset, config, control)
                     .thenApply(newVariant -> {
                         if (newVariant == null) {
