@@ -11,8 +11,21 @@ public record MaxRoundsTermination(int maxRounds) implements TerminationConditio
 
     @Override
     public TerminationDecision evaluate(TerminationContext<NegotiationState> context) {
-        if (context.state().round() >= maxRounds) {
+        NegotiationState state = context.state();
+        if (state.round() > maxRounds) {
             return new TerminationDecision.Complete("Max rounds reached (" + maxRounds + ")");
+        }
+        if (state.round() == maxRounds) {
+            Proposal active = state.activeProposal();
+            if (active != null) {
+                long nonProposerCount = state.parties().stream()
+                                             .filter(p -> !p.equals(active.proposer())).count();
+                long nonProposerResponses = state.responses().entrySet().stream()
+                                                 .filter(e -> !e.getKey().equals(active.proposer())).count();
+                if (nonProposerResponses >= nonProposerCount) {
+                    return new TerminationDecision.Complete("Max rounds reached (" + maxRounds + ")");
+                }
+            }
         }
         return TerminationDecision.Continue.INSTANCE;
     }

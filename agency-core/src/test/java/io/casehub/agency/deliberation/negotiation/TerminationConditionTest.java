@@ -44,7 +44,8 @@ class TerminationConditionTest {
         @Test
         void completesAtMax() {
             var tc = new MaxRoundsTermination(3);
-            assertThat(tc.evaluate(ctx(stateWithRounds(3)))).isInstanceOf(TerminationDecision.Complete.class);
+            // 4 rounds: round 3 is complete, round 4 exceeds max → Complete
+            assertThat(tc.evaluate(ctx(stateWithRounds(4)))).isInstanceOf(TerminationDecision.Complete.class);
         }
 
         @Test
@@ -58,6 +59,27 @@ class TerminationConditionTest {
             assertThatThrownBy(() -> new MaxRoundsTermination(0))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+
+        @Test
+        void maxRoundsOne_proposalWithoutResponse_continues() {
+            var tc = new MaxRoundsTermination(1);
+            var state = new NegotiationState(
+                    List.of(new Proposal("p1", "alice", "content", 1, T1, ProposalStatus.ACTIVE)),
+                    Set.of("alice", "bob"), Map.of(), NegotiationOutcome.PENDING);
+            assertThat(tc.evaluate(ctx(state))).isInstanceOf(TerminationDecision.Continue.class);
+        }
+
+        @Test
+        void maxRoundsOne_proposalFullyResponded_completes() {
+            var tc = new MaxRoundsTermination(1);
+            var state = new NegotiationState(
+                    List.of(new Proposal("p1", "alice", "content", 1, T1, ProposalStatus.ACTIVE)),
+                    Set.of("alice", "bob"),
+                    Map.of("bob", new Response("bob", PartyDecision.ACCEPTED, null, T2)),
+                    NegotiationOutcome.PENDING);
+            assertThat(tc.evaluate(ctx(state))).isInstanceOf(TerminationDecision.Complete.class);
+        }
+
     }
 
     @Nested
@@ -125,7 +147,8 @@ class TerminationConditionTest {
     class Deadline {
         @Test
         void continuesBeforeDeadline() {
-            var tc = new DeadlineTermination(Instant.parse("2026-06-01T00:00:00Z"));
+            var fixedClock = java.time.Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+            var tc         = new DeadlineTermination(Instant.parse("2026-06-01T00:00:00Z"), fixedClock);
             assertThat(tc.evaluate(ctx(stateWithRounds(1)))).isInstanceOf(TerminationDecision.Continue.class);
         }
 
@@ -136,12 +159,37 @@ class TerminationConditionTest {
         }
 
         @Test
-        void continuesWithNoProposals() {
-            var tc = new DeadlineTermination(Instant.parse("2025-06-01T00:00:00Z"));
+        void completesWhenClockPastDeadline_evenWithNoProposals() {
+            var fixedClock = java.time.Clock.fixed(Instant.parse("2026-07-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+            var tc         = new DeadlineTermination(Instant.parse("2025-06-01T00:00:00Z"), fixedClock);
             var empty = new NegotiationState(List.of(), Set.of("a", "b"),
-                    Map.of(), NegotiationOutcome.PENDING);
-            assertThat(tc.evaluate(ctx(empty))).isInstanceOf(TerminationDecision.Continue.class);
+                                             Map.of(), NegotiationOutcome.PENDING);
+            // Even with no proposals, clock past deadline → still completes
+            assertThat(tc.evaluate(ctx(empty))).isInstanceOf(TerminationDecision.Complete.class);
         }
+
+        @Test
+        void stalledNegotiation_clockPastDeadline_completes() {
+            var fixedClock = java.time.Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), java.time.ZoneOffset.UTC);
+            var tc         = new DeadlineTermination(Instant.parse("2026-07-01T11:00:00Z"), fixedClock);
+            var state = new NegotiationState(
+                    List.of(new Proposal("p1", "alice", "content", 1,
+                                         Instant.parse("2026-07-01T10:00:00Z"), ProposalStatus.ACTIVE)),
+                    Set.of("alice", "bob"), Map.of(), NegotiationOutcome.PENDING);
+            assertThat(tc.evaluate(ctx(state))).isInstanceOf(TerminationDecision.Complete.class);
+        }
+
+        @Test
+        void stalledNegotiation_clockBeforeDeadline_continues() {
+            var fixedClock = java.time.Clock.fixed(Instant.parse("2026-07-01T10:30:00Z"), java.time.ZoneOffset.UTC);
+            var tc         = new DeadlineTermination(Instant.parse("2026-07-01T11:00:00Z"), fixedClock);
+            var state = new NegotiationState(
+                    List.of(new Proposal("p1", "alice", "content", 1,
+                                         Instant.parse("2026-07-01T10:00:00Z"), ProposalStatus.ACTIVE)),
+                    Set.of("alice", "bob"), Map.of(), NegotiationOutcome.PENDING);
+            assertThat(tc.evaluate(ctx(state))).isInstanceOf(TerminationDecision.Continue.class);
+        }
+
     }
 
     @Nested
