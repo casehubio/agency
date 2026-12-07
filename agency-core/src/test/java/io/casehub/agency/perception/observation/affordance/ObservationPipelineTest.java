@@ -43,6 +43,16 @@ class ObservationPipelineTest {
     }
 
     @Test
+    void empty_pipeline_dropsAnnotatedSections_withRequiredTags() {
+        var secret    = ObservationSection.text("Secret", "Classified");
+        var annotated = AnnotatedSection.requiring(secret, Set.of("admin"));
+        var pipeline  = new ObservationPipeline();
+        var result    = pipeline.apply(List.of(annotated), Set.of());
+        assertThat(result).isEmpty();
+    }
+
+
+    @Test
     void bare_sections_pass_through_unchanged() {
         var section = ObservationSection.text("Location", "Kitchen");
         var pipeline = new ObservationPipeline(new PerceptionFilter());

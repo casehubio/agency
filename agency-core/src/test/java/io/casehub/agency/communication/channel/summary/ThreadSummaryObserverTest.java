@@ -1,18 +1,16 @@
 package io.casehub.agency.communication.channel.summary;
 
 import io.casehub.agency.summarisation.ContentSummariser;
+import io.casehub.platform.api.identity.ActorType;
 import io.casehub.qhorus.api.channel.ThreadSummary;
 import io.casehub.qhorus.api.channel.ThreadSummaryUpdatedEvent;
-import io.casehub.qhorus.api.message.Message;
 import io.casehub.qhorus.api.gateway.MessageReceivedEvent;
+import io.casehub.qhorus.api.message.Message;
 import io.casehub.qhorus.api.message.MessageType;
+import io.casehub.qhorus.api.spi.SummaryResult;
 import io.casehub.qhorus.api.store.CrossTenantMessageStore;
 import io.casehub.qhorus.api.store.ThreadSummaryStore;
 import io.casehub.qhorus.api.store.query.MessageQuery;
-import io.casehub.qhorus.api.spi.SummaryResult;
-import io.casehub.platform.api.identity.ActorType;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,12 +21,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class ThreadSummaryObserverTest {
 
@@ -131,25 +135,24 @@ class ThreadSummaryObserverTest {
     }
 
     @Test
-    void previousSummaryPassedToSummariser() {
+    void fullRescan_passesNullPrevious() {
         List<Message> messages = List.of(mockMessage());
         ThreadSummary previous = ThreadSummary.builder(CHANNEL_ID, CORRELATION_ID)
-                .content("Previous summary")
-                .annotations(Map.of("key", "val"))
-                .build();
-        SummaryResult previousResult = new SummaryResult("Previous summary", Map.of("key", "val"));
+                                              .content("Previous summary")
+                                              .annotations(Map.of("key", "val"))
+                                              .build();
 
         when(messageStore.scan(any(MessageQuery.class))).thenReturn(messages);
         when(threadSummaryStore.findByCorrelationId(CHANNEL_ID, CORRELATION_ID))
                 .thenReturn(Optional.of(previous));
-        when(summariser.summarise(eq(messages), eq(previousResult)))
+        when(summariser.summarise(eq(messages), isNull()))
                 .thenReturn(CompletableFuture.completedFuture(
-                        SummaryResult.ofText("Updated summary")));
+                        SummaryResult.ofText("Fresh summary")));
         when(threadSummaryStore.save(any())).thenAnswer(i -> i.getArgument(0));
 
         observer.summariseThread(CHANNEL_ID, CORRELATION_ID, CHANNEL_NAME, TENANCY_ID);
 
-        verify(summariser).summarise(messages, previousResult);
+        verify(summariser).summarise(messages, null);
     }
 
     @Test

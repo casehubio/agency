@@ -40,14 +40,16 @@ public class ChannelEventAdapter<E> implements MessageObserver {
         E extracted;
         try {
             extracted = extractor.apply(event);
+            if (extracted == null) {return;}
+            long timestamp = event.occurredAt() != null
+                             ? event.occurredAt().toEpochMilli()
+                             : System.currentTimeMillis();
+            outputBus.publish(new LevelEvent<>(extracted, timestamp, level, event.tenancyId()));
         } catch (Exception e) {
             LOG.warning("ChannelEventAdapter: extractor failed on channel "
-                + event.channelName() + " [" + event.messageType() + "]: "
-                + e.getClass().getSimpleName() + " — " + e.getMessage());
-            return;
+                        + event.channelName() + " [" + event.messageType() + "]: "
+                        + e.getClass().getSimpleName() + " — " + e.getMessage());
         }
-        if (extracted == null) return;
-        outputBus.publish(new LevelEvent<>(extracted, event.occurredAt().toEpochMilli(), level, null));
     }
 
     @Override

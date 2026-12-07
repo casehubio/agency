@@ -22,7 +22,13 @@ public class ObservationPipeline {
 
     private List<ObservationSection> unwrap(List<ObservationSection> sections) {
         return sections.stream()
-                .map(s -> s instanceof AnnotatedSection a ? a.section() : s)
-                .toList();
+                       .filter(s -> {
+                           if (s instanceof AnnotatedSection a && !a.requiredTags().isEmpty()) {
+                               return false;
+                           }
+                           return true;
+                       })
+                       .map(s -> s instanceof AnnotatedSection a ? a.section() : s)
+                       .toList();
     }
 }

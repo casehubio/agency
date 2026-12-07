@@ -6,10 +6,10 @@ import io.casehub.qhorus.api.channel.ThreadSummaryUpdatedEvent;
 import io.casehub.qhorus.api.gateway.MessageReceivedEvent;
 import io.casehub.qhorus.api.message.Message;
 import io.casehub.qhorus.api.message.MessageType;
+import io.casehub.qhorus.api.spi.SummaryResult;
 import io.casehub.qhorus.api.store.CrossTenantMessageStore;
 import io.casehub.qhorus.api.store.ThreadSummaryStore;
 import io.casehub.qhorus.api.store.query.MessageQuery;
-import io.casehub.qhorus.api.spi.SummaryResult;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
+
 import java.util.function.Consumer;
 
 public class ThreadSummaryObserver {
@@ -77,7 +77,7 @@ public class ThreadSummaryObserver {
                     inFlight.remove(key);
                 }
             });
-        } catch (RejectedExecutionException e) {
+        } catch (Exception e) {
             inFlight.remove(key);
             LOG.log(System.Logger.Level.WARNING,
                     "Executor rejected thread summary for "
@@ -90,29 +90,24 @@ public class ThreadSummaryObserver {
         try {
             List<Message> messages = messageStore.scan(
                     MessageQuery.builder()
-                            .channelId(channelId)
-                            .correlationId(correlationId)
-                            .limit(MAX_THREAD_MESSAGES)
-                            .build());
+                                .channelId(channelId)
+                                .correlationId(correlationId)
+                                .limit(MAX_THREAD_MESSAGES)
+                                .build());
 
-            if (messages.isEmpty()) return;
-
-            SummaryResult previous = threadSummaryStore
-                    .findByCorrelationId(channelId, correlationId)
-                    .map(ts -> new SummaryResult(ts.content(), ts.annotations()))
-                    .orElse(null);
+            if (messages.isEmpty()) {return;}
 
             SummaryResult result = contentSummariser
-                    .summarise(messages, previous)
-                    .toCompletableFuture().join();
+                                           .summarise(messages, null)
+                                           .toCompletableFuture().join();
 
             threadSummaryStore.save(ThreadSummary.builder(channelId, correlationId)
-                    .content(result.text())
-                    .annotations(result.annotations())
-                    .updatedAt(Instant.now())
-                    .updatedBy("system:thread-summariser")
-                    .tenancyId(tenancyId)
-                    .build());
+                                                 .content(result.text())
+                                                 .annotations(result.annotations())
+                                                 .updatedAt(Instant.now())
+                                                 .updatedBy("system:thread-summariser")
+                                                 .tenancyId(tenancyId)
+                                                 .build());
 
             summaryEventPublisher.accept(new ThreadSummaryUpdatedEvent(
                     channelId, channelName, correlationId,
@@ -120,7 +115,7 @@ public class ThreadSummaryObserver {
         } catch (Exception e) {
             LOG.log(System.Logger.Level.WARNING,
                     "Thread summarisation failed for " + correlationId
-                            + " on channel " + channelId, e);
+                    + " on channel " + channelId, e);
         }
     }
 }
