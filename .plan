@@ -36,9 +36,9 @@ branch: issue-570-routing-signal-prompt-opt
     - [x] Task 9: D13 Empty delta
   - [x] Batch 4: Thread safety
     - [x] Task 10: D11 Store concurrency
-  - [ ] Batch 5: Swarm
-    - [ ] Task 11: C13 Single slot
-    - [ ] Task 12: C14 Recorder lifecycle
+  - [x] Batch 5: Swarm
+    - [x] Task 11: C13 Single slot
+    - [x] Task 12: C14 Recorder lifecycle
 - [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
 - [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
 - [ ] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
