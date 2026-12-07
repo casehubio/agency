@@ -8,8 +8,8 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#572
-branch: issue-572-stigmergy-cognition-state
+covers: casehubio/agency#568
+branch: issue-568-conversation-projection-convergence
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -17,7 +17,7 @@ branch: issue-572-stigmergy-cognition-state
 - [x] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med)
 - [x] casehubio/agency#595 — Customize-annotation-runtime-support (S/Med)
 - [x] casehubio/agency#598 — Activate-Spring-integration-test (S/Med)
-- [ ] casehubio/agency#572 — Correct-stigmergy-observation-dispatch-and-per-agent-cognition-state (M/Med) ← active
+- [ ] casehubio/agency#572 — Correct-stigmergy-observation-dispatch-and-per-agent-cognition-state (M/Med) ← done on issue-572-stigmergy-cognition-state
   - [x] Batch 1: Stigmergy
     - [x] Task 1: C20 ObservationDispatcher duplicates
     - [x] Task 2: C21 combined() actions
@@ -27,7 +27,23 @@ branch: issue-572-stigmergy-cognition-state
     - [x] Task 5: C24 zero-sample scoring and scope key
   - [x] Batch 3: Verification
     - [x] Task 6: Full reactor build
-- [ ] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med)
+- [ ] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med) ← active
+  - [ ] Batch 1: Dispatch
+    - [ ] Task 1: B22 encode validation
+    - [ ] Task 2: B24 error classification
+  - [ ] Batch 2: Threading
+    - [ ] Task 3: B5 projection routing
+    - [ ] Task 4: B9 adapter metadata
+  - [ ] Batch 3: Orchestrator
+    - [ ] Task 5: B10 extractContext target
+    - [ ] Task 6: B11 terminate handling
+  - [ ] Batch 4: Epistemic
+    - [ ] Task 7: B13 self-ack and sticky disputes
+    - [ ] Task 8: B12 convergence ordering
+  - [ ] Batch 5: Channel
+    - [ ] Task 9: B19 FanIn Barrier parallel
+  - [ ] Batch 6: Verification
+    - [ ] Task 10: Full reactor build
 - [ ] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
 - [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
 - [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High)
