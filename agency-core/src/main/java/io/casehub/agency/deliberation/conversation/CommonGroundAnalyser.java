@@ -44,26 +44,32 @@ public final class CommonGroundAnalyser {
 
     static ParticipantContext buildContext(ConversationPoint point, int maxRound) {
         var allParticipants = new HashSet<String>();
-        var respondedBy = new HashSet<String>();
-        var acknowledgedBy = new HashSet<String>();
-        var completedBy = new HashSet<String>();
-        var disputedBy = new HashSet<String>();
-        var failedBy = new HashSet<String>();
-        int lastRound = 0;
+        var respondedBy     = new HashSet<String>();
+        var acknowledgedBy  = new HashSet<String>();
+        var completedBy     = new HashSet<String>();
+        var disputedBy      = new HashSet<String>();
+        var failedBy        = new HashSet<String>();
+        int lastRound       = 0;
+
+        String author = point.thread().isEmpty() ? null : point.thread().getFirst().sender();
 
         for (ThreadEntry te : point.thread()) {
             if (te.sender() != null) {
                 allParticipants.add(te.sender());
             }
             if (te.messageType() != null && te.sender() != null) {
+                boolean isAuthor = te.sender().equals(author);
                 if (te.messageType() != MessageType.EVENT
-                        && te.messageType() != MessageType.QUERY
-                        && te.messageType() != MessageType.COMMAND) {
+                    && te.messageType() != MessageType.QUERY
+                    && te.messageType() != MessageType.COMMAND) {
                     respondedBy.add(te.sender());
                 }
                 if (te.messageType() == MessageType.RESPONSE
-                        || te.messageType() == MessageType.DONE) {
-                    acknowledgedBy.add(te.sender());
+                    || te.messageType() == MessageType.DONE) {
+                    if (!isAuthor) {
+                        acknowledgedBy.add(te.sender());
+                        disputedBy.remove(te.sender());
+                    }
                 }
                 if (te.messageType() == MessageType.DONE) {
                     completedBy.add(te.sender());
@@ -81,8 +87,8 @@ public final class CommonGroundAnalyser {
         }
 
         return new ParticipantContext(allParticipants, respondedBy,
-                acknowledgedBy, completedBy, disputedBy, failedBy,
-                maxRound - lastRound);
+                                      acknowledgedBy, completedBy, disputedBy, failedBy,
+                                      maxRound - lastRound);
     }
 
     private static int maxRound(ConversationState state) {

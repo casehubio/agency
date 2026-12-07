@@ -37,11 +37,11 @@ class ConvergenceAnalyserTest {
     class StructuralPolicy {
 
         @Test
-        void highSimilarity_isDeadlock() {
+        void highSimilarity_unresolved_isDeadlock() {
             var p = point("p1", List.of(
                     entry("a", MessageType.COMMAND, 1, "we should use approach X"),
-                    entry("b", MessageType.RESPONSE, 2, "we should use approach X"),
-                    entry("a", MessageType.RESPONSE, 3, "yes use approach X")));
+                    entry("b", MessageType.STATUS, 2, "we should use approach X"),
+                    entry("a", MessageType.STATUS, 3, "yes use approach X")));
             var state = stateWith(p);
             var cg = CommonGroundAnalyser.analyse(state, EpistemicRules.explicitAcknowledgement(1));
             var signal = ConvergenceAnalyser.analyse(state, cg,
@@ -86,6 +86,31 @@ class ConvergenceAnalyserTest {
                     ConvergencePolicies.structural(0.8, 3), 10);
             assertThat(signal.state()).isEqualTo(ConvergenceState.PROGRESSING);
         }
+
+        @Test
+        void consensusNotShadowedByDeadlock() {
+            // All points established with high similarity — should be CONSENSUS, not DEADLOCK
+            var p1 = point("p1", List.of(
+                    entry("a", MessageType.COMMAND, 1, "we agree on this"),
+                    entry("b", MessageType.RESPONSE, 2, "we agree on this")));
+            var state = stateWith(p1);
+            var cg    = CommonGroundAnalyser.analyse(state, EpistemicRules.explicitAcknowledgement(1));
+            var signal = ConvergenceAnalyser.analyse(state, cg,
+                                                     ConvergencePolicies.structural(0.5, 5), 10);
+            assertThat(signal.state()).isEqualTo(ConvergenceState.CONSENSUS);
+        }
+
+        @Test
+        void staleRoundsZero_noException() {
+            var p1 = point("p1", List.of(
+                    entry("a", MessageType.COMMAND, 1, "claim")));
+            var state = stateWith(p1);
+            var cg    = CommonGroundAnalyser.analyse(state, EpistemicRules.explicitAcknowledgement(1));
+            var signal = ConvergenceAnalyser.analyse(state, cg,
+                                                     ConvergencePolicies.structural(0.8, 0), 10);
+            assertThat(signal.state()).isEqualTo(ConvergenceState.PROGRESSING);
+        }
+
     }
 
     @Nested
@@ -163,9 +188,9 @@ class ConvergenceAnalyserTest {
         }
 
         @Test
-        void emptyBoth_returnsOne() {
+        void emptyBoth_returnsZero() {
             assertThat(ConvergenceAnalyser.jaccardSimilarity(Set.of(), Set.of()))
-                    .isEqualTo(1.0);
+                    .isEqualTo(0.0);
         }
 
         @Test

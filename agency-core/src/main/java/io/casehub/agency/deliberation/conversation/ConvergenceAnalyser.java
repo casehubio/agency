@@ -114,7 +114,7 @@ public final class ConvergenceAnalyser {
     }
 
     static double jaccardSimilarity(Set<String> a, Set<String> b) {
-        if (a.isEmpty() && b.isEmpty()) { return 1.0; }
+        if (a.isEmpty() && b.isEmpty()) { return 0.0; }
         if (a.isEmpty() || b.isEmpty()) { return 0.0; }
         long intersection = a.stream().filter(b::contains).count();
         var union = new HashSet<>(a);

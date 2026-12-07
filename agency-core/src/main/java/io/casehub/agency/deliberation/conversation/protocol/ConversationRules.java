@@ -149,7 +149,9 @@ public final class ConversationRules {
                 EpistemicRules.tacitAcceptance(2));
         var signal = ConvergenceAnalyser.analyse(state, commonGround,
                 ConvergencePolicies.structural(0.8, 3), 5);
-        if (signal.confidence() >= convergenceThreshold) {
+        if (signal.confidence() >= convergenceThreshold
+                && (signal.state() == io.casehub.agency.deliberation.conversation.ConvergenceState.CONSENSUS
+                    || signal.state() == io.casehub.agency.deliberation.conversation.ConvergenceState.CONVERGING)) {
             advisories.add(new DispatchAdvisory(SOURCE, Severity.ADVISORY,
                     "Conversation convergence detected (confidence: "
                             + String.format("%.2f", signal.confidence()) + ")",

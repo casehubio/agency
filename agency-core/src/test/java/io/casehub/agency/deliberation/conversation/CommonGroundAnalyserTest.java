@@ -245,5 +245,28 @@ class CommonGroundAnalyserTest {
             var fact = result.establishedFacts().get("p1");
             assertThat(fact.acknowledgedBy()).containsExactlyInAnyOrder("bob", "carol");
         }
+
+        @Test
+        void authorNotInAcknowledgedBy() {
+            var p = point("p1", "t", List.of(
+                    entry("alice", MessageType.COMMAND, "REV", 1, "RAISE", "claim"),
+                    entry("alice", MessageType.DONE, "REV", 2, "ACCEPT", "done")));
+            var result = CommonGroundAnalyser.analyse(stateWith(p),
+                                                      EpistemicRules.explicitAcknowledgement(1));
+            var ctx = CommonGroundAnalyser.buildContext(p, 2);
+            assertThat(ctx.acknowledgedBy()).doesNotContain("alice");
+        }
+
+        @Test
+        void disputeWithdrawnOnDone() {
+            var p = point("p1", "t", List.of(
+                    entry("alice", MessageType.COMMAND, "REV", 1, "RAISE", "claim"),
+                    entry("bob", MessageType.DECLINE, "IMP", 2, "REJECT", "disagree"),
+                    entry("bob", MessageType.DONE, "IMP", 3, "ACCEPT", "actually agreed")));
+            var ctx = CommonGroundAnalyser.buildContext(p, 3);
+            assertThat(ctx.disputedBy()).doesNotContain("bob");
+            assertThat(ctx.acknowledgedBy()).contains("bob");
+        }
+
     }
 }

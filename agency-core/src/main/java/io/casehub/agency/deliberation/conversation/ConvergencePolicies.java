@@ -19,7 +19,17 @@ public final class ConvergencePolicies {
                 return new ConvergenceSignal(ConvergenceState.PROGRESSING, 0.0, "no points yet");
             }
 
+            if (staleRounds == 0) {
+                return new ConvergenceSignal(ConvergenceState.PROGRESSING, 0.0, "insufficient stale-round data");
+            }
+
             double establishedRatio = (double) context.establishedCount() / context.totalPoints();
+
+            if (establishedRatio >= 0.9) {
+                return new ConvergenceSignal(ConvergenceState.CONSENSUS,
+                        establishedRatio,
+                        context.establishedCount() + "/" + context.totalPoints() + " points established");
+            }
 
             if (context.recentSimilarity() >= similarityThreshold) {
                 return new ConvergenceSignal(ConvergenceState.DEADLOCK,
@@ -41,12 +51,6 @@ public final class ConvergencePolicies {
             if (substantiveCount > 0 && statusCount > substantiveCount * 2) {
                 return new ConvergenceSignal(ConvergenceState.DIMINISHING_RETURNS,
                         0.6, "STATUS messages dominate — ratio " + statusCount + ":" + substantiveCount);
-            }
-
-            if (establishedRatio >= 0.9) {
-                return new ConvergenceSignal(ConvergenceState.CONSENSUS,
-                        establishedRatio,
-                        context.establishedCount() + "/" + context.totalPoints() + " points established");
             }
 
             if (establishedRatio >= 0.5 && context.roundsSinceStatusChange() <= 2) {
