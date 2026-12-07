@@ -59,3 +59,4 @@
 | [2026-12-05-mdp01-dormant-extensions.md](2026-12-05-mdp01-dormant-extensions.md) | 2026-12-05 | Design session for #564 — nine audit findings, canonical model convergence, CDI/Spring parity architecture |
 | [2026-12-06-mdp01-spring-autoconfig-test.md](2026-12-06-mdp01-spring-autoconfig-test.md) | 2026-12-06 | Activated the Spring integration test — removed excludeName, found a stale constructor bug, added bean presence and override tests |
 | [2026-12-07-mdp01-five-bugs-the-tests-didnt-catch.md](2026-12-07-mdp01-five-bugs-the-tests-didnt-catch.md) | 2026-12-07 | Five audit bugs across stigmergy dispatch and cognitive evolution — all with passing tests, all structurally wrong |
+| [2026-12-07-mdp02-when-consensus-looks-like-deadlock.md](2026-12-07-mdp02-when-consensus-looks-like-deadlock.md) | 2026-12-07 | Nine conversation infrastructure bugs — evaluation order, reply threading, epistemic self-acknowledgment, orchestrator context, and parallel dispatch |
