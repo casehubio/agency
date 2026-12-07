@@ -98,6 +98,7 @@ public class EventLogListener implements ExecutionEventListener {
         payload.put("decision", decision.getClass().getSimpleName());
         if (decision instanceof TerminationDecision.Failed f) payload.put("reason", f.reason());
         if (decision instanceof TerminationDecision.Escalate e) payload.put("reason", e.reason());
+        if (decision instanceof TerminationDecision.Cancelled c) payload.put("reason", c.reason());
         sink.record(OrchestrationEventType.TERMINATION_EVALUATED, payload);
     }
 

@@ -127,6 +127,7 @@ public class LedgerExecutionListener implements ExecutionEventListener {
         data.put("decision", decision.getClass().getSimpleName());
         if (decision instanceof TerminationDecision.Failed f) data.put("reason", f.reason());
         if (decision instanceof TerminationDecision.Escalate e) data.put("reason", e.reason());
+        if (decision instanceof TerminationDecision.Cancelled c) data.put("reason", c.reason());
         sink.record(OrchestrationEventType.TERMINATION_EVALUATED,
                 supervisorActorId, "orchestration-supervisor", data);
     }

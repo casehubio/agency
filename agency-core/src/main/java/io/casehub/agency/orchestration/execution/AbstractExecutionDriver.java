@@ -184,6 +184,9 @@ public abstract class AbstractExecutionDriver<T> implements ExecutionDriver<T> {
         } else if (termDecision instanceof TerminationDecision.Escalate escalate) {
             transition(model, new ExecutionState.Complete(), run);
             return new ExecutionResult.Escalated(escalate.reason());
+        } else if (termDecision instanceof TerminationDecision.Cancelled cancelled) {
+            transition(model, new ExecutionState.Cancelled(), run);
+            return new ExecutionResult.Cancelled();
         }
         return null;
     }

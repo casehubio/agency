@@ -558,56 +558,21 @@ class ConversationOrchestratorTest {
     @Test
     void terminate_yieldsCancelledOutcome() {
         var observationService = createObservationService();
-        var dispatched         = new ArrayList<MessageView>();
-        var callCount          = new AtomicInteger();
-
-        AgentInvoker<String> invoker = (agent, prompt) -> {
-            int n = callCount.incrementAndGet();
-            return Uni.createFrom().item(AgentResult.success(agent, "Response " + n));
-        };
 
         var alice = new AgentParticipant(
                 AgentRef.external("alice", i -> null), "REV", "");
-
-        ResponseMessageBuilder responseBuilder = (agent, result, state) ->
-                                                         mockMessage(agent.agentId(), "TEST:entryType=COMMENT\n\n" + result.output(),
-                                                                     callCount.get() + 100);
 
         var orchestrator = new ConversationOrchestrator(
                 projection, observationService,
                 new RoundRobinTurnPolicy(),
                 maxIterations(100),
-                invoker,
+                (agent, prompt) -> Uni.createFrom().item(AgentResult.success(agent, "resp")),
                 (agent, drain, state) -> "",
-                responseBuilder,
-                msg -> {
-                    dispatched.add(msg);
-                    // Terminate after first dispatch
-                    // (we have a reference to the orchestrator via the lambda's enclosing scope)
-                },
+                (agent, result, state) -> mockMessage(agent.agentId(), "resp", 999),
+                msg -> {},
                 List.of(alice)
         );
 
-        // Terminate after construction but before first agent finishes
-        // We need to terminate mid-conversation. Use a custom invoker:
-        var orchestrator2 = new ConversationOrchestrator(
-                projection, observationService,
-                new RoundRobinTurnPolicy(),
-                maxIterations(100),
-                (agent, prompt) -> {
-                    callCount.incrementAndGet();
-                    return Uni.createFrom().item(AgentResult.success(agent, "resp"));
-                },
-                (agent, drain, state) -> "",
-                (agent, result, state) -> mockMessage(agent.agentId(), "TEST:entryType=COMMENT\n\nresp",
-                                                      callCount.get() + 200),
-                msg -> orchestrator.terminate(),
-                List.of(alice)
-        );
-
-        // Can't easily test mid-conversation terminate without threading.
-        // Test pre-subscription terminate instead (see next test).
-        // This test verifies the Cancelled type exists and is usable:
         orchestrator.terminate();
         var trigger = mockMessage("human", "Start", 0);
         var outcome = orchestrator.converse(trigger).await().indefinitely();

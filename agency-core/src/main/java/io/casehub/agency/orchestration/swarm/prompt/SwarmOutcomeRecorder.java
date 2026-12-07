@@ -62,7 +62,8 @@ public class SwarmOutcomeRecorder implements TerminationCondition<SwarmContext>,
     private boolean isTerminal(TerminationDecision decision) {
         return decision instanceof TerminationDecision.Complete
                || decision instanceof TerminationDecision.Failed
-               || decision instanceof TerminationDecision.Escalate;
+               || decision instanceof TerminationDecision.Escalate
+               || decision instanceof TerminationDecision.Cancelled;
     }
 
     private void recordOutcomes(SwarmContext state, TerminationDecision decision) {
@@ -82,6 +83,7 @@ public class SwarmOutcomeRecorder implements TerminationCondition<SwarmContext>,
             return desc.contains("converged") ? "CONVERGED" : "COMPLETED";
         }
         if (decision instanceof TerminationDecision.Escalate) {return "DEADLOCK";}
+        if (decision instanceof TerminationDecision.Cancelled) {return "CANCELLED";}
         return "FAILED";
     }
 }

@@ -119,12 +119,12 @@ public sealed interface ChannelExecutionStrategy<T>
                 }
                 CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
                 var results = new ArrayList<AgentResult>();
-                for (var future : futures) {
-                    var result = future.join();
+                for (int i = 0; i < futures.size(); i++) {
+                    var result = futures.get(i).join();
                     results.add(result);
                     var dispatch = resultMapper.apply(result)
                             .channelId(binding.channelId())
-                            .sender(candidates.get(results.size() - 1).ref().name())
+                            .sender(candidates.get(i).ref().name())
                             .build();
                     dispatcher.dispatch(dispatch);
                 }
