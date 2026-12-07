@@ -17,4 +17,13 @@ public record UnanimousAcceptance() implements AcceptancePolicy {
                     return r != null && r.decision() == PartyDecision.ACCEPTED;
                 });
     }
+
+    @Override
+    public boolean isImpossible(NegotiationState state) {
+        Proposal active = state.activeProposal();
+        if (active == null) {return false;}
+        return state.responses().values().stream()
+                    .anyMatch(r -> r.decision() == PartyDecision.REJECTED);
+    }
+
 }

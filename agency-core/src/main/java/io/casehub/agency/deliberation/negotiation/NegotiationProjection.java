@@ -1,6 +1,5 @@
 package io.casehub.agency.deliberation.negotiation;
 
-import io.casehub.qhorus.api.message.MessageType;
 import io.casehub.qhorus.api.message.MessageView;
 import io.casehub.qhorus.api.spi.ChannelProjection;
 
@@ -83,18 +82,24 @@ public class NegotiationProjection implements ChannelProjection<NegotiationState
 
     private NegotiationState handleDecline(NegotiationState state, MessageView message) {
         Proposal active = state.activeProposal();
-        if (active == null) return state;
+        if (active == null) {return state;}
 
-        if (active.proposer().equals(message.sender())) {
+        if (active.proposer().equals(message.sender())
+            && active.proposalId().equals(message.correlationId())) {
             String reason = message.content() != null ? message.content() : "";
             return NegotiationFold.withdraw(state, message.sender(), reason,
-                    message.createdAt());
+                                            message.createdAt());
         }
 
-        if (!active.proposalId().equals(message.correlationId())) return state;
+        if (!active.proposalId().equals(message.correlationId())) {return state;}
 
         String reason = message.content() != null ? message.content() : "";
-        return NegotiationFold.reject(state, message.sender(), reason,
-                message.createdAt());
+        NegotiationState updated = NegotiationFold.reject(state, message.sender(), reason,
+                                                          message.createdAt());
+
+        if (acceptancePolicy.isImpossible(updated)) {
+            return NegotiationFold.deadlock(updated);
+        }
+        return updated;
     }
 }

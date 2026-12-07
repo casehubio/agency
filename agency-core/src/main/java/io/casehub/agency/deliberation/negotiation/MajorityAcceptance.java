@@ -14,4 +14,18 @@ public record MajorityAcceptance() implements AcceptancePolicy {
                 .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
         return acceptedCount > nonProposerCount / 2;
     }
+
+    @Override
+    public boolean isImpossible(NegotiationState state) {
+        Proposal active = state.activeProposal();
+        if (active == null) {return false;}
+        long nonProposerCount = state.parties().stream()
+                                     .filter(p -> !p.equals(active.proposer())).count();
+        if (nonProposerCount == 0) {return false;}
+        long rejectedCount = state.responses().entrySet().stream()
+                                  .filter(e -> !e.getKey().equals(active.proposer()))
+                                  .filter(e -> e.getValue().decision() == PartyDecision.REJECTED).count();
+        return rejectedCount > nonProposerCount / 2;
+    }
+
 }

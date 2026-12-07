@@ -216,4 +216,71 @@ class NegotiationProjectionTest {
             assertThat(result).isEqualTo(state);
         }
     }
+
+    @Nested
+    class DeadlockDetection {
+        @Test
+        void unanimousPolicy_singleRejection_reachesDeadlocked() {
+            var state = projection.identity();
+            state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "Price: $100", "p1", T1));
+            state = projection.apply(state, msg(MessageType.DECLINE, "bob", "No", "p1", T2));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
+        }
+
+        @Test
+        void majorityPolicy_majorityRejects_reachesDeadlocked() {
+            var majorityProjection = new NegotiationProjection(
+                    Set.of("alice", "bob", "carol", "dave"), new MajorityAcceptance());
+            var state = majorityProjection.identity();
+            state = majorityProjection.apply(state, msg(MessageType.PROPOSE, "alice", "plan", "p1", T1));
+            state = majorityProjection.apply(state, msg(MessageType.DECLINE, "bob", "no", "p1", T2));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.PENDING);
+            state = majorityProjection.apply(state, msg(MessageType.DECLINE, "carol", "no", "p1", T3));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
+        }
+
+        @Test
+        void thresholdPolicy_notEnoughRemaining_reachesDeadlocked() {
+            var thresholdProjection = new NegotiationProjection(
+                    Set.of("alice", "bob", "carol", "dave"), new ThresholdAcceptance(2));
+            var state = thresholdProjection.identity();
+            state = thresholdProjection.apply(state, msg(MessageType.PROPOSE, "alice", "plan", "p1", T1));
+            state = thresholdProjection.apply(state, msg(MessageType.DECLINE, "bob", "no", "p1", T2));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.PENDING);
+            state = thresholdProjection.apply(state, msg(MessageType.DECLINE, "carol", "no", "p1", T3));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
+        }
+
+        @Test
+        void messagesAfterDeadlockedAreIgnored() {
+            var state = projection.identity();
+            state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "$100", "p1", T1));
+            state = projection.apply(state, msg(MessageType.DECLINE, "bob", "No", "p1", T2));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.DEADLOCKED);
+            var deadlocked = state;
+            state = projection.apply(state, msg(MessageType.PROPOSE, "bob", "$50", "p2", T3));
+            assertThat(state).isEqualTo(deadlocked);
+        }
+    }
+
+    @Nested
+    class ProposerCorrelationId {
+        @Test
+        void proposerDecline_wrongCorrelationId_doesNotWithdraw() {
+            var state = projection.identity();
+            state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "$100", "p1", T1));
+            state = projection.apply(state, msg(MessageType.DECLINE, "alice", "changed mind", "wrong", T2));
+            assertThat(state.outcome()).isNotEqualTo(NegotiationOutcome.WITHDRAWN);
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.PENDING);
+        }
+
+        @Test
+        void proposerDecline_matchingCorrelationId_withdraws() {
+            var state = projection.identity();
+            state = projection.apply(state, msg(MessageType.PROPOSE, "alice", "$100", "p1", T1));
+            state = projection.apply(state, msg(MessageType.DECLINE, "alice", "changed mind", "p1", T2));
+            assertThat(state.outcome()).isEqualTo(NegotiationOutcome.WITHDRAWN);
+        }
+    }
+
 }

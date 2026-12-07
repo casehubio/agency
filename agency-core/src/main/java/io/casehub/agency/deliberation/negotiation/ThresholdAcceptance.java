@@ -15,4 +15,20 @@ public record ThresholdAcceptance(int minAcceptances) implements AcceptancePolic
                 .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
         return acceptedCount >= minAcceptances;
     }
+
+    @Override
+    public boolean isImpossible(NegotiationState state) {
+        Proposal active = state.activeProposal();
+        if (active == null) {return false;}
+        long nonProposerCount = state.parties().stream()
+                                     .filter(p -> !p.equals(active.proposer())).count();
+        long acceptedCount = state.responses().entrySet().stream()
+                                  .filter(e -> !e.getKey().equals(active.proposer()))
+                                  .filter(e -> e.getValue().decision() == PartyDecision.ACCEPTED).count();
+        long respondedNonProposer = state.responses().entrySet().stream()
+                                         .filter(e -> !e.getKey().equals(active.proposer())).count();
+        long unresponded = nonProposerCount - respondedNonProposer;
+        return acceptedCount + unresponded < minAcceptances;
+    }
+
 }
