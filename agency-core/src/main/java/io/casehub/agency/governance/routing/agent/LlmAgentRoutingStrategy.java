@@ -15,14 +15,14 @@
  */
 package io.casehub.agency.governance.routing.agent;
 
+import io.casehub.agency.optimisation.prompt.SystemPromptCustomiser;
+import io.casehub.agency.optimisation.prompt.VariantSelector;
 import io.casehub.api.spi.routing.AgentCandidate;
 import io.casehub.api.spi.routing.AgentRoutingContext;
 import io.casehub.api.spi.routing.AgentRoutingStrategy;
-import io.casehub.api.spi.routing.EscalationReason;
 import io.casehub.api.spi.routing.RoutingPromptAssembler;
 import io.casehub.api.spi.routing.RoutingResult;
 import io.casehub.api.spi.routing.TrustRoutingPolicyProvider;
-import io.casehub.agency.optimisation.prompt.SystemPromptCustomiser;
 import io.casehub.ledger.api.spi.TrustScoreSource;
 import io.casehub.ledger.routing.TrustCandidateClassifier;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ScoredCandidate;
@@ -43,6 +43,8 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
     private final           RoutingPromptAssembler     promptAssembler;
     private final @Nullable SystemPromptCustomiser     systemPromptCustomiser;
     private final int promptBudgetChars;
+    private final @Nullable VariantSelector variantSelector;
+
 
     public LlmAgentRoutingStrategy(
             final @Nullable AgentProvider agentProvider,
@@ -59,6 +61,7 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
         this.promptAssembler        = promptAssembler;
         this.systemPromptCustomiser = systemPromptCustomiser;
         this.promptBudgetChars      = promptBudgetChars;
+        this.variantSelector        = null;
     }
 
     public LlmAgentRoutingStrategy(
@@ -71,6 +74,26 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
         this(agentProvider, classifier, scoreSource, policyProvider,
              promptAssembler, systemPromptCustomiser, Integer.MAX_VALUE);
     }
+
+    public LlmAgentRoutingStrategy(
+            final @Nullable AgentProvider agentProvider,
+            final @Nullable TrustCandidateClassifier classifier,
+            final @Nullable TrustScoreSource scoreSource,
+            final @Nullable TrustRoutingPolicyProvider policyProvider,
+            final RoutingPromptAssembler promptAssembler,
+            final @Nullable SystemPromptCustomiser systemPromptCustomiser,
+            final int promptBudgetChars,
+            final @Nullable VariantSelector variantSelector) {
+        this.agentProvider          = agentProvider;
+        this.classifier             = classifier;
+        this.scoreSource            = scoreSource;
+        this.policyProvider         = policyProvider;
+        this.promptAssembler        = promptAssembler;
+        this.systemPromptCustomiser = systemPromptCustomiser;
+        this.promptBudgetChars      = promptBudgetChars;
+        this.variantSelector        = variantSelector;
+    }
+
 
     @Override
     public String id() {
@@ -114,8 +137,11 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
             prompt = prompt + "\n\n" + enrichment;
         }
 
+        final String selectedSlot = variantSelector != null
+                                    ? variantSelector.selectSlot(context.caseId(), context.capabilityName())
+                                    : "control";
         final String systemPrompt = systemPromptCustomiser != null
-                                    ? systemPromptCustomiser.customise(RoutingSupport.SYSTEM_PROMPT, "llm-routing", "control")
+                                    ? systemPromptCustomiser.customise(RoutingSupport.SYSTEM_PROMPT, "llm-routing", selectedSlot)
                                     : RoutingSupport.SYSTEM_PROMPT;
         final String response =
                 RoutingSupport.invokeAndCollect(agentProvider, systemPrompt, prompt);

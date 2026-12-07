@@ -1,12 +1,12 @@
 package io.casehub.agency.optimisation.prompt.runtime;
 
 import com.fasterxml.jackson.databind.node.NullNode;
-import io.casehub.api.spi.routing.AgentCandidate;
-import io.casehub.api.spi.routing.AgentHealth;
-import io.casehub.api.spi.routing.AgentRoutingContext;
 import io.casehub.agency.optimisation.prompt.FewShotExample;
 import io.casehub.agency.optimisation.prompt.PromptVariant;
 import io.casehub.agency.optimisation.prompt.VariantSelector;
+import io.casehub.api.spi.routing.AgentCandidate;
+import io.casehub.api.spi.routing.AgentHealth;
+import io.casehub.api.spi.routing.AgentRoutingContext;
 import io.casehub.eidos.api.MatchDegree;
 import org.junit.jupiter.api.Test;
 
@@ -90,4 +90,22 @@ class OptimisedFewShotSectionTest {
         assertThat(result).contains("experiment input");
         assertThat(result).doesNotContain("control input");
     }
+
+    @Test
+    void experimentSlotFallsBackToControlExamples() {
+        var store = new InMemoryPromptVariantStore();
+        var controlExamples = List.of(
+                new FewShotExample("control input", "control output", "SUCCESS", 0.8, null));
+        var controlVariant = new PromptVariant("llm-routing", "v-ctrl", controlExamples, null, 0.8,
+                                               Instant.now(), null, 0);
+        store.store(controlVariant);
+        store.activate("llm-routing", "v-ctrl", "control");
+
+        var selector = new VariantSelector(1.0, 5);
+        var section  = new OptimisedFewShotSection(store, selector, "llm-routing");
+        var result   = section.render(context(), List.of(candidate("a")));
+        assertThat(result).isNotNull();
+        assertThat(result).contains("control input");
+    }
+
 }
