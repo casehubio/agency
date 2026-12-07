@@ -5,12 +5,23 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.execution.AgentInvoker;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public final class DirectJudgmentDispatcher implements JudgmentDispatcher {
 
     private final AgentInvoker<Object> invoker = AgentInvoker.defaultInvoker();
+    private final Duration timeout;
+
+    public DirectJudgmentDispatcher() {
+        this(Duration.ofMinutes(5));
+    }
+
+    public DirectJudgmentDispatcher(Duration timeout) {
+        this.timeout = Objects.requireNonNull(timeout);
+    }
 
     @Override
     public JudgmentResponse dispatch(JudgmentDispatchRequest request) {
@@ -21,7 +32,7 @@ public final class DirectJudgmentDispatcher implements JudgmentDispatcher {
         }
 
         AgentResult result = invoker.invoke(agentRef, request.context().executionContext())
-                                     .await().indefinitely();
+                                     .await().atMost(timeout);
 
         return mapResult(result, request.caller());
     }

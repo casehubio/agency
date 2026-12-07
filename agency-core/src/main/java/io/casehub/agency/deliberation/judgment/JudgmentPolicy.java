@@ -51,14 +51,30 @@ public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
     }
 
     private JudgmentDecision evaluateFanOut(CallerStrategy.FanOut fanOut,
-                                             JudgmentContext<T> context) {
+                                            JudgmentContext<T> context) {
         String feedback = context.previousFeedback();
         for (int attempt = 0; attempt <= retryPolicy.maxRetries(); attempt++) {
-            var responses = new ArrayList<JudgmentResponse>();
+            var    responses        = new ArrayList<JudgmentResponse>();
+            var    futures          = new ArrayList<java.util.concurrent.CompletableFuture<JudgmentResponse>>();
+            String dispatchFeedback = feedback;
+
             for (var caller : fanOut.callers()) {
-                var response = dispatcher.dispatch(
-                        new JudgmentDispatchRequest(context, caller, feedback));
-                responses.add(response);
+                var request = new JudgmentDispatchRequest(context, caller, dispatchFeedback);
+                futures.add(java.util.concurrent.CompletableFuture
+                                    .supplyAsync(() -> dispatcher.dispatch(request)));
+            }
+
+            long timeoutMs = dispatchTimeout != null ? dispatchTimeout.toMillis() : 300_000L;
+            for (var future : futures) {
+                try {
+                    responses.add(future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS));
+                } catch (Exception ignored) {
+                    // timed-out or failed caller is a missing vote
+                }
+            }
+
+            if (responses.isEmpty()) {
+                return applyExhaustion();
             }
 
             var agreement = fanOut.agreementPolicy().evaluate(responses);
@@ -67,11 +83,11 @@ public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
                 continue;
             }
 
-            var agreed = ((AgreementResult.Agreed) agreement).selectedResponse();
+            var agreed             = ((AgreementResult.Agreed) agreement).selectedResponse();
             var verificationResult = verify(agreed);
             if (verificationResult instanceof VerificationResult.Accepted) {
                 return new JudgmentDecision.Approved(agreed.decision(),
-                        agreed.evidence(), agreed.callerIdentity());
+                                                     agreed.evidence(), agreed.callerIdentity());
             }
             feedback = extractFeedback(verificationResult);
         }
@@ -92,26 +108,53 @@ public final class JudgmentPolicy<T> implements JudgmentPhase<T> {
     private JudgmentDecision dispatchAndVerify(CallerRef caller, JudgmentContext<T> context) {
         String feedback = context.previousFeedback();
         for (int attempt = 0; attempt <= retryPolicy.maxRetries(); attempt++) {
-            var response = dispatcher.dispatch(
-                    new JudgmentDispatchRequest(context, caller, feedback));
+            JudgmentResponse response;
+            try {
+                response = dispatchWithTimeout(context, caller, feedback);
+            } catch (Exception e) {
+                return new JudgmentDecision.Rejected("Dispatch failed: " + e.getMessage(),
+                                                     List.of(), CallerIdentity.of(caller.id(), "agent"));
+            }
 
             var verificationResult = verify(response);
             if (verificationResult instanceof VerificationResult.Accepted) {
                 return new JudgmentDecision.Approved(response.decision(),
-                        response.evidence(), response.callerIdentity());
+                                                     response.evidence(), response.callerIdentity());
             }
 
             var failurePolicy = resolveFailurePolicy();
             if (failurePolicy == VerifierFailurePolicy.FAIL) {
                 return new JudgmentDecision.Rejected(extractFeedback(verificationResult),
-                        response.evidence(), response.callerIdentity());
+                                                     response.evidence(), response.callerIdentity());
             }
             if (failurePolicy == VerifierFailurePolicy.ESCALATE) {
-                break;
+                return new JudgmentDecision.Escalated(
+                        "Verifier escalation: " + extractFeedback(verificationResult),
+                        response.callerIdentity());
             }
             feedback = extractFeedback(verificationResult);
         }
         return applyExhaustion();
+    }
+
+
+    private JudgmentResponse dispatchWithTimeout(JudgmentContext<T> context, CallerRef caller, String feedback) {
+        var request = new JudgmentDispatchRequest(context, caller, feedback);
+        if (dispatchTimeout == null) {
+            return dispatcher.dispatch(request);
+        }
+        try {
+            return java.util.concurrent.CompletableFuture
+                           .supplyAsync(() -> dispatcher.dispatch(request))
+                           .get(dispatchTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new RuntimeException("Dispatch timed out after " + dispatchTimeout);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw new RuntimeException("Dispatch failed", e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Dispatch interrupted", e);
+        }
     }
 
     private VerificationResult verify(JudgmentResponse response) {

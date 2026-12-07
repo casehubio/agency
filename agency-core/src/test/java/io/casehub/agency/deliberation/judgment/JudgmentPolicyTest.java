@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -171,4 +170,50 @@ class JudgmentPolicyTest {
         var decision = policy.evaluate(ctx(0));
         assertThat(decision).isInstanceOf(JudgmentDecision.Approved.class);
     }
+
+    @Test
+    void verifierEscalatePolicy_returnsEscalated() {
+        var escalateVerifier = new io.casehub.api.spi.judgment.JudgmentVerifier() {
+            @Override
+            public String id() {return "escalate";}
+
+            @Override
+            public VerificationResult verify(VerificationContext ctx) {
+                return new VerificationResult.TrustTooLow("high", "low");
+            }
+        };
+        var composite = CompositeVerifier.withPolicies(
+                new CompositeVerifier.VerifierEntry(escalateVerifier, VerifierFailurePolicy.ESCALATE));
+        var policy = JudgmentPolicy.<String>builder()
+                                   .trigger(new AlwaysYield<>())
+                                   .caller(CallerStrategy.single(CallerRef.agent("j", null)))
+                                   .verifier(composite)
+                                   .dispatcher(approvingDispatcher())
+                                   .retryPolicy(new RetryPolicy(0, ExhaustionPolicy.FAIL))
+                                   .build();
+        var decision = policy.evaluate(ctx(0));
+        assertThat(decision).isInstanceOf(JudgmentDecision.Escalated.class);
+    }
+
+    @Test
+    void directDispatcher_timeout_producesFailure() {
+        JudgmentDispatcher slowDispatcher = req -> {
+            try {Thread.sleep(5000);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+            return new JudgmentResponse("late", List.of(), CallerIdentity.of("t", "a"));
+        };
+        var policy = JudgmentPolicy.<String>builder()
+                                   .trigger(new AlwaysYield<>())
+                                   .caller(CallerStrategy.single(CallerRef.agent("j", null)))
+                                   .verifier(new NoOpVerifier())
+                                   .dispatcher(slowDispatcher)
+                                   .retryPolicy(new RetryPolicy(0, ExhaustionPolicy.FAIL))
+                                   .dispatchTimeout(Duration.ofMillis(100))
+                                   .build();
+        var start    = System.currentTimeMillis();
+        var decision = policy.evaluate(ctx(0));
+        var elapsed  = System.currentTimeMillis() - start;
+        assertThat(elapsed).isLessThan(3000);
+        assertThat(decision).isInstanceOf(JudgmentDecision.Rejected.class);
+    }
+
 }
