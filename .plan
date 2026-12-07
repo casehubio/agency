@@ -8,8 +8,8 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#568
-branch: issue-568-conversation-projection-convergence
+covers: casehubio/agency#569
+branch: 
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -27,24 +27,24 @@ branch: issue-568-conversation-projection-convergence
     - [x] Task 5: C24 zero-sample scoring and scope key
   - [x] Batch 3: Verification
     - [x] Task 6: Full reactor build
-- [ ] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med) ← active
-  - [ ] Batch 1: Dispatch
-    - [ ] Task 1: B22 encode validation
-    - [ ] Task 2: B24 error classification
-  - [ ] Batch 2: Threading
-    - [ ] Task 3: B5 projection routing
-    - [ ] Task 4: B9 adapter metadata
-  - [ ] Batch 3: Orchestrator
-    - [ ] Task 5: B10 extractContext target
-    - [ ] Task 6: B11 terminate handling
-  - [ ] Batch 4: Epistemic
-    - [ ] Task 7: B13 self-ack and sticky disputes
-    - [ ] Task 8: B12 convergence ordering
-  - [ ] Batch 5: Channel
-    - [ ] Task 9: B19 FanIn Barrier parallel
-  - [ ] Batch 6: Verification
-    - [ ] Task 10: Full reactor build
-- [ ] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
+- [ ] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med) ← done on issue-568-conversation-projection-convergence
+  - [x] Batch 1: Dispatch
+    - [x] Task 1: B22 encode validation
+    - [x] Task 2: B24 error classification
+  - [x] Batch 2: Threading
+    - [x] Task 3: B5 projection routing
+    - [x] Task 4: B9 adapter metadata
+  - [x] Batch 3: Orchestrator
+    - [x] Task 5: B10 extractContext target
+    - [x] Task 6: B11 terminate handling
+  - [x] Batch 4: Epistemic
+    - [x] Task 7: B13 self-ack and sticky disputes
+    - [x] Task 8: B12 convergence ordering
+  - [x] Batch 5: Channel
+    - [x] Task 9: B19 FanIn Barrier parallel
+  - [x] Batch 6: Verification
+    - [x] Task 10: Full reactor build
+- [ ] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med) ← active
 - [ ] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
 - [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High)
 - [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
