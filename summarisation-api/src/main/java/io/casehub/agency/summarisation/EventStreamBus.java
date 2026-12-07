@@ -13,6 +13,8 @@ import java.util.function.Predicate;
  * methods ensure safe cross-thread access.
  */
 public class EventStreamBus<E> {
+    private static final System.Logger LOG = System.getLogger(EventStreamBus.class.getName());
+
 
     private record Subscription<E>(Predicate<E> filter, Consumer<LevelEvent<E>> callback) {}
 
@@ -36,7 +38,12 @@ public class EventStreamBus<E> {
     public void publish(LevelEvent<E> event) {
         for (var sub : subscriptions) {
             if (sub.filter().test(event.payload())) {
-                sub.callback().accept(event);
+                try {
+                    sub.callback().accept(event);
+                } catch (RuntimeException e) {
+                    LOG.log(System.Logger.Level.WARNING,
+                            "Subscriber threw during publish, continuing to remaining subscribers", e);
+                }
             }
         }
     }

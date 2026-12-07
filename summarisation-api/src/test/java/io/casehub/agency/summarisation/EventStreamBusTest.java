@@ -67,25 +67,24 @@ class EventStreamBusTest {
     }
 
     @Test
-    void publish_callbackException_propagatesToCaller() {
+    void publish_callbackException_doesNotPropagateToCaller() {
         var bus = new EventStreamBus<String>();
         bus.subscribe(s -> true, e -> { throw new RuntimeException("callback failed"); });
 
-        assertThatThrownBy(() -> bus.publish(new LevelEvent<>("X", 1, LEVEL, null)))
-            .isInstanceOf(RuntimeException.class)
-            .hasMessage("callback failed");
+        bus.publish(new LevelEvent<>("X", 1, LEVEL, null));
+        // no exception — subscriber error is logged, not propagated
     }
 
     @Test
-    void publish_callbackException_preventsSubsequentSubscribers() {
+    void publish_callbackException_doesNotPreventSubsequentSubscribers() {
         var bus = new EventStreamBus<String>();
         List<String> received = new ArrayList<>();
         bus.subscribe(s -> true, e -> { throw new RuntimeException("first fails"); });
         bus.subscribe(s -> true, e -> received.add(e.payload()));
 
-        try { bus.publish(new LevelEvent<>("X", 1, LEVEL, null)); } catch (RuntimeException ignored) {}
+        bus.publish(new LevelEvent<>("X", 1, LEVEL, null));
 
-        assertThat(received).as("second subscriber never called").isEmpty();
+        assertThat(received).as("second subscriber still called").containsExactly("X");
     }
 
     @Test
