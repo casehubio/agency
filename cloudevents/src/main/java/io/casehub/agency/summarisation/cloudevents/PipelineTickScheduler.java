@@ -6,16 +6,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import io.casehub.agency.summarisation.Tickable;
+
 public class PipelineTickScheduler {
 
     private static final System.Logger LOG             = System.getLogger(PipelineTickScheduler.class.getName());
     private static final long          TICK_TIMEOUT_MS = 30_000;
 
-    private final    List<io.casehub.agency.summarisation.Tickable> tickables;
-    private final    long                                           intervalMs;
-    private volatile ScheduledExecutorService                       executor;
+    private final    List<Tickable> tickables;
+    private final    long           intervalMs;
+    private volatile ScheduledExecutorService executor;
 
-    public PipelineTickScheduler(List<io.casehub.agency.summarisation.Tickable> tickables, long intervalMs) {
+    public PipelineTickScheduler(List<Tickable> tickables, long intervalMs) {
         if (intervalMs <= 0) {
             throw new IllegalArgumentException("intervalMs must be positive: " + intervalMs);
         }

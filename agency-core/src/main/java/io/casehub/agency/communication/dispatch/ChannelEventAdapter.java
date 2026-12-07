@@ -46,7 +46,7 @@ public class ChannelEventAdapter<E> implements MessageObserver {
                              : System.currentTimeMillis();
             outputBus.publish(new LevelEvent<>(extracted, timestamp, level, event.tenancyId()));
         } catch (Exception e) {
-            LOG.warning("ChannelEventAdapter: extractor failed on channel "
+            LOG.warning("ChannelEventAdapter: message processing failed on channel "
                         + event.channelName() + " [" + event.messageType() + "]: "
                         + e.getClass().getSimpleName() + " — " + e.getMessage());
         }
