@@ -22,6 +22,23 @@ branch: issue-570-routing-signal-prompt-opt
 - [x] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
 - [x] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
 - [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High) ← active
+  - [ ] Batch 1: Routing signals
+    - [ ] Task 1: D6 Exclude-Escalate in CBR
+    - [ ] Task 2: D24 CANCELLED weight
+    - [ ] Task 3: D20 Triage modifications
+    - [ ] Task 4: D21 Predecessor context
+  - [ ] Batch 2: Bootstrap
+    - [ ] Task 5: D4 First control
+    - [ ] Task 6: D5 A-B serving
+  - [ ] Batch 3: Safety
+    - [ ] Task 7: D23 SafetyConfig wiring
+    - [ ] Task 8: D12 Thrash prevention
+    - [ ] Task 9: D13 Empty delta
+  - [ ] Batch 4: Thread safety
+    - [ ] Task 10: D11 Store concurrency
+  - [ ] Batch 5: Swarm
+    - [ ] Task 11: C13 Single slot
+    - [ ] Task 12: C14 Recorder lifecycle
 - [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
 - [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
 - [ ] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
