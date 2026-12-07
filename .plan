@@ -8,8 +8,8 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#570
-branch: issue-570-routing-signal-prompt-opt
+covers: casehubio/agency#571
+branch: 
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -21,7 +21,7 @@ branch: issue-570-routing-signal-prompt-opt
 - [x] casehubio/agency#568 — Correct-conversation-projection-turn-taking-and-convergence (L/Med)
 - [x] casehubio/agency#569 — Make-negotiation-judgment-and-intention-state-machines-reach-terminal-states (L/Med)
 - [x] casehubio/agency#567 — Make-summarisation-runners-tenant-safe-failure-safe-and-bounded (L/High)
-- [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High) ← active
+- [ ] casehubio/agency#570 — Correct-routing-signal-scoring-and-prompt-optimisation-lifecycle (L/High) ← done on issue-570-routing-signal-prompt-opt
   - [x] Batch 1: Routing signals
     - [x] Task 1: D6 Exclude-Escalate in CBR
     - [x] Task 2: D24 CANCELLED weight
@@ -39,6 +39,6 @@ branch: issue-570-routing-signal-prompt-opt
   - [x] Batch 5: Swarm
     - [x] Task 11: C13 Single slot
     - [x] Task 12: C14 Recorder lifecycle
-- [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High)
+- [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High) ← active
 - [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
 - [ ] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
