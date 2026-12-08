@@ -8,7 +8,7 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#571
+covers: casehubio/agency#600
 branch: 
 
 ## Queue
@@ -39,6 +39,25 @@ branch:
   - [x] Batch 5: Swarm
     - [x] Task 11: C13 Single slot
     - [x] Task 12: C14 Recorder lifecycle
-- [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High) ← active
-- [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low)
+- [ ] casehubio/agency#571 — Make-swarm-topology-and-multi-swarm-coordination-correct-per-case (XL/High) ← done on issue-571-swarm-multi-swarm-correct
+  - [x] Batch 1: Verify fixed
+    - [x] Task 1: Regression tests C5 C10 C15
+  - [x] Batch 2: Per-case state
+    - [x] Task 2: MultiSwarmTopology state extraction
+    - [x] Task 3: GraduatedTopology ctor + topology isolation
+  - [x] Batch 3: Swarm concurrency
+    - [x] Task 4: SwarmContext sync + builder validation
+    - [x] Task 5: ProvisioningReasoner context
+  - [x] Batch 4: Bus + bridge
+    - [x] Task 6: CoordinationBus subscription handles
+    - [x] Task 7: ListenerBridge cleanup
+  - [x] Batch 5: GraduationState
+    - [x] Task 8: Floor inversion + trim + cooldown
+  - [x] Batch 6: HiveAdapter
+    - [x] Task 9: Structured feedback + sync fix
+  - [x] Batch 7: MultiSwarm remaining
+    - [x] Task 10: Runtime lifecycle verification
+  - [x] Batch 8: Mediators
+    - [x] Task 11: Escalation + conflict + error handling
+- [ ] casehubio/agency#600 — JudgmentProtocol-resolve-agreement-from-policyOverrides (S/Low) ← active
 - [ ] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
