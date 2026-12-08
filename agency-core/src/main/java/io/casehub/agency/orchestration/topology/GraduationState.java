@@ -2,18 +2,20 @@ package io.casehub.agency.orchestration.topology;
 
 import io.casehub.api.model.coordination.DecisionScope;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 public class GraduationState {
 
+    private final Object lock = new Object();
     private final Map<String, DecisionScope> agentScopes;
     private final Map<String, List<FeedbackSignal>> recentSignals;
     private final int windowSize;
     private final Map<String, DecisionScope> scopeFloors = new ConcurrentHashMap<>();
-
+    private final Map<String, Integer> lastDowngradeIndex = new ConcurrentHashMap<>();
+    private final Map<String, Integer> totalSignalCount = new ConcurrentHashMap<>();
 
     public GraduationState(Map<String, DecisionScope> initialScopes, int windowSize) {
         this.agentScopes = new ConcurrentHashMap<>(initialScopes);
@@ -30,31 +32,41 @@ public class GraduationState {
         agentScopes.put(agentId, scope);
     }
 
-
     public void recordFeedback(String agentId, FeedbackSignal signal) {
-        var signals = recentSignals.computeIfAbsent(agentId, k -> new CopyOnWriteArrayList<>());
-        signals.add(signal);
-        trimToWindow(signals);
-        adjustScope(agentId);
+        synchronized (lock) {
+            var signals = recentSignals.computeIfAbsent(agentId, k -> new ArrayList<>());
+            signals.add(signal);
+            totalSignalCount.merge(agentId, 1, Integer::sum);
+            trimToWindow(signals);
+            adjustScope(agentId);
+        }
     }
 
     private void trimToWindow(List<FeedbackSignal> signals) {
-        while (signals.size() > windowSize) {
-            signals.remove(0);
+        if (signals.size() > windowSize) {
+            signals.subList(0, signals.size() - windowSize).clear();
         }
     }
 
     int signalCount(String agentId) {
-        var signals = recentSignals.get(agentId);
-        return signals != null ? signals.size() : 0;
+        synchronized (lock) {
+            var signals = recentSignals.get(agentId);
+            return signals != null ? signals.size() : 0;
+        }
     }
 
     private void adjustScope(String agentId) {
         var signals = recentSignals.getOrDefault(agentId, List.of());
 
         if (signals.stream().anyMatch(s -> s == FeedbackSignal.SCOPE_VIOLATION)) {
+            int total = totalSignalCount.getOrDefault(agentId, 0);
+            int lastDown = lastDowngradeIndex.getOrDefault(agentId, -windowSize);
+            if (total - lastDown < windowSize / 2) {
+                return;
+            }
             downgrade(agentId);
-            recentSignals.put(agentId, new CopyOnWriteArrayList<>());
+            lastDowngradeIndex.put(agentId, total);
+            recentSignals.put(agentId, new ArrayList<>());
             return;
         }
 
@@ -69,26 +81,26 @@ public class GraduationState {
     }
 
     public void upgrade(String agentId) {
-        agentScopes.compute(agentId, (id, scope) -> {
-            var upgraded = switch (scope != null ? scope : DecisionScope.STIMULUS_DRIVEN) {
+        agentScopes.compute(agentId, (id, scope) ->
+            switch (scope != null ? scope : DecisionScope.STIMULUS_DRIVEN) {
                 case STIMULUS_DRIVEN -> DecisionScope.TASK_ADAPTATION;
                 case TASK_ADAPTATION -> DecisionScope.FULL_AUTONOMY;
                 case FULL_AUTONOMY -> DecisionScope.FULL_AUTONOMY;
-            };
-            var floor = scopeFloors.get(agentId);
-            if (floor != null && upgraded.ordinal() > floor.ordinal()) {
-                return floor;
-            }
-            return upgraded;
-        });
+            });
     }
 
     public void downgrade(String agentId) {
-        agentScopes.compute(agentId, (id, scope) ->
-            switch (scope != null ? scope : DecisionScope.STIMULUS_DRIVEN) {
+        agentScopes.compute(agentId, (id, scope) -> {
+            var downgraded = switch (scope != null ? scope : DecisionScope.STIMULUS_DRIVEN) {
                 case FULL_AUTONOMY -> DecisionScope.TASK_ADAPTATION;
                 case TASK_ADAPTATION -> DecisionScope.STIMULUS_DRIVEN;
                 case STIMULUS_DRIVEN -> DecisionScope.STIMULUS_DRIVEN;
-            });
+            };
+            var floor = scopeFloors.get(agentId);
+            if (floor != null && downgraded.ordinal() < floor.ordinal()) {
+                return floor;
+            }
+            return downgraded;
+        });
     }
 }
