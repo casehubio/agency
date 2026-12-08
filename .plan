@@ -9,8 +9,8 @@ design-section-hashes:
 flyway-next-v: none
 status: active
 covers: casehubio/agency#573
-
 branch: issue-573-avatar-turn-pipeline
+
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
 - [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
@@ -28,3 +28,24 @@ branch: issue-573-avatar-turn-pipeline
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
 - [ ] casehubio/agency#573 — issue 573 (XL/High) ← active
+  - [ ] Batch 1: Foundation
+    - [ ] Task 1: CancellationToken
+    - [ ] Task 2: SegmentBuffer
+    - [ ] Task 3: BoundedHistory
+    - [ ] Task 4: StopPlayback message
+  - [ ] Batch 2: TurnExecutor refactor
+    - [ ] Task 5: Per-turn state and ordered emission
+  - [ ] Batch 3: Session and floor
+    - [ ] Task 6: Non-blocking turns and speaker identity
+    - [ ] Task 7: FloorState expiry and activity init
+  - [ ] Batch 4: Viseme fixes
+    - [ ] Task 8: Missing phonemes and min-duration
+  - [ ] Batch 5: YAML wiring
+    - [ ] Task 9: AvatarCompiler endpoint and interrupt
+    - [ ] Task 10: SpeechWebSocket wiring
+  - [ ] Batch 6: Client fixes
+    - [ ] Task 11: End-of-turn safety timer StopPlayback
+  - [ ] Batch 7: JS tests
+    - [ ] Task 12: Vitest setup and tests
+  - [ ] Batch 8: Client fixes
+    - [ ] Task 13: Model provisioning status
