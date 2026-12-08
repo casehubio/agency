@@ -25,6 +25,9 @@ public class BudgetGatedConflictMediator implements ConflictMediator {
         this.budgetView = pool.createView("l3-mediator", BudgetPriority.RESERVED);
     }
 
+    ConflictMediator primary()  { return primary; }
+    ConflictMediator fallback() { return fallback; }
+
     @Override
     public MediationResult mediate(ConflictContext context) {
         var view = this.budgetView;

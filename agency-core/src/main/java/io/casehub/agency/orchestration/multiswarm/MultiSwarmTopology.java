@@ -151,6 +151,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         private final    UUID                               caseId;
         private final    CoordinationPlan                   plan;
         private final    CoordinationBus.Subscription       busSubscription;
+        private final @Nullable ConflictMediator            runtimeMediator;
         private volatile boolean                            closed;
 
         private final AtomicReference<BeliefSet<SwarmConclusion>>   beliefSet            = new AtomicReference<>(new BeliefSet<>());
@@ -174,7 +175,11 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                     BudgetPriority.RESERVED,
                     List.of("cross-swarm-signals", "conflict-state", "convergence-progress"));
             if (topology.conflictMediator() instanceof BudgetGatedConflictMediator bgm) {
-                bgm.bindPool(pool);
+                var perCaseMediator = new BudgetGatedConflictMediator(bgm.primary(), bgm.fallback());
+                perCaseMediator.bindPool(pool);
+                this.runtimeMediator = perCaseMediator;
+            } else {
+                this.runtimeMediator = topology.conflictMediator();
             }
             this.plan = new CoordinationPlan(List.of(coordinator), this::executeCoordination, pool);
             this.busSubscription = topology.signalBus().subscribe(s -> true, this::processSignal);
@@ -239,7 +244,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         private void processResourceClaim(MultiSwarmSignal.ResourceClaim claim) {
             resourceClaims.put(claim.sourceSwarmId(), Set.copyOf(claim.agentIds()));
 
-            if (topology.conflictMediator() != null) {
+            if (runtimeMediator != null) {
                 for (var entry : resourceClaims.entrySet()) {
                     if (entry.getKey().equals(claim.sourceSwarmId())) {continue;}
                     if (!Collections.disjoint(entry.getValue(), claim.agentIds())) {
@@ -283,7 +288,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                 if (swarmId.equals(handoff.sourceSwarmId())) {continue;}
 
                 var descriptor = topology.registry().get(swarmId);
-                if (descriptor == null) {continue;}
+                if (descriptor == null || !descriptor.caseId().equals(caseId)) {continue;}
 
                 double overlap = computeCapabilityOverlap(
                         handoff.requiredCapabilities(), descriptor.capabilities());
@@ -307,7 +312,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
                 var scorer           = entry.getValue();
                 var targetDescriptor = topology.registry().get(targetSwarmId);
-                if (targetDescriptor == null) {continue;}
+                if (targetDescriptor == null || !targetDescriptor.caseId().equals(caseId)) {continue;}
 
                 double capabilityOverlap = computeCapabilityOverlap(finding.domainTags(), targetDescriptor.capabilities());
                 double domainMatch       = finding.domainTags().stream().anyMatch(targetDescriptor.capabilities()::contains) ? 0.8 : 0.2;
@@ -343,7 +348,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                             NotificationType.CONFLICT, finding, finding.confidence());
                     pendingNotifications.add(notification);
 
-                    if (topology.conflictMediator() != null) {
+                    if (runtimeMediator != null) {
                         pendingConflicts.add(buildConflictContext(notification, List.of(contractedBelief)));
                     }
                 }
@@ -365,6 +370,8 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             for (var entry : topology.escalationGates().entrySet()) {
                 UUID swarmId = entry.getKey();
                 if (swarmId.equals(progressSwarmId)) {continue;}
+                var gateDescriptor = topology.registry().get(swarmId);
+                if (gateDescriptor == null || !gateDescriptor.caseId().equals(caseId)) {continue;}
 
                 var gate = entry.getValue();
                 long pairCount = pendingNotifications.stream()
@@ -407,12 +414,12 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         }
 
         public List<MediationResult> resolveConflicts() {
-            if (topology.conflictMediator() == null) {return List.of();}
+            if (runtimeMediator == null) {return List.of();}
 
             var             results = new ArrayList<MediationResult>();
             ConflictContext ctx;
             while ((ctx = pendingConflicts.poll()) != null) {
-                var result = topology.conflictMediator().mediate(ctx);
+                var result = runtimeMediator.mediate(ctx);
                 applyResult(result);
                 results.add(result);
             }
