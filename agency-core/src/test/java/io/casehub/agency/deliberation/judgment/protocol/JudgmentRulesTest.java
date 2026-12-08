@@ -209,4 +209,42 @@ class JudgmentRulesTest {
         var overridden = rules.withOverrides(Map.of());
         assertThat(overridden).isSameAs(rules);
     }
+
+    // ── resolveAgreementPolicy ──────────────────────────────────────────
+
+    @Test
+    void resolveAgreementPolicy_unanimous() {
+        var r = JudgmentRules.builder().agreementType("unanimous").build();
+        assertThat(r.resolveAgreementPolicy(3))
+                .isInstanceOf(UnanimousJudgmentAgreement.class);
+    }
+
+    @Test
+    void resolveAgreementPolicy_majority() {
+        var r = JudgmentRules.builder().agreementType("majority").build();
+        assertThat(r.resolveAgreementPolicy(3))
+                .isInstanceOf(MajorityJudgmentAgreement.class);
+    }
+
+    @Test
+    void resolveAgreementPolicy_consensus_returnsThreshold() {
+        var r = JudgmentRules.builder().agreementType("consensus").build();
+        var policy = r.resolveAgreementPolicy(3);
+        assertThat(policy).isInstanceOf(ThresholdJudgmentAgreement.class);
+        assertThat(((ThresholdJudgmentAgreement) policy).minApprovals()).isEqualTo(2);
+    }
+
+    @Test
+    void resolveAgreementPolicy_consensus_roundsUpThreshold() {
+        var r = JudgmentRules.builder().agreementType("consensus").build();
+        var policy = r.resolveAgreementPolicy(5);
+        assertThat(((ThresholdJudgmentAgreement) policy).minApprovals()).isEqualTo(4);
+    }
+
+    @Test
+    void resolveAgreementPolicy_unknown_defaultsToUnanimous() {
+        var r = JudgmentRules.builder().agreementType("custom-unknown").build();
+        assertThat(r.resolveAgreementPolicy(3))
+                .isInstanceOf(UnanimousJudgmentAgreement.class);
+    }
 }

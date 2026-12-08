@@ -48,6 +48,15 @@ public final class JudgmentRules {
         return List.copyOf(advisories);
     }
 
+    public JudgmentAgreementPolicy resolveAgreementPolicy(int reviewerCount) {
+        return switch (agreementType) {
+            case "majority" -> new MajorityJudgmentAgreement();
+            case "consensus" -> new ThresholdJudgmentAgreement(
+                    Math.max(1, (int) Math.ceil(2.0 / 3.0 * reviewerCount)));
+            default -> new UnanimousJudgmentAgreement();
+        };
+    }
+
     public String agreementType() { return agreementType; }
     public int minReviewers() { return minReviewers; }
     public String escalation() { return escalation; }

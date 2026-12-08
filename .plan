@@ -9,7 +9,7 @@ design-section-hashes:
 flyway-next-v: none
 status: active
 covers: casehubio/agency#600
-branch: 
+branch: issue-600-judgment-protocol-agreement
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564

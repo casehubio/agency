@@ -173,4 +173,28 @@ class JudgmentProjectionTest {
         assertThat(state.outcome().isTerminal()).isTrue();
     }
 
+    @Test
+    void consensus_twoOfThreeApprove_reachesApproved() {
+        var consensusProjection = new JudgmentProjection(
+                Set.of("r1", "r2", "r3"),
+                new ThresholdJudgmentAgreement(2));
+        var state = consensusProjection.identity();
+        state = consensusProjection.apply(state, message("r1", MessageType.DONE));
+        state = consensusProjection.apply(state, message("r2", MessageType.DONE));
+        state = consensusProjection.apply(state, message("r3", MessageType.DECLINE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.APPROVED);
+    }
+
+    @Test
+    void consensus_oneOfThreeApproves_reachesRejected() {
+        var consensusProjection = new JudgmentProjection(
+                Set.of("r1", "r2", "r3"),
+                new ThresholdJudgmentAgreement(2));
+        var state = consensusProjection.identity();
+        state = consensusProjection.apply(state, message("r1", MessageType.DONE));
+        state = consensusProjection.apply(state, message("r2", MessageType.DECLINE));
+        state = consensusProjection.apply(state, message("r3", MessageType.DECLINE));
+        assertThat(state.outcome()).isEqualTo(JudgmentOutcome.REJECTED);
+    }
+
 }

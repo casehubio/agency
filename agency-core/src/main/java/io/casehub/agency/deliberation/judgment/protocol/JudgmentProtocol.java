@@ -43,7 +43,8 @@ public class JudgmentProtocol implements ChannelProtocol {
         JudgmentRules rules = defaultRules.withOverrides(ctx.policyOverrides());
         Set<String> reviewers = new HashSet<>(ctx.protocolParticipants());
 
-        JudgmentProjection projection = new JudgmentProjection(reviewers);
+        JudgmentAgreementPolicy policy = rules.resolveAgreementPolicy(reviewers.size());
+        JudgmentProjection projection = new JudgmentProjection(reviewers, policy);
         JudgmentState state = cache.project(ctx.channelId(), projection,
                 reviewers::equals, reviewers);
 
