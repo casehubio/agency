@@ -241,8 +241,8 @@ class MultiSwarmTopologyTest {
 
         assertThat(recordedLevels).hasSize(2);
         assertThat(recordedLevels)
-                .as("One swarm (A) is targeted by a conflict, the other (C) is not")
-                .containsExactlyInAnyOrder(1.0 / 3, 0.0);
+                .as("B has no conflicts with either A or C — per-pair escalation is zero for both")
+                .containsExactlyInAnyOrder(0.0, 0.0);
 
         recordingTopology.close();
     }

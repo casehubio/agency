@@ -243,11 +243,15 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                 for (var entry : resourceClaims.entrySet()) {
                     if (entry.getKey().equals(claim.sourceSwarmId())) {continue;}
                     if (!Collections.disjoint(entry.getValue(), claim.agentIds())) {
-                        var notification = new CrossSwarmNotification(
+                        var toExisting = new CrossSwarmNotification(
                                 claim.sourceSwarmId(), entry.getKey(),
                                 NotificationType.RESOURCE_CONTENTION, claim, 0.8);
-                        pendingNotifications.add(notification);
-                        pendingConflicts.add(buildConflictContext(notification, List.of()));
+                        var toNewClaimer = new CrossSwarmNotification(
+                                entry.getKey(), claim.sourceSwarmId(),
+                                NotificationType.RESOURCE_CONTENTION, claim, 0.8);
+                        pendingNotifications.add(toExisting);
+                        pendingNotifications.add(toNewClaimer);
+                        pendingConflicts.add(buildConflictContext(toExisting, List.of()));
                     }
                 }
             }
@@ -363,11 +367,12 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                 if (swarmId.equals(progressSwarmId)) {continue;}
 
                 var gate = entry.getValue();
-                long perSwarmCount = pendingNotifications.stream()
-                                                         .filter(n -> n.targetSwarmId().equals(swarmId))
-                                                         .count();
-                double conflictLevel = perSwarmCount == 0 ? 0.0 :
-                                       (double) perSwarmCount / Math.max(topology.relevanceScorers().size(), 1);
+                long pairCount = pendingNotifications.stream()
+                                                     .filter(n -> (n.targetSwarmId().equals(swarmId) && n.sourceSwarmId().equals(progressSwarmId))
+                                                                   || (n.targetSwarmId().equals(progressSwarmId) && n.sourceSwarmId().equals(swarmId)))
+                                                     .count();
+                double conflictLevel = pairCount == 0 ? 0.0 :
+                                       (double) pairCount / Math.max(topology.relevanceScorers().size(), 1);
                 double resourceContention = computeResourceContention(progressSwarmId, swarmId);
                 double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
 
