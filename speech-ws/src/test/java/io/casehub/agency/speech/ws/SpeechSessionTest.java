@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.atLeastOnce;
@@ -298,7 +300,7 @@ class SpeechSessionTest {
     // --- Partial streaming tests ---
 
     @Test
-    void startPollingSendsPartialMessages() throws InterruptedException {
+    void startPollingSendsPartialMessages() {
         var callCount = new java.util.concurrent.atomic.AtomicInteger(0);
         when(recognitionStream.partialResult()).thenAnswer(inv -> {
             int n = callCount.incrementAndGet();
@@ -308,10 +310,7 @@ class SpeechSessionTest {
         });
 
         session.handleStart(new AvatarMessage.Start(16000));
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        while (callCount.get() < 6 && System.nanoTime() < deadline) {
-            Thread.sleep(50);
-        }
+        await().atMost(5, TimeUnit.SECONDS).until(() -> callCount.get() >= 6);
         session.handleStop();
 
         assertThat(sentTextMessages).anySatisfy(json -> {
@@ -321,7 +320,7 @@ class SpeechSessionTest {
     }
 
     @Test
-    void partialDeduplicatesUnchangedText() throws InterruptedException {
+    void partialDeduplicatesUnchangedText() {
         var callCount = new java.util.concurrent.atomic.AtomicInteger(0);
         when(recognitionStream.partialResult()).thenAnswer(inv -> {
             callCount.incrementAndGet();
@@ -329,10 +328,7 @@ class SpeechSessionTest {
         });
 
         session.handleStart(new AvatarMessage.Start(16000));
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        while (callCount.get() < 5 && System.nanoTime() < deadline) {
-            Thread.sleep(50);
-        }
+        await().atMost(5, TimeUnit.SECONDS).until(() -> callCount.get() >= 5);
         session.handleStop();
 
         long partialCount = sentTextMessages.stream()
@@ -342,19 +338,18 @@ class SpeechSessionTest {
     }
 
     @Test
-    void stopStopsPolling() throws InterruptedException {
+    void stopStopsPolling() {
         when(recognitionStream.partialResult()).thenReturn("");
         when(recognitionStream.finalResult()).thenReturn(
                 new TranscriptionResult("done", "en", 0.9));
 
         session.handleStart(new AvatarMessage.Start(16000));
-        Thread.sleep(150);
+        await().atMost(1, TimeUnit.SECONDS).until(() -> !sentTextMessages.isEmpty());
         session.handleStop();
-        Thread.sleep(200);
 
         int messagesAfterStop = sentTextMessages.size();
-        Thread.sleep(300);
-        assertThat(sentTextMessages).hasSize(messagesAfterStop);
+        await().during(300, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS)
+               .untilAsserted(() -> assertThat(sentTextMessages).hasSize(messagesAfterStop));
     }
 
     // --- sampleRate tests ---

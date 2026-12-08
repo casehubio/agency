@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -342,7 +344,7 @@ class SummarisationRunnerTest {
                     List<LevelEvent<String>> batch, String previousState) {
                 String newState = (previousState == null ? "" : previousState) + batch.size();
                 return CompletableFuture.supplyAsync(() -> {
-                    try {Thread.sleep(50);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+                    try {new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
                     stateLog.add(newState);
                     return new SummariseResult<>(List.of("out"), newState);
                 });

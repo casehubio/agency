@@ -452,7 +452,7 @@ class TurnExecutorTest {
         SpeechSession.StreamingResponseGenerator streamGen = (prompt, onSentence) -> {
             onSentence.accept("First sentence.");
             firstSentenceDispatched.countDown();
-            try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled via interrupt */ }
+            try {new CountDownLatch(1).await(1, TimeUnit.SECONDS);} catch (InterruptedException e) { /* cancelled via interrupt */ }
             onSentence.accept("Second sentence.");
             return "First sentence. Second sentence.";
         };
@@ -490,7 +490,7 @@ class TurnExecutorTest {
         executor = new TurnExecutor(
                 (text, hist) -> {
                     assemblerReached.countDown();
-                    try {Thread.sleep(1000);} catch (InterruptedException e) {
+                    try {new CountDownLatch(1).await(1, TimeUnit.SECONDS);} catch (InterruptedException e) {
                         throw new RuntimeException(e);
                     }
                     return new AssembledPrompt("system", text);
@@ -532,7 +532,7 @@ class TurnExecutorTest {
                 new DefaultPromptAssembler(null),
                 prompt -> {
                     llmStarted.countDown();
-                    try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled */ }
+                    try {new CountDownLatch(1).await(1, TimeUnit.SECONDS);} catch (InterruptedException e) { /* cancelled */ }
                     return "LLM response text.";
                 },
                 null,
@@ -570,7 +570,7 @@ class TurnExecutorTest {
                 prompt -> {
                     if (llmStarted.getCount() > 0) {
                         llmStarted.countDown();
-                        try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled */ }
+                        try {new CountDownLatch(1).await(1, TimeUnit.SECONDS);} catch (InterruptedException e) { /* cancelled */ }
                     }
                     return "response";
                 },

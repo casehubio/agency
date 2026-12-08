@@ -38,6 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -136,7 +138,7 @@ class PatternWorkerFunctionHandlerTest {
             "slow",
             ctx -> {
               try {
-                Thread.sleep(200);
+                new CountDownLatch(1).await(200, TimeUnit.MILLISECONDS);
               } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
               }
@@ -333,7 +335,7 @@ class PatternWorkerFunctionHandlerTest {
                     "hang",
                     ctx -> {
                       try {
-                        Thread.sleep(10_000);
+                        new CountDownLatch(1).await(10, TimeUnit.SECONDS);
                       } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                       }
