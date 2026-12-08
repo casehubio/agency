@@ -69,6 +69,17 @@ class MultiSwarmBehavioralTest {
                 System.currentTimeMillis(), agentIds, capabilities);
     }
 
+    MultiSwarmTopology.MultiSwarmRuntime configureRuntime(MultiSwarmTopology topology) {
+        return (MultiSwarmTopology.MultiSwarmRuntime) topology.configure(
+                new io.casehub.agency.orchestration.topology.TopologyContext(caseId,
+                        new io.casehub.api.model.coordination.TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                        io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                        new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                        io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                        io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
+    }
+
     void publishAndAwait(MultiSwarmTopology topology, MultiSwarmSignal signal) throws InterruptedException {
         var latch = new CountDownLatch(1);
         Consumer<MultiSwarmSignal> callback = s -> latch.countDown();
@@ -98,6 +109,7 @@ class MultiSwarmBehavioralTest {
     class ConsumerSetupFlow {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -106,6 +118,7 @@ class MultiSwarmBehavioralTest {
                     .weightedScoring(0.3, 0.6)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            runtime = configureRuntime(topology);
         }
 
         @AfterEach
@@ -133,7 +146,7 @@ class MultiSwarmBehavioralTest {
 
             assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
             Thread.sleep(200);
-            assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
         }
 
         @Test
@@ -147,6 +160,7 @@ class MultiSwarmBehavioralTest {
     class SignalLifecycle {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -155,6 +169,7 @@ class MultiSwarmBehavioralTest {
                     .weightedScoring(0.3, 0.6)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            runtime = configureRuntime(topology);
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
         }
@@ -169,7 +184,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                     "system-health", "node-7:degraded", 0.9));
 
-            assertThat(topology.currentBeliefs().all().stream()
+            assertThat(runtime.currentBeliefs().all().stream()
                     .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue();
         }
 
@@ -178,13 +193,13 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                     "system-health", "node-7:healthy", 0.9));
 
-            assertThat(topology.currentBeliefs().all().stream()
+            assertThat(runtime.currentBeliefs().all().stream()
                     .anyMatch(b -> b.value().conclusion().equals("node-7:healthy"))).isTrue();
 
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "system-health", "node-7:degraded", 0.8));
 
-            var beliefs = topology.currentBeliefs();
+            var beliefs = runtime.currentBeliefs();
             assertThat(beliefs.all().stream()
                     .anyMatch(b -> b.value().conclusion().equals("node-7:degraded")))
                     .as("Newer belief wins in AGM revision").isTrue();
@@ -203,7 +218,7 @@ class MultiSwarmBehavioralTest {
 
             Thread.sleep(500);
 
-            assertThat(topology.currentBeliefs().all().stream()
+            assertThat(runtime.currentBeliefs().all().stream()
                     .noneMatch(b -> b.value().domain().equals("invoice-status"))).isTrue();
         }
 
@@ -216,6 +231,7 @@ class MultiSwarmBehavioralTest {
                     .weightedScoring(0.3, 0.6)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            var soloRuntime = configureRuntime(soloTopology);
             try {
                 soloRegistry.register(descriptor(soloSwarmId, ANALYSIS_CAPS));
 
@@ -223,7 +239,7 @@ class MultiSwarmBehavioralTest {
                         "system-health", "node-7:degraded", 0.9));
                 Thread.sleep(500);
 
-                assertThat(soloTopology.currentBeliefs().isEmpty()).isTrue();
+                assertThat(soloRuntime.currentBeliefs().isEmpty()).isTrue();
             } finally {
                 soloTopology.close();
             }
@@ -237,6 +253,7 @@ class MultiSwarmBehavioralTest {
                     .weightedScoring(0.3, 0.2)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            var lowThresholdRuntime = configureRuntime(lowThresholdTopology);
             try {
                 lowThresholdRegistry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
                 lowThresholdRegistry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -248,7 +265,7 @@ class MultiSwarmBehavioralTest {
 
                 publishAndAwait(lowThresholdTopology, progress(analysisSwarmId, ANALYSIS_CAPS, 0.5, 0.5));
 
-                assertThat(lowThresholdTopology.drainNotifications())
+                assertThat(lowThresholdRuntime.drainNotifications())
                         .as("Overlapping resource claims should feed escalation gate")
                         .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
             } finally {
@@ -265,6 +282,7 @@ class MultiSwarmBehavioralTest {
                     .weightedScoring(0.01, 0.4)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            var lowThresholdRuntime = configureRuntime(lowThresholdTopology);
             try {
                 lowThresholdRegistry.register(descriptor(analysisSwarmId, caps));
                 lowThresholdRegistry.register(descriptor(remediationSwarmId, caps));
@@ -276,7 +294,7 @@ class MultiSwarmBehavioralTest {
 
                 publishAndAwait(lowThresholdTopology, progress(analysisSwarmId, caps, 0.5, 0.5));
 
-                assertThat(lowThresholdTopology.drainNotifications())
+                assertThat(lowThresholdRuntime.drainNotifications())
                         .as("Non-overlapping claims should not trigger escalation")
                         .noneMatch(n -> n.type() == NotificationType.DEPENDENCY);
             } finally {
@@ -290,6 +308,7 @@ class MultiSwarmBehavioralTest {
 
         RecordingConvergenceEvaluator evaluator;
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
         UUID thirdSwarmId;
 
         @BeforeEach
@@ -302,6 +321,7 @@ class MultiSwarmBehavioralTest {
                     .consistencyChecker(new DomainConsistencyChecker())
                     .convergenceEvaluator(evaluator)
                     .build();
+            runtime = configureRuntime(topology);
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
             registry.register(descriptor(thirdSwarmId, Set.of("monitoring", "analysis")));
@@ -368,6 +388,7 @@ class MultiSwarmBehavioralTest {
     class DynamicSwarmMembership {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -376,6 +397,7 @@ class MultiSwarmBehavioralTest {
                                          .weightedScoring(0.3, 0.6)
                                          .consistencyChecker(new DomainConsistencyChecker())
                                          .build();
+            runtime = configureRuntime(topology);
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
         }
@@ -389,11 +411,11 @@ class MultiSwarmBehavioralTest {
         void deregistration_cleans_beliefs_for_that_swarm() throws InterruptedException {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
-            assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
 
             registry.deregister(analysisSwarmId);
 
-            assertThat(topology.currentBeliefs().all().stream()
+            assertThat(runtime.currentBeliefs().all().stream()
                                .noneMatch(b -> b.value().swarmId().equals(analysisSwarmId))).isTrue();
         }
 
@@ -405,7 +427,7 @@ class MultiSwarmBehavioralTest {
                                                  "system-health", "node-7:degraded", 0.9));
             Thread.sleep(500);
 
-            assertThat(topology.currentBeliefs().isEmpty())
+            assertThat(runtime.currentBeliefs().isEmpty())
                     .as("No remaining scorer to evaluate analysis signal (self-scoring skipped)")
                     .isTrue();
         }
@@ -434,7 +456,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
 
-            assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
         }
 
         @Test
@@ -463,6 +485,7 @@ class MultiSwarmBehavioralTest {
                                              .weightedScoring(0.3, 0.6)
                                              .consistencyChecker(new DomainConsistencyChecker())
                                              .build();
+            var localRuntime = configureRuntime(topology);
             try {
                 registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
                 registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -470,7 +493,7 @@ class MultiSwarmBehavioralTest {
                 publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                      "system-health", "node-7:degraded", 0.9));
 
-                assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
             } finally {
                 topology.close();
             }
@@ -484,6 +507,7 @@ class MultiSwarmBehavioralTest {
                                              .bjtScoring(0.3, 0.6)
                                              .consistencyChecker(new DomainConsistencyChecker())
                                              .build();
+            var localRuntime = configureRuntime(topology);
             try {
                 var caps = Set.of("analysis", "monitoring");
                 bjtRegistry.register(descriptor(analysisSwarmId, caps));
@@ -493,7 +517,7 @@ class MultiSwarmBehavioralTest {
                                                      "system-health", "node-7:degraded", 0.9));
                 Thread.sleep(500);
 
-                assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
             } finally {
                 topology.close();
             }
@@ -509,12 +533,14 @@ class MultiSwarmBehavioralTest {
                                                      .weightedScoring(0.3, 0.6)
                                                      .consistencyChecker(new DomainConsistencyChecker())
                                                      .build();
+            var weightedRuntime = configureRuntime(weightedTopology);
             var bjtRegistry = new TestMultiSwarmRegistry();
             var bjtTopology = MultiSwarmTopology.builder()
                                                 .registry(bjtRegistry)
                                                 .bjtScoring(0.3, 0.6)
                                                 .consistencyChecker(new DomainConsistencyChecker())
                                                 .build();
+            var bjtRuntime = configureRuntime(bjtTopology);
             try {
                 weightedRegistry.register(descriptor(analysisSwarmId, caps));
                 weightedRegistry.register(descriptor(remediationSwarmId, caps));
@@ -527,9 +553,9 @@ class MultiSwarmBehavioralTest {
                 bjtTopology.signalBus().publish(signal);
                 Thread.sleep(500);
 
-                assertThat(weightedTopology.currentBeliefs().isEmpty())
+                assertThat(weightedRuntime.currentBeliefs().isEmpty())
                         .as("Weighted strategy: clear signal should produce beliefs").isFalse();
-                assertThat(bjtTopology.currentBeliefs().isEmpty())
+                assertThat(bjtRuntime.currentBeliefs().isEmpty())
                         .as("BJT strategy: clear signal should produce beliefs").isFalse();
             } finally {
                 weightedTopology.close();
@@ -544,6 +570,7 @@ class MultiSwarmBehavioralTest {
                                              .registry(defaultRegistry)
                                              .consistencyChecker(new DomainConsistencyChecker())
                                              .build();
+            var localRuntime = configureRuntime(topology);
             try {
                 defaultRegistry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
                 defaultRegistry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -551,7 +578,7 @@ class MultiSwarmBehavioralTest {
                 publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                      "system-health", "node-7:degraded", 0.9));
 
-                assertThat(topology.currentBeliefs().isEmpty()).isFalse();
+                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
             } finally {
                 topology.close();
             }
@@ -562,6 +589,7 @@ class MultiSwarmBehavioralTest {
     class ErrorPaths {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -570,6 +598,7 @@ class MultiSwarmBehavioralTest {
                                          .weightedScoring(0.3, 0.6)
                                          .consistencyChecker(new DomainConsistencyChecker())
                                          .build();
+            runtime = configureRuntime(topology);
         }
 
         @AfterEach
@@ -579,7 +608,7 @@ class MultiSwarmBehavioralTest {
 
         @Test
         void unknown_swarm_event_silently_ignored() {
-            topology.handleSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+            runtime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                     UUID.randomUUID(),
                     new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
             assertThat(topology.signalBus().replayBuffer()).isEmpty();
@@ -592,7 +621,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(UUID.randomUUID(),
                                                  Set.of("unknown"), "unknown-domain", "something", 0.5));
 
-            assertThat(topology.currentBeliefs().isEmpty())
+            assertThat(runtime.currentBeliefs().isEmpty())
                     .as("Unknown source finding should not produce beliefs").isTrue();
             assertThat(topology.signalBus().replayBuffer()).hasSize(1);
         }
@@ -625,14 +654,14 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.8));
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications)
                     .as("Contradictory findings should produce CONFLICT notification")
                     .isNotEmpty();
             assertThat(notifications).allSatisfy(n ->
                     assertThat(n.type()).isEqualTo(NotificationType.CONFLICT));
 
-            assertThat(topology.drainNotifications())
+            assertThat(runtime.drainNotifications())
                     .as("Drain is one-shot — subsequent drain returns empty").isEmpty();
         }
 
@@ -646,7 +675,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:healthy", 0.8));
 
-            assertThat(topology.drainNotifications())
+            assertThat(runtime.drainNotifications())
                     .as("Consistent findings should not produce CONFLICT notifications")
                     .isEmpty();
         }
@@ -656,8 +685,8 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             topology.close();
 
-            assertThat(topology.currentBeliefs()).isNotNull();
-            assertThat(topology.drainNotifications()).isEmpty();
+            assertThat(runtime.currentBeliefs()).isNotNull();
+            assertThat(runtime.drainNotifications()).isEmpty();
             assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
         }
     }
@@ -667,6 +696,7 @@ class MultiSwarmBehavioralTest {
     class CompletionLifecycle {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -675,6 +705,7 @@ class MultiSwarmBehavioralTest {
                                          .weightedScoring(0.3, 0.6)
                                          .consistencyChecker(new DomainConsistencyChecker())
                                          .build();
+            runtime = configureRuntime(topology);
         }
 
         @AfterEach
@@ -691,9 +722,9 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "risk-assessment", "completed successfully"));
 
-            assertThat(topology.completedDomains(analysisSwarmId))
+            assertThat(runtime.completedDomains(analysisSwarmId))
                     .containsExactly("risk-assessment");
-            assertThat(topology.completedDomains(remediationSwarmId)).isEmpty();
+            assertThat(runtime.completedDomains(remediationSwarmId)).isEmpty();
         }
 
         @Test
@@ -707,7 +738,7 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "compliance-check", "done"));
 
-            assertThat(topology.completedDomains(analysisSwarmId))
+            assertThat(runtime.completedDomains(analysisSwarmId))
                     .containsExactlyInAnyOrder("risk-assessment", "compliance-check");
         }
 
@@ -717,10 +748,10 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
 // Complete only the analysis swarm's member
-            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     analysisSwarmId, "agent-1", "done"));
 
-            assertThat(topology.isAllComplete()).isFalse();
+            assertThat(runtime.isAllComplete()).isFalse();
         }
 
         @Test
@@ -729,12 +760,12 @@ class MultiSwarmBehavioralTest {
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
 // Complete the single member of each swarm via MemberCompleted events
-            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     analysisSwarmId, "agent-1", "done"));
-            topology.handleSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
+            runtime.onSwarmEvent(new SwarmCoordinationEvent.MemberCompleted(
                     remediationSwarmId, "agent-1", "done"));
 
-            assertThat(topology.isAllComplete()).isTrue();
+            assertThat(runtime.isAllComplete()).isTrue();
         }
 
         @Test
@@ -746,12 +777,12 @@ class MultiSwarmBehavioralTest {
 
             topology.onDeregistered(analysisSwarmId);
 
-            assertThat(topology.completedDomains(analysisSwarmId)).isEmpty();
+            assertThat(runtime.completedDomains(analysisSwarmId)).isEmpty();
         }
 
         @Test
         void completed_domains_empty_for_unknown_swarm() {
-            assertThat(topology.completedDomains(UUID.randomUUID())).isEmpty();
+            assertThat(runtime.completedDomains(UUID.randomUUID())).isEmpty();
         }
 
         @Test
@@ -762,19 +793,20 @@ class MultiSwarmBehavioralTest {
                                                      .consistencyChecker(new DomainConsistencyChecker())
                                                      .evictBeliefsOnCompletion(true)
                                                      .build();
+            var evictingRuntime = configureRuntime(evictingTopology);
             try {
                 registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
                 registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
 
                 publishAndAwait(evictingTopology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                           "risk", "node-7:healthy", 0.9));
-                assertThat(evictingTopology.currentBeliefs().all()).isNotEmpty();
+                assertThat(evictingRuntime.currentBeliefs().all()).isNotEmpty();
 
                 publishAndAwait(evictingTopology, new MultiSwarmSignal.Completion(
                         analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                         "risk", "done"));
 
-                assertThat(evictingTopology.currentBeliefs().all()).isEmpty();
+                assertThat(evictingRuntime.currentBeliefs().all()).isEmpty();
             } finally {
                 evictingTopology.close();
             }
@@ -792,7 +824,7 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "risk", "done"));
 
-            assertThat(topology.currentBeliefs().all()).isNotEmpty();
+            assertThat(runtime.currentBeliefs().all()).isNotEmpty();
         }
 
     }
@@ -801,6 +833,7 @@ class MultiSwarmBehavioralTest {
     class CompletionEscalation {
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
 
         @BeforeEach
         void setUp() {
@@ -809,6 +842,7 @@ class MultiSwarmBehavioralTest {
                                          .weightedScoring(0.3, 0.1)
                                          .consistencyChecker(new DomainConsistencyChecker())
                                          .build();
+            runtime = configureRuntime(topology);
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
         }
@@ -824,7 +858,7 @@ class MultiSwarmBehavioralTest {
                                               "system-health", "node-7:healthy", 0.9));
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                               "system-health", "node-7:degraded", 0.9));
-            topology.drainNotifications();
+            runtime.drainNotifications();
 
             publishAndAwait(topology, new MultiSwarmSignal.Completion(
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
@@ -832,7 +866,7 @@ class MultiSwarmBehavioralTest {
 
             publishAndAwait(topology, progress(analysisSwarmId, ANALYSIS_CAPS, 0.5, 0.5));
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications)
                     .noneMatch(n -> n.type() == NotificationType.DEPENDENCY);
         }
@@ -849,7 +883,7 @@ class MultiSwarmBehavioralTest {
 
             publishAndAwait(topology, progress(billingSwarmId, BILLING_CAPS, 0.5, 0.5));
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications)
                     .as("Swarm targeted by third-party conflict should be escalated even when progress publisher is uninvolved")
                     .anyMatch(n -> n.type() == NotificationType.DEPENDENCY
@@ -871,12 +905,12 @@ class MultiSwarmBehavioralTest {
                                                     Set.of("agent-1", "agent-2"), Set.of()));
 
             // Drain existing notifications to isolate the DEPENDENCY check
-            topology.drainNotifications();
+            runtime.drainNotifications();
 
             // Progress from non-completed swarm with high gate inputs
             publishAndAwait(topology, progress(remediationSwarmId, REMEDIATION_CAPS, 0.5, 0.5));
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications)
                     .as("Non-completed swarm progress should evaluate escalation gate")
                     .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
@@ -890,6 +924,7 @@ class MultiSwarmBehavioralTest {
         static final Set<String> MIXED_CAPS      = Set.of("analysis", "monitoring");
 
         MultiSwarmTopology topology;
+        MultiSwarmTopology.MultiSwarmRuntime runtime;
         UUID               monitoringSwarmId;
 
         @BeforeEach
@@ -899,6 +934,7 @@ class MultiSwarmBehavioralTest {
                                                   .weightedScoring(0.3, 0.6)
                                                   .consistencyChecker(new DomainConsistencyChecker())
                                                   .build();
+            runtime           = configureRuntime(topology);
             monitoringSwarmId = UUID.randomUUID();
         }
 
@@ -919,7 +955,7 @@ class MultiSwarmBehavioralTest {
                     Set.of("monitoring", "alerting"));
             publishAndAwait(topology, handoff);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications).hasSize(1);
             var notification = notifications.get(0);
             assertThat(notification.type()).isEqualTo(NotificationType.HANDOFF);
@@ -939,7 +975,7 @@ class MultiSwarmBehavioralTest {
                     "task", Map.of(), Set.of("analysis", "pattern-detection"));
             publishAndAwait(topology, handoff);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications)
                     .noneMatch(n -> n.targetSwarmId().equals(analysisSwarmId));
         }
@@ -954,7 +990,7 @@ class MultiSwarmBehavioralTest {
                     "task", Map.of(), Set.of("billing", "invoicing"));
             publishAndAwait(topology, handoff);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications).isEmpty();
         }
 
@@ -968,7 +1004,7 @@ class MultiSwarmBehavioralTest {
                     "task", Map.of(), Set.of("monitoring"));
             publishAndAwait(topology, handoff);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             assertThat(notifications).hasSize(1);
             // Jaccard: intersection=1 (monitoring), union=2 (monitoring, alerting)
             assertThat(notifications.get(0).confidence())
@@ -987,6 +1023,7 @@ class MultiSwarmBehavioralTest {
                     .consistencyChecker(new DomainConsistencyChecker())
                     .conflictMediator(heuristicMediator)
                     .build();
+            var localRuntime = configureRuntime(topology);
 
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -996,7 +1033,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            var results = topology.resolveConflicts();
+            var results = localRuntime.resolveConflicts();
             assertThat(results).isNotEmpty();
             assertThat(results.get(0)).isInstanceOf(MediationResult.FallbackApplied.class);
 
@@ -1009,6 +1046,7 @@ class MultiSwarmBehavioralTest {
                     .registry(registry)
                     .consistencyChecker(new DomainConsistencyChecker())
                     .build();
+            var localRuntime = configureRuntime(topology);
 
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -1018,9 +1056,9 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            var results = topology.resolveConflicts();
+            var results = localRuntime.resolveConflicts();
             assertThat(results).isEmpty();
-            assertThat(topology.drainNotifications()).isNotEmpty();
+            assertThat(localRuntime.drainNotifications()).isNotEmpty();
 
             topology.close();
         }
@@ -1040,6 +1078,7 @@ class MultiSwarmBehavioralTest {
                     .consistencyChecker(new DomainConsistencyChecker())
                     .conflictMediator(resolvingMediator)
                     .build();
+            var localRuntime = configureRuntime(topology);
 
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -1049,9 +1088,9 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            topology.resolveConflicts();
+            localRuntime.resolveConflicts();
 
-            var beliefs = topology.currentBeliefs();
+            var beliefs = localRuntime.currentBeliefs();
             assertThat(beliefs.all()).anyMatch(b ->
                     b.value().conclusion().equals("node-7:healthy") && b.entrenchment() == 95);
 
@@ -1066,6 +1105,7 @@ class MultiSwarmBehavioralTest {
                     .consistencyChecker(new DomainConsistencyChecker())
                     .conflictMediator(heuristicMediator)
                     .build();
+            var localRuntime = configureRuntime(topology);
 
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
             registry.register(descriptor(remediationSwarmId, REMEDIATION_CAPS));
@@ -1075,7 +1115,7 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, resourceClaim(remediationSwarmId, REMEDIATION_CAPS,
                     Set.of("agent-shared"), Set.of("remediation")));
 
-            var results = topology.resolveConflicts();
+            var results = localRuntime.resolveConflicts();
             assertThat(results).isNotEmpty();
             assertThat(results).anyMatch(r ->
                     r instanceof MediationResult.FallbackApplied fa
@@ -1103,8 +1143,9 @@ class MultiSwarmBehavioralTest {
                     .consistencyChecker(new DomainConsistencyChecker())
                     .agentProvider(agentProvider)
                     .build();
+            var localRuntime = configureRuntime(topology);
 
-            var results = topology.resolveConflicts();
+            var results = localRuntime.resolveConflicts();
             assertThat(results).isEmpty();
 
             topology.close();

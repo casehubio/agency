@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.casehub.agency.deliberation.belief.Belief;
 import io.casehub.agency.deliberation.belief.BeliefSet;
+import io.casehub.agency.orchestration.topology.TopologyContext;
 import io.casehub.api.model.coordination.SwarmDescriptor;
+import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
 
@@ -22,6 +24,7 @@ class TieredCoordinationIntegrationTest {
 
     TestMultiSwarmRegistry registry;
     MultiSwarmTopology topology;
+    MultiSwarmTopology.MultiSwarmRuntime runtime;
     UUID caseId;
     UUID analysisSwarmId;
     UUID remediationSwarmId;
@@ -38,6 +41,15 @@ class TieredCoordinationIntegrationTest {
                 .weightedScoring(0.3, 0.6)
                 .consistencyChecker(new DomainConsistencyChecker())
                 .build();
+
+        runtime = (MultiSwarmTopology.MultiSwarmRuntime) topology.configure(
+                new TopologyContext(caseId,
+                        new TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                        io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                        new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                        io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                        io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
 
         registry.register(new SwarmDescriptor(analysisSwarmId, caseId, TopologyType.CENTRALISED,
                 Set.of("analysis", "pattern-detection"), Set.of("a1", "a2"), null));
@@ -121,8 +133,8 @@ class TieredCoordinationIntegrationTest {
 
         Thread.sleep(300);
 
-        assertThat(topology.currentBeliefs().isEmpty()).isFalse();
-        assertThat(topology.currentBeliefs().all().stream()
+        assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+        assertThat(runtime.currentBeliefs().all().stream()
                 .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue();
     }
 }

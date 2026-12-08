@@ -45,25 +45,19 @@ import java.util.function.Supplier;
 
 public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener, AutoCloseable {
 
-    private final           MultiSwarmRegistry                            registry;
-    private final           CoordinationBus<MultiSwarmSignal>             bus;
-    private final           ConcurrentHashMap<UUID, RelevanceScorer>      relevanceScorers     = new ConcurrentHashMap<>();
-    private final           ConcurrentHashMap<UUID, EscalationGate>       escalationGates      = new ConcurrentHashMap<>();
-    private final           Supplier<RelevanceScorer>                     scorerFactory;
-    private final           Supplier<EscalationGate>                      gateFactory;
-    private final           AtomicReference<BeliefSet<SwarmConclusion>>   beliefSet            = new AtomicReference<>(new BeliefSet<>());
-    private final           ConsistencyChecker<SwarmConclusion>           consistencyChecker;
-    private final @Nullable CrossSwarmConvergenceEvaluator                convergenceEvaluator;
-    private final           ConcurrentHashMap<UUID, SwarmProgress>        latestProgress       = new ConcurrentHashMap<>();
-    private final           ConcurrentHashMap<UUID, Set<String>>          resourceClaims       = new ConcurrentHashMap<>();
-    private final           ConcurrentLinkedQueue<CrossSwarmNotification> pendingNotifications = new ConcurrentLinkedQueue<>();
-    private final           ConcurrentHashMap<UUID, Set<String>>          completedDomains     = new ConcurrentHashMap<>();
-    private final           ConcurrentHashMap<UUID, Set<String>>          completedMembers     = new ConcurrentHashMap<>();
+    private final           MultiSwarmRegistry                       registry;
+    private final           CoordinationBus<MultiSwarmSignal>        bus;
+    private final           ConcurrentHashMap<UUID, RelevanceScorer> relevanceScorers = new ConcurrentHashMap<>();
+    private final           ConcurrentHashMap<UUID, EscalationGate>  escalationGates  = new ConcurrentHashMap<>();
+    private final           Supplier<RelevanceScorer>                scorerFactory;
+    private final           Supplier<EscalationGate>                 gateFactory;
+    private final           ConsistencyChecker<SwarmConclusion>      consistencyChecker;
+    private final @Nullable CrossSwarmConvergenceEvaluator           convergenceEvaluator;
+    private final @Nullable AgentProvider                            agentProvider;
+    private final           boolean                                  evictBeliefsOnCompletion;
+    private final @Nullable ConflictMediator                         conflictMediator;
 
-    private final @Nullable AgentProvider                          agentProvider;
-    private final           boolean                                evictBeliefsOnCompletion;
-    private final @Nullable ConflictMediator                       conflictMediator;
-    private final           ConcurrentLinkedQueue<ConflictContext> pendingConflicts = new ConcurrentLinkedQueue<>();
+    private final ConcurrentHashMap<UUID, MultiSwarmRuntime> activeRuntimes = new ConcurrentHashMap<>();
 
     MultiSwarmTopology(MultiSwarmRegistry registry,
                        Supplier<RelevanceScorer> scorerFactory,
@@ -83,7 +77,6 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         this.agentProvider            = agentProvider;
         this.evictBeliefsOnCompletion = evictBeliefsOnCompletion;
         this.conflictMediator         = conflictMediator;
-        bus.subscribe(s -> true, this::processSignal);
     }
 
     public static MultiSwarmTopologyBuilder builder() {
@@ -97,43 +90,9 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
     @Override
     public SwarmAwareRuntime configure(TopologyContext context) {
-        var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-MULTI_SWARM");
-        var coordinator = new DecisionLoopDescriptor(
-                "multi-swarm-coordinator",
-                ObservationStrategy.EVENT_DRIVEN,
-                DecisionScope.FULL_AUTONOMY,
-                CommunicationMode.BROADCAST,
-                BudgetPriority.RESERVED,
-                List.of("cross-swarm-signals", "conflict-state", "convergence-progress"));
-        if (conflictMediator instanceof BudgetGatedConflictMediator bgm) {
-            bgm.bindPool(pool);
-        }
-        var plan = new CoordinationPlan(List.of(coordinator), this::executeCoordination, pool);
-        return new MultiSwarmRuntime(plan, this);
-    }
-
-    private CompletionStage<CoordinationFeedback> executeCoordination(
-            String agentId, DecisionOutcome outcome, TopologyContext context) {
-        return CompletableFuture.completedFuture(
-                new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
-    }
-
-    void handleSwarmEvent(SwarmCoordinationEvent event) {
-        var descriptor = registry.get(event.swarmId());
-        if (descriptor == null) {return;}
-
-        if (event instanceof SwarmCoordinationEvent.MemberCompleted mc) {
-            completedMembers.computeIfAbsent(mc.swarmId(), k -> ConcurrentHashMap.newKeySet())
-                            .add(mc.agentId());
-            if (completedMembers.get(mc.swarmId()).containsAll(descriptor.agentIds())) {
-                bus.publish(new MultiSwarmSignal.Completion(mc.swarmId(), descriptor.capabilities(),
-                                                            System.currentTimeMillis(), "swarm", "all-members-completed"));
-            }
-            return;
-        }
-
-        var signal = toSignal(event, descriptor);
-        if (signal != null) {bus.publish(signal);}
+        var runtime = new MultiSwarmRuntime(this, context);
+        activeRuntimes.put(context.caseId(), runtime);
+        return runtime;
     }
 
     @Override
@@ -146,19 +105,9 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     public void onDeregistered(UUID swarmId) {
         relevanceScorers.remove(swarmId);
         escalationGates.remove(swarmId);
-        latestProgress.remove(swarmId);
-        resourceClaims.remove(swarmId);
-        completedDomains.remove(swarmId);
-        completedMembers.remove(swarmId);
-        beliefSet.updateAndGet(current -> {
-            var updated = current;
-            for (var belief : current.all()) {
-                if (belief.value().swarmId().equals(swarmId)) {
-                    updated = updated.contract(belief.key());
-                }
-            }
-            return updated;
-        });
+        for (var runtime : activeRuntimes.values()) {
+            runtime.onSwarmDeregistered(swarmId);
+        }
     }
 
     @Override
@@ -167,294 +116,77 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         escalationGates.computeIfPresent(swarmId, (k, old) -> gateFactory.get());
     }
 
-    private void processSignal(MultiSwarmSignal signal) {
-        switch (signal) {
-            case MultiSwarmSignal.Finding finding -> processL1Finding(finding);
-            case MultiSwarmSignal.Progress progress -> processL1Progress(progress);
-            case MultiSwarmSignal.Completion completion -> processCompletion(completion);
-            case MultiSwarmSignal.ResourceClaim claim -> processResourceClaim(claim);
-            case MultiSwarmSignal.Handoff handoff -> processHandoff(handoff);
-        }
-    }
+    MultiSwarmRegistry registry()                                   {return registry;}
 
-    private void processResourceClaim(MultiSwarmSignal.ResourceClaim claim) {
-        resourceClaims.put(claim.sourceSwarmId(), Set.copyOf(claim.agentIds()));
+    public CoordinationBus<MultiSwarmSignal> signalBus()            {return bus;}
 
-        if (conflictMediator != null) {
-            for (var entry : resourceClaims.entrySet()) {
-                if (entry.getKey().equals(claim.sourceSwarmId())) {continue;}
-                if (!Collections.disjoint(entry.getValue(), claim.agentIds())) {
-                    var notification = new CrossSwarmNotification(
-                            claim.sourceSwarmId(), entry.getKey(),
-                            NotificationType.RESOURCE_CONTENTION, claim, 0.8);
-                    pendingNotifications.add(notification);
-                    pendingConflicts.add(buildConflictContext(notification, List.of()));
-                }
-            }
-        }
-    }
+    public boolean hasScorer(UUID swarmId)                          {return relevanceScorers.containsKey(swarmId);}
 
-    private void processCompletion(MultiSwarmSignal.Completion completion) {
-        completedDomains.computeIfAbsent(completion.sourceSwarmId(),
-                                         k -> ConcurrentHashMap.newKeySet()).add(completion.domain());
+    public @Nullable RelevanceScorer getScorer(UUID swarmId)        {return relevanceScorers.get(swarmId);}
 
-        if (evictBeliefsOnCompletion) {
-            String beliefKeyPrefix = completion.sourceSwarmId() + ":" + completion.domain();
-            beliefSet.updateAndGet(current -> {
-                var updated = current;
-                for (var belief : current.all()) {
-                    if (belief.key().equals(beliefKeyPrefix)) {
-                        updated = updated.contract(belief.key());
-                    }
-                }
-                return updated;
-            });
-        }
-    }
+    Map<UUID, RelevanceScorer> relevanceScorers()                   {return Collections.unmodifiableMap(relevanceScorers);}
 
-    private void processHandoff(MultiSwarmSignal.Handoff handoff) {
-        UUID   bestTarget  = null;
-        double bestOverlap = 0.0;
+    Map<UUID, EscalationGate> escalationGates()                     {return Collections.unmodifiableMap(escalationGates);}
 
-        for (UUID swarmId : relevanceScorers.keySet()) {
-            if (swarmId.equals(handoff.sourceSwarmId())) {continue;}
+    ConsistencyChecker<SwarmConclusion> consistencyChecker()        {return consistencyChecker;}
 
-            var descriptor = registry.get(swarmId);
-            if (descriptor == null) {continue;}
+    @Nullable CrossSwarmConvergenceEvaluator convergenceEvaluator() {return convergenceEvaluator;}
 
-            double overlap = computeCapabilityOverlap(
-                    handoff.requiredCapabilities(), descriptor.capabilities());
-            if (overlap > bestOverlap) {
-                bestOverlap = overlap;
-                bestTarget  = swarmId;
-            }
-        }
+    boolean evictBeliefsOnCompletion()                              {return evictBeliefsOnCompletion;}
 
-        if (bestTarget != null) {
-            pendingNotifications.add(new CrossSwarmNotification(
-                    handoff.sourceSwarmId(), bestTarget,
-                    NotificationType.HANDOFF, handoff, bestOverlap));
-        }
-    }
-
-    private void processL1Finding(MultiSwarmSignal.Finding finding) {
-        for (var entry : relevanceScorers.entrySet()) {
-            UUID targetSwarmId = entry.getKey();
-            if (targetSwarmId.equals(finding.sourceSwarmId())) {continue;}
-
-            var scorer           = entry.getValue();
-            var targetDescriptor = registry.get(targetSwarmId);
-            if (targetDescriptor == null) {continue;}
-
-            double capabilityOverlap = computeCapabilityOverlap(finding.domainTags(), targetDescriptor.capabilities());
-            double domainMatch       = finding.domainTags().stream().anyMatch(targetDescriptor.capabilities()::contains) ? 0.8 : 0.2;
-
-            if (scorer.isRelevant(capabilityOverlap, domainMatch, finding.confidence(), 0.0)) {
-                processL2Finding(finding);
-            }
-        }
-    }
-
-    private void processL2Finding(Finding finding) {
-        var conclusion = new SwarmConclusion(
-                finding.sourceSwarmId(), finding.domain(), finding.conclusion(), finding.confidence());
-        var beliefKey = finding.sourceSwarmId() + ":" + finding.domain();
-        var newBelief = Belief.of(beliefKey, conclusion, (int) (finding.confidence() * 100));
-
-        BeliefSet<SwarmConclusion>    before, after;
-        List<Belief<SwarmConclusion>> contracted;
-        do {
-            before = beliefSet.get();
-            after  = before.revise(newBelief, consistencyChecker);
-            var revised = after;
-            contracted = before.all().stream()
-                               .filter(b -> !revised.contains(b.key()))
-                               .toList();
-        } while (!beliefSet.compareAndSet(before, after));
-
-        if (!contracted.isEmpty()) {
-            for (var contractedBelief : contracted) {
-                UUID beliefOwnerSwarmId = contractedBelief.value().swarmId();
-                var notification = new CrossSwarmNotification(
-                        finding.sourceSwarmId(), beliefOwnerSwarmId,
-                        NotificationType.CONFLICT, finding, finding.confidence());
-                pendingNotifications.add(notification);
-
-                if (conflictMediator != null) {
-                    pendingConflicts.add(buildConflictContext(notification, List.of(contractedBelief)));
-                }
-            }
-        }
-    }
-
-    private void processL1Progress(MultiSwarmSignal.Progress progress) {
-        latestProgress.put(progress.sourceSwarmId(), progress.progress());
-
-        if (convergenceEvaluator != null && latestProgress.size() > 1) {
-            convergenceEvaluator.evaluate(Map.copyOf(latestProgress));
-        }
-
-        if (completedDomains.containsKey(progress.sourceSwarmId())) {
-            return;
-        }
-
-        UUID progressSwarmId = progress.sourceSwarmId();
-        for (var entry : escalationGates.entrySet()) {
-            UUID swarmId = entry.getKey();
-            if (swarmId.equals(progressSwarmId)) {continue;}
-
-            var gate = entry.getValue();
-            long perSwarmCount = pendingNotifications.stream()
-                                                     .filter(n -> n.targetSwarmId().equals(swarmId))
-                                                     .count();
-            double conflictLevel = perSwarmCount == 0 ? 0.0 :
-                                   (double) perSwarmCount / Math.max(relevanceScorers.size(), 1);
-            double resourceContention = computeResourceContention(progressSwarmId, swarmId);
-            double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
-
-            if (gate.shouldEscalate(conflictLevel, resourceContention, dependencyStrength)) {
-                var notification = new CrossSwarmNotification(
-                        progressSwarmId, swarmId,
-                        NotificationType.DEPENDENCY, progress, 0.5);
-                pendingNotifications.add(notification);
-            }
-        }
-    }
-
-    private static double computeCapabilityOverlap(Set<String> a, Set<String> b) {
-        if (a.isEmpty() || b.isEmpty()) {return 0.0;}
-        long intersection = a.stream().filter(b::contains).count();
-        long union        = a.size() + b.size() - intersection;
-        return union == 0 ? 0.0 : (double) intersection / union;
-    }
-
-    private double computeDependencyStrength(UUID sourceSwarmId, UUID targetSwarmId) {
-        var sourceDesc = registry.get(sourceSwarmId);
-        var targetDesc = registry.get(targetSwarmId);
-        if (sourceDesc == null || targetDesc == null) {return 0.0;}
-        return computeCapabilityOverlap(sourceDesc.capabilities(), targetDesc.capabilities());
-    }
-
-    private double computeResourceContention(UUID sourceSwarmId, UUID targetSwarmId) {
-        var sourceClaims = resourceClaims.get(sourceSwarmId);
-        var targetClaims = resourceClaims.get(targetSwarmId);
-        if (sourceClaims == null || targetClaims == null) {return 0.0;}
-        if (sourceClaims.isEmpty() || targetClaims.isEmpty()) {return 0.0;}
-        long intersection = sourceClaims.stream().filter(targetClaims::contains).count();
-        long union        = sourceClaims.size() + targetClaims.size() - intersection;
-        return union == 0 ? 0.0 : (double) intersection / union;
-    }
-
-    public boolean hasScorer(UUID swarmId) {
-        return relevanceScorers.containsKey(swarmId);
-    }
-
-    public @Nullable RelevanceScorer getScorer(UUID swarmId) {
-        return relevanceScorers.get(swarmId);
-    }
-
-    public CoordinationBus<MultiSwarmSignal> signalBus() {
-        return bus;
-    }
-
-    public BeliefSet<SwarmConclusion> currentBeliefs() {
-        return beliefSet.get();
-    }
-
-    public Set<String> completedDomains(UUID swarmId) {
-        var domains = completedDomains.get(swarmId);
-        return domains == null ? Set.of() : Set.copyOf(domains);
-    }
-
-    public boolean isAllComplete() {
-        if (relevanceScorers.isEmpty()) {return false;}
-        for (UUID swarmId : relevanceScorers.keySet()) {
-            var descriptor = registry.get(swarmId);
-            if (descriptor == null) {return false;}
-            var members = completedMembers.get(swarmId);
-            if (members == null || !members.containsAll(descriptor.agentIds())) {return false;}
-        }
-        return true;
-    }
-
-    public List<MediationResult> resolveConflicts() {
-        if (conflictMediator == null) {return List.of();}
-
-        var             results = new ArrayList<MediationResult>();
-        ConflictContext ctx;
-        while ((ctx = pendingConflicts.poll()) != null) {
-            var result = conflictMediator.mediate(ctx);
-            applyResult(result);
-            results.add(result);
-        }
-        return List.copyOf(results);
-    }
-
-    private void applyResult(MediationResult result) {
-        if (result instanceof MediationResult.Resolved resolved && resolved.updatedBelief() != null) {
-            beliefSet.updateAndGet(current -> current.expand(resolved.updatedBelief()));
-        }
-    }
-
-    private ConflictContext buildConflictContext(CrossSwarmNotification notification,
-                                                 List<Belief<SwarmConclusion>> contracted) {
-        var descriptors = new HashMap<UUID, SwarmDescriptor>();
-        var sourceDesc  = registry.get(notification.sourceSwarmId());
-        var targetDesc  = registry.get(notification.targetSwarmId());
-        if (sourceDesc != null) {descriptors.put(notification.sourceSwarmId(), sourceDesc);}
-        if (targetDesc != null) {descriptors.put(notification.targetSwarmId(), targetDesc);}
-
-        return new ConflictContext(
-                notification, beliefSet.get(), contracted,
-                Map.copyOf(latestProgress), Map.copyOf(resourceClaims),
-                Map.copyOf(descriptors));
-    }
-
-    public List<CrossSwarmNotification> drainNotifications() {
-        var                    drained = new ArrayList<CrossSwarmNotification>();
-        CrossSwarmNotification notification;
-        while ((notification = pendingNotifications.poll()) != null) {
-            drained.add(notification);
-        }
-        return List.copyOf(drained);
-    }
+    @Nullable ConflictMediator conflictMediator()                   {return conflictMediator;}
 
     @Override
     public void close() {
+        for (var runtime : activeRuntimes.values()) {
+            runtime.close();
+        }
+        activeRuntimes.clear();
         bus.close();
-    }
-
-    private static @Nullable MultiSwarmSignal toSignal(SwarmCoordinationEvent event, SwarmDescriptor descriptor) {
-        return switch (event) {
-            case SwarmCoordinationEvent.ProgressUpdated e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
-                                                                                           System.currentTimeMillis(), e.progress());
-            case SwarmCoordinationEvent.SwarmInitialised e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
-                                                                                            System.currentTimeMillis(), e.progress());
-            case SwarmCoordinationEvent.RoleChanged e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
-                                                                                       System.currentTimeMillis(), e.progress());
-            case SwarmCoordinationEvent.TeamChanged e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
-                                                                                       System.currentTimeMillis(), e.progress());
-            case SwarmCoordinationEvent.MemberCompleted e -> null;
-            case SwarmCoordinationEvent.ProvisioningChanged e -> null;
-        };
     }
 
     public static class MultiSwarmRuntime implements SwarmAwareRuntime {
 
-        private final CoordinationPlan   plan;
-        private final MultiSwarmTopology topology;
+        private final    MultiSwarmTopology topology;
+        private final    UUID               caseId;
+        private final    CoordinationPlan   plan;
+        private volatile boolean            closed;
 
-        MultiSwarmRuntime(CoordinationPlan plan, MultiSwarmTopology topology) {
-            this.plan     = plan;
+        private final AtomicReference<BeliefSet<SwarmConclusion>>   beliefSet            = new AtomicReference<>(new BeliefSet<>());
+        private final ConcurrentHashMap<UUID, SwarmProgress>        latestProgress       = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<UUID, Set<String>>          resourceClaims       = new ConcurrentHashMap<>();
+        private final ConcurrentLinkedQueue<CrossSwarmNotification> pendingNotifications = new ConcurrentLinkedQueue<>();
+        private final ConcurrentHashMap<UUID, Set<String>>          completedDomains     = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<UUID, Set<String>>          completedMembers     = new ConcurrentHashMap<>();
+        private final ConcurrentLinkedQueue<ConflictContext>        pendingConflicts     = new ConcurrentLinkedQueue<>();
+
+        MultiSwarmRuntime(MultiSwarmTopology topology, TopologyContext context) {
             this.topology = topology;
+            this.caseId   = context.caseId();
+
+            var pool = new AutonomyBudgetPool(context.budgetPolicy(), context.caseId() + "-MULTI_SWARM");
+            var coordinator = new DecisionLoopDescriptor(
+                    "multi-swarm-coordinator",
+                    ObservationStrategy.EVENT_DRIVEN,
+                    DecisionScope.FULL_AUTONOMY,
+                    CommunicationMode.BROADCAST,
+                    BudgetPriority.RESERVED,
+                    List.of("cross-swarm-signals", "conflict-state", "convergence-progress"));
+            if (topology.conflictMediator() instanceof BudgetGatedConflictMediator bgm) {
+                bgm.bindPool(pool);
+            }
+            this.plan = new CoordinationPlan(List.of(coordinator), this::executeCoordination, pool);
+            topology.signalBus().subscribe(s -> true, this::processSignal);
         }
+
+        public UUID caseId() {return caseId;}
 
         @Override
         public CoordinationPlan plan() {return plan;}
 
         @Override
         public void onSwarmEvent(SwarmCoordinationEvent event) {
-            topology.handleSwarmEvent(event);
+            handleSwarmEvent(event);
         }
 
         @Override
@@ -462,5 +194,312 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
         @Override
         public void onDegradation(DegradedEvent event) {}
+
+        @Override
+        public void close() {
+            closed = true;
+            topology.activeRuntimes.remove(caseId);
+        }
+
+        void handleSwarmEvent(SwarmCoordinationEvent event) {
+            var descriptor = topology.registry().get(event.swarmId());
+            if (descriptor == null) {return;}
+            if (!descriptor.caseId().equals(caseId)) {return;}
+
+            if (event instanceof SwarmCoordinationEvent.MemberCompleted mc) {
+                completedMembers.computeIfAbsent(mc.swarmId(), k -> ConcurrentHashMap.newKeySet())
+                                .add(mc.agentId());
+                if (completedMembers.get(mc.swarmId()).containsAll(descriptor.agentIds())) {
+                    topology.signalBus().publish(new MultiSwarmSignal.Completion(mc.swarmId(), descriptor.capabilities(),
+                                                                                 System.currentTimeMillis(), "swarm", "all-members-completed"));
+                }
+                return;
+            }
+
+            var signal = toSignal(event, descriptor);
+            if (signal != null) {topology.signalBus().publish(signal);}
+        }
+
+        private void processSignal(MultiSwarmSignal signal) {
+            if (closed) {return;}
+            var descriptor = topology.registry().get(signal.sourceSwarmId());
+            if (descriptor == null || !descriptor.caseId().equals(caseId)) {return;}
+
+            switch (signal) {
+                case MultiSwarmSignal.Finding finding -> processL1Finding(finding);
+                case MultiSwarmSignal.Progress progress -> processL1Progress(progress);
+                case MultiSwarmSignal.Completion completion -> processCompletion(completion);
+                case MultiSwarmSignal.ResourceClaim claim -> processResourceClaim(claim);
+                case MultiSwarmSignal.Handoff handoff -> processHandoff(handoff);
+            }
+        }
+
+        private void processResourceClaim(MultiSwarmSignal.ResourceClaim claim) {
+            resourceClaims.put(claim.sourceSwarmId(), Set.copyOf(claim.agentIds()));
+
+            if (topology.conflictMediator() != null) {
+                for (var entry : resourceClaims.entrySet()) {
+                    if (entry.getKey().equals(claim.sourceSwarmId())) {continue;}
+                    if (!Collections.disjoint(entry.getValue(), claim.agentIds())) {
+                        var notification = new CrossSwarmNotification(
+                                claim.sourceSwarmId(), entry.getKey(),
+                                NotificationType.RESOURCE_CONTENTION, claim, 0.8);
+                        pendingNotifications.add(notification);
+                        pendingConflicts.add(buildConflictContext(notification, List.of()));
+                    }
+                }
+            }
+        }
+
+        private void processCompletion(MultiSwarmSignal.Completion completion) {
+            completedDomains.computeIfAbsent(completion.sourceSwarmId(),
+                                             k -> ConcurrentHashMap.newKeySet()).add(completion.domain());
+
+            if (topology.evictBeliefsOnCompletion()) {
+                String beliefKeyPrefix = completion.sourceSwarmId() + ":" + completion.domain();
+                beliefSet.updateAndGet(current -> {
+                    var updated = current;
+                    for (var belief : current.all()) {
+                        if (belief.key().equals(beliefKeyPrefix)) {
+                            updated = updated.contract(belief.key());
+                        }
+                    }
+                    return updated;
+                });
+            }
+        }
+
+        private void processHandoff(MultiSwarmSignal.Handoff handoff) {
+            UUID   bestTarget  = null;
+            double bestOverlap = 0.0;
+
+            for (UUID swarmId : topology.relevanceScorers().keySet()) {
+                if (swarmId.equals(handoff.sourceSwarmId())) {continue;}
+
+                var descriptor = topology.registry().get(swarmId);
+                if (descriptor == null) {continue;}
+
+                double overlap = computeCapabilityOverlap(
+                        handoff.requiredCapabilities(), descriptor.capabilities());
+                if (overlap > bestOverlap) {
+                    bestOverlap = overlap;
+                    bestTarget  = swarmId;
+                }
+            }
+
+            if (bestTarget != null) {
+                pendingNotifications.add(new CrossSwarmNotification(
+                        handoff.sourceSwarmId(), bestTarget,
+                        NotificationType.HANDOFF, handoff, bestOverlap));
+            }
+        }
+
+        private void processL1Finding(MultiSwarmSignal.Finding finding) {
+            for (var entry : topology.relevanceScorers().entrySet()) {
+                UUID targetSwarmId = entry.getKey();
+                if (targetSwarmId.equals(finding.sourceSwarmId())) {continue;}
+
+                var scorer           = entry.getValue();
+                var targetDescriptor = topology.registry().get(targetSwarmId);
+                if (targetDescriptor == null) {continue;}
+
+                double capabilityOverlap = computeCapabilityOverlap(finding.domainTags(), targetDescriptor.capabilities());
+                double domainMatch       = finding.domainTags().stream().anyMatch(targetDescriptor.capabilities()::contains) ? 0.8 : 0.2;
+
+                if (scorer.isRelevant(capabilityOverlap, domainMatch, finding.confidence(), 0.0)) {
+                    processL2Finding(finding);
+                }
+            }
+        }
+
+        private void processL2Finding(Finding finding) {
+            var conclusion = new SwarmConclusion(
+                    finding.sourceSwarmId(), finding.domain(), finding.conclusion(), finding.confidence());
+            var beliefKey = finding.sourceSwarmId() + ":" + finding.domain();
+            var newBelief = Belief.of(beliefKey, conclusion, (int) (finding.confidence() * 100));
+
+            BeliefSet<SwarmConclusion>    before, after;
+            List<Belief<SwarmConclusion>> contracted;
+            do {
+                before = beliefSet.get();
+                after  = before.revise(newBelief, topology.consistencyChecker());
+                var revised = after;
+                contracted = before.all().stream()
+                                   .filter(b -> !revised.contains(b.key()))
+                                   .toList();
+            } while (!beliefSet.compareAndSet(before, after));
+
+            if (!contracted.isEmpty()) {
+                for (var contractedBelief : contracted) {
+                    UUID beliefOwnerSwarmId = contractedBelief.value().swarmId();
+                    var notification = new CrossSwarmNotification(
+                            finding.sourceSwarmId(), beliefOwnerSwarmId,
+                            NotificationType.CONFLICT, finding, finding.confidence());
+                    pendingNotifications.add(notification);
+
+                    if (topology.conflictMediator() != null) {
+                        pendingConflicts.add(buildConflictContext(notification, List.of(contractedBelief)));
+                    }
+                }
+            }
+        }
+
+        private void processL1Progress(MultiSwarmSignal.Progress progress) {
+            latestProgress.put(progress.sourceSwarmId(), progress.progress());
+
+            if (topology.convergenceEvaluator() != null && latestProgress.size() > 1) {
+                topology.convergenceEvaluator().evaluate(Map.copyOf(latestProgress));
+            }
+
+            if (completedDomains.containsKey(progress.sourceSwarmId())) {
+                return;
+            }
+
+            UUID progressSwarmId = progress.sourceSwarmId();
+            for (var entry : topology.escalationGates().entrySet()) {
+                UUID swarmId = entry.getKey();
+                if (swarmId.equals(progressSwarmId)) {continue;}
+
+                var gate = entry.getValue();
+                long perSwarmCount = pendingNotifications.stream()
+                                                         .filter(n -> n.targetSwarmId().equals(swarmId))
+                                                         .count();
+                double conflictLevel = perSwarmCount == 0 ? 0.0 :
+                                       (double) perSwarmCount / Math.max(topology.relevanceScorers().size(), 1);
+                double resourceContention = computeResourceContention(progressSwarmId, swarmId);
+                double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
+
+                if (gate.shouldEscalate(conflictLevel, resourceContention, dependencyStrength)) {
+                    var notification = new CrossSwarmNotification(
+                            progressSwarmId, swarmId,
+                            NotificationType.DEPENDENCY, progress, 0.5);
+                    pendingNotifications.add(notification);
+                }
+            }
+        }
+
+        public BeliefSet<SwarmConclusion> currentBeliefs() {
+            return beliefSet.get();
+        }
+
+        public Set<String> completedDomains(UUID swarmId) {
+            var domains = completedDomains.get(swarmId);
+            return domains == null ? Set.of() : Set.copyOf(domains);
+        }
+
+        public boolean isAllComplete() {
+            boolean hasSwarms = false;
+            for (UUID swarmId : topology.relevanceScorers().keySet()) {
+                var descriptor = topology.registry().get(swarmId);
+                if (descriptor == null || !descriptor.caseId().equals(caseId)) {continue;}
+                hasSwarms = true;
+                var members = completedMembers.get(swarmId);
+                if (members == null || !members.containsAll(descriptor.agentIds())) {return false;}
+            }
+            return hasSwarms;
+        }
+
+        public List<MediationResult> resolveConflicts() {
+            if (topology.conflictMediator() == null) {return List.of();}
+
+            var             results = new ArrayList<MediationResult>();
+            ConflictContext ctx;
+            while ((ctx = pendingConflicts.poll()) != null) {
+                var result = topology.conflictMediator().mediate(ctx);
+                applyResult(result);
+                results.add(result);
+            }
+            return List.copyOf(results);
+        }
+
+        private void applyResult(MediationResult result) {
+            if (result instanceof MediationResult.Resolved resolved && resolved.updatedBelief() != null) {
+                beliefSet.updateAndGet(current -> current.expand(resolved.updatedBelief()));
+            }
+        }
+
+        public List<CrossSwarmNotification> drainNotifications() {
+            var                    drained = new ArrayList<CrossSwarmNotification>();
+            CrossSwarmNotification notification;
+            while ((notification = pendingNotifications.poll()) != null) {
+                drained.add(notification);
+            }
+            return List.copyOf(drained);
+        }
+
+        void onSwarmDeregistered(UUID swarmId) {
+            latestProgress.remove(swarmId);
+            resourceClaims.remove(swarmId);
+            completedDomains.remove(swarmId);
+            completedMembers.remove(swarmId);
+            beliefSet.updateAndGet(current -> {
+                var updated = current;
+                for (var belief : current.all()) {
+                    if (belief.value().swarmId().equals(swarmId)) {
+                        updated = updated.contract(belief.key());
+                    }
+                }
+                return updated;
+            });
+        }
+
+        private CompletionStage<CoordinationFeedback> executeCoordination(
+                String agentId, DecisionOutcome outcome, TopologyContext context) {
+            return CompletableFuture.completedFuture(
+                    new CoordinationFeedback(agentId, outcome, FeedbackSignal.SUCCESS));
+        }
+
+        private ConflictContext buildConflictContext(CrossSwarmNotification notification,
+                                                     List<Belief<SwarmConclusion>> contracted) {
+            var descriptors = new HashMap<UUID, SwarmDescriptor>();
+            var sourceDesc  = topology.registry().get(notification.sourceSwarmId());
+            var targetDesc  = topology.registry().get(notification.targetSwarmId());
+            if (sourceDesc != null) {descriptors.put(notification.sourceSwarmId(), sourceDesc);}
+            if (targetDesc != null) {descriptors.put(notification.targetSwarmId(), targetDesc);}
+
+            return new ConflictContext(
+                    notification, beliefSet.get(), contracted,
+                    Map.copyOf(latestProgress), Map.copyOf(resourceClaims),
+                    Map.copyOf(descriptors));
+        }
+
+        private double computeDependencyStrength(UUID sourceSwarmId, UUID targetSwarmId) {
+            var sourceDesc = topology.registry().get(sourceSwarmId);
+            var targetDesc = topology.registry().get(targetSwarmId);
+            if (sourceDesc == null || targetDesc == null) {return 0.0;}
+            return computeCapabilityOverlap(sourceDesc.capabilities(), targetDesc.capabilities());
+        }
+
+        private double computeResourceContention(UUID sourceSwarmId, UUID targetSwarmId) {
+            var sourceClaims = resourceClaims.get(sourceSwarmId);
+            var targetClaims = resourceClaims.get(targetSwarmId);
+            if (sourceClaims == null || targetClaims == null) {return 0.0;}
+            if (sourceClaims.isEmpty() || targetClaims.isEmpty()) {return 0.0;}
+            long intersection = sourceClaims.stream().filter(targetClaims::contains).count();
+            long union        = sourceClaims.size() + targetClaims.size() - intersection;
+            return union == 0 ? 0.0 : (double) intersection / union;
+        }
+
+        private static double computeCapabilityOverlap(Set<String> a, Set<String> b) {
+            if (a.isEmpty() || b.isEmpty()) {return 0.0;}
+            long intersection = a.stream().filter(b::contains).count();
+            long union        = a.size() + b.size() - intersection;
+            return union == 0 ? 0.0 : (double) intersection / union;
+        }
+
+        private static @Nullable MultiSwarmSignal toSignal(SwarmCoordinationEvent event, SwarmDescriptor descriptor) {
+            return switch (event) {
+                case SwarmCoordinationEvent.ProgressUpdated e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
+                                                                                               System.currentTimeMillis(), e.progress());
+                case SwarmCoordinationEvent.SwarmInitialised e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
+                                                                                                System.currentTimeMillis(), e.progress());
+                case SwarmCoordinationEvent.RoleChanged e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
+                                                                                           System.currentTimeMillis(), e.progress());
+                case SwarmCoordinationEvent.TeamChanged e -> new MultiSwarmSignal.Progress(e.swarmId(), descriptor.capabilities(),
+                                                                                           System.currentTimeMillis(), e.progress());
+                case SwarmCoordinationEvent.MemberCompleted e -> null;
+                case SwarmCoordinationEvent.ProvisioningChanged e -> null;
+            };
+        }
     }
 }

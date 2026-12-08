@@ -2,7 +2,9 @@ package io.casehub.agency.orchestration.multiswarm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.casehub.agency.orchestration.topology.TopologyContext;
 import io.casehub.api.model.coordination.SwarmDescriptor;
+import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
 
@@ -21,6 +23,7 @@ class BjtPipelineIntegrationTest {
 
     TestMultiSwarmRegistry registry;
     MultiSwarmTopology topology;
+    MultiSwarmTopology.MultiSwarmRuntime runtime;
     UUID caseId;
     UUID analysisSwarmId;
     UUID remediationSwarmId;
@@ -39,6 +42,15 @@ class BjtPipelineIntegrationTest {
                 .weightedScoring(0.3, 0.7)
                 .consistencyChecker(new DomainConsistencyChecker())
                 .build();
+
+        runtime = (MultiSwarmTopology.MultiSwarmRuntime) topology.configure(
+                new TopologyContext(caseId,
+                        new TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                        io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                        new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                        io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                        io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
 
         registry.register(new SwarmDescriptor(analysisSwarmId, caseId, TopologyType.CENTRALISED,
                 Set.of("analysis", "pattern-detection"), Set.of("a1", "a2"), null));
@@ -59,7 +71,7 @@ class BjtPipelineIntegrationTest {
 
             Thread.sleep(500);
 
-            assertThat(topology.currentBeliefs().isEmpty())
+            assertThat(runtime.currentBeliefs().isEmpty())
                     .as("Finding from analysis swarm (overlapping caps with remediation) should reach beliefs")
                     .isFalse();
         }
@@ -72,7 +84,7 @@ class BjtPipelineIntegrationTest {
 
             Thread.sleep(500);
 
-            boolean hasInvoicingBelief = topology.currentBeliefs().all().stream()
+            boolean hasInvoicingBelief = runtime.currentBeliefs().all().stream()
                     .anyMatch(b -> b.value().domain().equals("invoicing"));
             assertThat(hasInvoicingBelief)
                     .as("Billing signal should not create beliefs in analysis/remediation context")
@@ -112,10 +124,10 @@ class BjtPipelineIntegrationTest {
                     "system-health", "node-7:degraded", 0.85, Map.of()));
             Thread.sleep(300);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             boolean hasConflict = notifications.stream()
                     .anyMatch(n -> n.type() == NotificationType.CONFLICT);
-            assertThat(hasConflict || !topology.currentBeliefs().isEmpty())
+            assertThat(hasConflict || !runtime.currentBeliefs().isEmpty())
                     .as("Contradictory findings should either produce notifications or be resolved via belief revision")
                     .isTrue();
         }
@@ -132,7 +144,7 @@ class BjtPipelineIntegrationTest {
                     "network", "link-3:active", 0.8, Map.of()));
             Thread.sleep(300);
 
-            var notifications = topology.drainNotifications();
+            var notifications = runtime.drainNotifications();
             long conflictCount = notifications.stream()
                     .filter(n -> n.type() == NotificationType.CONFLICT)
                     .count();
@@ -183,11 +195,11 @@ class BjtPipelineIntegrationTest {
                     "system-health", "node-7:degraded", 0.9, Map.of()));
             Thread.sleep(500);
 
-            int beforeSize = topology.currentBeliefs().size();
+            int beforeSize = runtime.currentBeliefs().size();
             registry.deregister(analysisSwarmId);
             Thread.sleep(100);
 
-            assertThat(topology.currentBeliefs().size())
+            assertThat(runtime.currentBeliefs().size())
                     .as("Deregistering swarm should contract its beliefs")
                     .isLessThanOrEqualTo(beforeSize);
         }
