@@ -15,6 +15,8 @@ import java.util.UUID;
 
 import static io.casehub.agency.communication.dispatch.TestMessages.received;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ChannelEventAdapterTest {
 
@@ -153,12 +155,12 @@ class ChannelEventAdapterTest {
         List<LevelEvent<String>> received = new ArrayList<>();
         bus.subscribe(s -> true, received::add);
 
-        var mockEvent = org.mockito.Mockito.mock(MessageReceivedEvent.class);
-        org.mockito.Mockito.when(mockEvent.content()).thenReturn("hello");
-        org.mockito.Mockito.when(mockEvent.occurredAt()).thenReturn(null);
-        org.mockito.Mockito.when(mockEvent.tenancyId()).thenReturn("tenant-1");
-        org.mockito.Mockito.when(mockEvent.channelName()).thenReturn("test-channel");
-        org.mockito.Mockito.when(mockEvent.messageType()).thenReturn(MessageType.STATUS);
+        var mockEvent = mock(MessageReceivedEvent.class);
+        when(mockEvent.content()).thenReturn("hello");
+        when(mockEvent.occurredAt()).thenReturn(null);
+        when(mockEvent.tenancyId()).thenReturn("tenant-1");
+        when(mockEvent.channelName()).thenReturn("test-channel");
+        when(mockEvent.messageType()).thenReturn(MessageType.STATUS);
 
         long before = System.currentTimeMillis();
         adapter.onMessage(mockEvent);

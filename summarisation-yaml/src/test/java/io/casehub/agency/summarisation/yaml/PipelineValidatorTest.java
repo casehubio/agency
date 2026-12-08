@@ -128,7 +128,9 @@ class PipelineValidatorTest {
                                                                      summariser("pass-through"), null, List.of())),
                                          null);
         var errors = new PipelineValidator().validate(def, registry);
-        assertThat(errors).anyMatch(e -> e.message().contains("keyExpression"));
+        assertThat(errors).anyMatch(e ->
+                e.level() == PipelineValidator.ValidationError.Level.ERROR
+                        && e.message().contains("keyExpression"));
     }
 
     @Test
@@ -140,7 +142,9 @@ class PipelineValidatorTest {
                                                                      summariser("pass-through"), null, List.of())),
                                          null);
         var errors = new PipelineValidator().validate(def, registry);
-        assertThat(errors).anyMatch(e -> e.message().contains("keyExpression"));
+        assertThat(errors).anyMatch(e ->
+                e.level() == PipelineValidator.ValidationError.Level.ERROR
+                        && e.message().contains("keyExpression"));
     }
 
     @Test
@@ -152,7 +156,9 @@ class PipelineValidatorTest {
                                                                      summariser("pass-through"), null, List.of())),
                                          null);
         var errors = new PipelineValidator().validate(def, registry);
-        assertThat(errors).anyMatch(e -> e.message().contains("completionExpression"));
+        assertThat(errors).anyMatch(e ->
+                e.level() == PipelineValidator.ValidationError.Level.ERROR
+                        && e.message().contains("completionExpression"));
     }
 
     @Test
