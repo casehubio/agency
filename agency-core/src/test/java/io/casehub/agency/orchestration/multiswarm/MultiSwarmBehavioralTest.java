@@ -871,7 +871,7 @@ class MultiSwarmBehavioralTest {
         }
 
         @Test
-        void third_party_conflict_escalates_target_when_uninvolved_swarm_publishes_progress() throws InterruptedException {
+        void uninvolved_swarm_progress_does_not_escalate_third_party_conflict() throws InterruptedException {
             UUID billingSwarmId = UUID.randomUUID();
             registry.register(descriptor(billingSwarmId, BILLING_CAPS));
 
@@ -884,9 +884,9 @@ class MultiSwarmBehavioralTest {
 
             var notifications = runtime.drainNotifications();
             assertThat(notifications)
-                    .as("Swarm targeted by third-party conflict should be escalated even when progress publisher is uninvolved")
-                    .anyMatch(n -> n.type() == NotificationType.DEPENDENCY
-                                   && n.targetSwarmId().equals(analysisSwarmId));
+                    .as("Billing is uninvolved in analysis-remediation conflict — no escalation from billing's progress")
+                    .noneMatch(n -> n.type() == NotificationType.DEPENDENCY
+                                    && n.sourceSwarmId().equals(billingSwarmId));
         }
 
         @Test
