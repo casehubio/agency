@@ -82,11 +82,10 @@ class MultiSwarmBehavioralTest {
 
     void publishAndAwait(MultiSwarmTopology topology, MultiSwarmSignal signal) throws InterruptedException {
         var latch = new CountDownLatch(1);
-        Consumer<MultiSwarmSignal> callback = s -> latch.countDown();
-        topology.signalBus().subscribe(s -> true, callback);
+        var subscription = topology.signalBus().subscribe(s -> true, s -> latch.countDown());
         topology.signalBus().publish(signal);
         assertThat(latch.await(2, TimeUnit.SECONDS)).as("Signal delivery timed out").isTrue();
-        topology.signalBus().unsubscribe(callback);
+        subscription.cancel();
         Thread.sleep(500);
     }
 

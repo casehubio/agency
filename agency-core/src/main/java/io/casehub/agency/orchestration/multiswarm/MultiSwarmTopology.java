@@ -147,10 +147,11 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
     public static class MultiSwarmRuntime implements SwarmAwareRuntime {
 
-        private final    MultiSwarmTopology topology;
-        private final    UUID               caseId;
-        private final    CoordinationPlan   plan;
-        private volatile boolean            closed;
+        private final    MultiSwarmTopology                 topology;
+        private final    UUID                               caseId;
+        private final    CoordinationPlan                   plan;
+        private final    CoordinationBus.Subscription       busSubscription;
+        private volatile boolean                            closed;
 
         private final AtomicReference<BeliefSet<SwarmConclusion>>   beliefSet            = new AtomicReference<>(new BeliefSet<>());
         private final ConcurrentHashMap<UUID, SwarmProgress>        latestProgress       = new ConcurrentHashMap<>();
@@ -176,7 +177,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                 bgm.bindPool(pool);
             }
             this.plan = new CoordinationPlan(List.of(coordinator), this::executeCoordination, pool);
-            topology.signalBus().subscribe(s -> true, this::processSignal);
+            this.busSubscription = topology.signalBus().subscribe(s -> true, this::processSignal);
         }
 
         public UUID caseId() {return caseId;}
@@ -198,6 +199,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         @Override
         public void close() {
             closed = true;
+            busSubscription.cancel();
             topology.activeRuntimes.remove(caseId);
         }
 

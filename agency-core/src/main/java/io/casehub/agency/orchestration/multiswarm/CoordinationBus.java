@@ -3,7 +3,8 @@ package io.casehub.agency.orchestration.multiswarm;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -13,9 +14,13 @@ public class CoordinationBus<S> implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(CoordinationBus.class.getName());
 
-    private record Subscription<S>(Predicate<S> filter, Consumer<S> callback) {}
+    public interface Subscription {
+        void cancel();
+    }
 
-    private final CopyOnWriteArrayList<Subscription<S>> subscriptions = new CopyOnWriteArrayList<>();
+    private record SubscriptionEntry<S>(UUID id, Predicate<S> filter, Consumer<S> callback) {}
+
+    private final ConcurrentHashMap<UUID, SubscriptionEntry<S>> subscriptions = new ConcurrentHashMap<>();
     private final Object[] ringBuffer;
     private long writeIndex;
     private int count;
@@ -30,10 +35,13 @@ public class CoordinationBus<S> implements AutoCloseable {
         this.executor = Executors.newSingleThreadExecutor();
     }
 
-    public void subscribe(Predicate<S> filter, Consumer<S> callback) {
-        subscriptions.add(new Subscription<>(
+    public Subscription subscribe(Predicate<S> filter, Consumer<S> callback) {
+        if (closed) throw new IllegalStateException("CoordinationBus is closed");
+        var id = UUID.randomUUID();
+        subscriptions.put(id, new SubscriptionEntry<>(id,
                 Objects.requireNonNull(filter),
                 Objects.requireNonNull(callback)));
+        return () -> subscriptions.remove(id);
     }
 
     public void publish(S signal) {
@@ -46,7 +54,7 @@ public class CoordinationBus<S> implements AutoCloseable {
                 if (count < capacity) count++;
             }
         }
-        for (var sub : subscriptions) {
+        for (var sub : subscriptions.values()) {
             if (sub.filter.test(signal)) {
                 try {
                     executor.submit(() -> {
@@ -62,10 +70,6 @@ public class CoordinationBus<S> implements AutoCloseable {
                 }
             }
         }
-    }
-
-    public void unsubscribe(Consumer<S> callback) {
-        subscriptions.removeIf(s -> s.callback.equals(callback));
     }
 
     @SuppressWarnings("unchecked")

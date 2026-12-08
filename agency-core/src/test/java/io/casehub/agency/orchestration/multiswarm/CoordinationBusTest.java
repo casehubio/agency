@@ -49,15 +49,22 @@ class CoordinationBusTest {
     }
 
     @Test
-    void unsubscribe_stops_delivery() throws InterruptedException {
+    void subscription_cancel_stops_delivery() throws InterruptedException {
         var received = new ArrayList<MultiSwarmSignal>();
-        java.util.function.Consumer<MultiSwarmSignal> callback = received::add;
-        bus.subscribe(s -> true, callback);
-        bus.unsubscribe(callback);
+        var subscription = bus.subscribe(s -> true, received::add);
+        subscription.cancel();
         bus.publish(new MultiSwarmSignal.Progress(UUID.randomUUID(), Set.of(),
                 System.currentTimeMillis(), new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
         Thread.sleep(100);
         assertThat(received).isEmpty();
+    }
+
+    @Test
+    void subscribe_after_close_throws() {
+        bus.close();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                bus.subscribe(s -> true, s -> {}))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
