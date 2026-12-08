@@ -28,11 +28,11 @@ branch: issue-573-avatar-turn-pipeline
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
 - [ ] casehubio/agency#573 — issue 573 (XL/High) ← active
-  - [ ] Batch 1: Foundation
-    - [ ] Task 1: CancellationToken
-    - [ ] Task 2: SegmentBuffer
-    - [ ] Task 3: BoundedHistory
-    - [ ] Task 4: StopPlayback message
+  - [x] Batch 1: Foundation
+    - [x] Task 1: CancellationToken
+    - [x] Task 2: SegmentBuffer
+    - [x] Task 3: BoundedHistory
+    - [x] Task 4: StopPlayback message
   - [ ] Batch 2: TurnExecutor refactor
     - [ ] Task 5: Per-turn state and ordered emission
   - [ ] Batch 3: Session and floor
