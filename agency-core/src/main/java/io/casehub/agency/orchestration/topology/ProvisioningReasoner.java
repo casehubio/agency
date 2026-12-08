@@ -37,18 +37,35 @@ class ProvisioningReasoner implements ContentSummariser<ObservationEvent, Decisi
     public CompletionStage<DecisionOutcome> summarise(
             List<ObservationEvent> items, @Nullable DecisionOutcome previous) {
         var swarmState = swarmContext != null ? buildSwarmState() : null;
-        var ctx = new ProvisioningContext(caseId, swarmState, Set.of(), null);
+        var requestedCapabilities = extractRequestedCapabilities();
+        var ctx = new ProvisioningContext(caseId, swarmState, requestedCapabilities, null);
         var advice = advisor.advise(ctx);
         return CompletableFuture.completedFuture(new DecisionOutcome.Provision(advice));
     }
 
+    private Set<String> extractRequestedCapabilities() {
+        if (swarmContext == null) { return Set.of(); }
+        var roles = swarmContext.detectedRoles();
+        if (roles == null || roles.isEmpty()) { return Set.of(); }
+        var capabilities = new java.util.HashSet<String>();
+        for (var role : roles) {
+            capabilities.addAll(role.dominantFeatures());
+        }
+        return Set.copyOf(capabilities);
+    }
+
     private SwarmBootstrapContext buildSwarmState() {
+        var progress = swarmContext.swarmProgress();
+        var signals = progress != null
+                ? Map.of("consensus", progress.consensusScore(),
+                         "stability", progress.stabilityScore())
+                : Map.<String, Double>of();
         return new SwarmBootstrapContext(
-                Map.of(),
+                signals,
                 Set.of(),
                 swarmContext.detectedRoles(),
                 swarmContext.detectedTeams(),
-                swarmContext.swarmProgress(),
+                progress,
                 null,
                 null);
     }
