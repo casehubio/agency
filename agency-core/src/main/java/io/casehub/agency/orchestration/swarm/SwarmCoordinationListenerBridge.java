@@ -24,7 +24,7 @@ public class SwarmCoordinationListenerBridge implements SwarmCoordinationListene
         sources.put(caseId, eventSource);
     }
 
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public void bind(SwarmEventSource eventSource) {
         bind(new UUID(0, 0), eventSource);
     }
