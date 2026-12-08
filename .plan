@@ -8,7 +8,7 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: active
-covers: casehubio/agency#601
+covers: casehubio/agency#600
 branch: issue-601-regression-tests-d9-d18-d19-d10-b8
 
 ## Queue
