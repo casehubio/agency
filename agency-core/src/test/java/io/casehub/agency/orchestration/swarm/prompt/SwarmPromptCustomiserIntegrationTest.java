@@ -109,6 +109,7 @@ class SwarmPromptCustomiserIntegrationTest {
         var topology = new io.casehub.agency.orchestration.swarm.SwarmCoordinatorBuilder()
                                .agentProvider(agentProvider)
                                .promptCustomiser(customiser)
+                               .candidateSupplier(java.util.List::of)
                                .buildTopology();
 
         var results = List.of(agentResult("agent1", "output1"));

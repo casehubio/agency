@@ -19,12 +19,14 @@ class GraduatedTopologyCascadeTest {
     }
 
     @Test
-    void upgrade_clampedByScopeFloor() {
+    void upgrade_notClampedByScopeFloor() {
         var state = new GraduationState(
-            Map.of("agent-1", DecisionScope.FULL_AUTONOMY), 5);
+            Map.of("agent-1", DecisionScope.STIMULUS_DRIVEN), 5);
         state.forceScope("agent-1", DecisionScope.STIMULUS_DRIVEN);
         state.upgrade("agent-1");
-        assertThat(state.scopeFor("agent-1")).isEqualTo(DecisionScope.STIMULUS_DRIVEN);
+        assertThat(state.scopeFor("agent-1"))
+            .as("Floor prevents downgrade, not upgrade")
+            .isEqualTo(DecisionScope.TASK_ADAPTATION);
     }
 
     @Test
