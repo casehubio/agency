@@ -13,9 +13,19 @@ import static org.mockito.Mockito.mock;
 class SwarmCoordinatorBuilderTest {
 
     @Test
+    void buildTopology_without_candidateSupplier_throws() {
+        var builder = new SwarmCoordinatorBuilder()
+                               .agentProvider(mock(AgentProvider.class));
+        org.assertj.core.api.Assertions.assertThatNullPointerException()
+                .isThrownBy(builder::buildTopology)
+                .withMessageContaining("candidateSupplier");
+    }
+
+    @Test
     void buildTopology_does_not_inject_budgetPool_on_strategies() {
         var topology = new SwarmCoordinatorBuilder()
                                .agentProvider(mock(AgentProvider.class))
+                               .candidateSupplier(List::of)
                                .buildTopology();
 
         assertThat(topology.routingStrategy())
@@ -44,6 +54,7 @@ class SwarmCoordinatorBuilderTest {
         var captured = new java.util.ArrayList<io.casehub.agency.orchestration.loop.DecisionLoopEvent>();
         var topology = new SwarmCoordinatorBuilder()
                                .agentProvider(mock(AgentProvider.class))
+                               .candidateSupplier(List::of)
                                .loopEventSink(captured::add)
                                .buildTopology();
 

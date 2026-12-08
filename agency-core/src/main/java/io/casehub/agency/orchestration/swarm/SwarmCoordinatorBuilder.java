@@ -137,7 +137,7 @@ public class SwarmCoordinatorBuilder {
         var topology = new io.casehub.agency.orchestration.topology.CentralisedTopology<>(
                 swarmContext, routingStrategy, aggregation,
                 termination, sections, provisioner,
-                candidateSupplier != null ? candidateSupplier : java.util.List::of,
+                Objects.requireNonNull(candidateSupplier, "candidateSupplier must be set before building topology"),
                 routingHeuristic, aggregationHeuristic, provisioningHeuristic,
                 e -> {  // swarmEventHandler
                     switch (e) {
