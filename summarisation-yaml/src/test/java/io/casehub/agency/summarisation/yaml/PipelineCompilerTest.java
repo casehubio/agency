@@ -2,6 +2,7 @@ package io.casehub.agency.summarisation.yaml;
 
 import io.casehub.agency.summarisation.EventLevel;
 import io.casehub.agency.summarisation.LevelEvent;
+import io.casehub.agency.summarisation.yaml.builtin.PhaseDetectSummariser;
 import io.casehub.platform.api.expression.CompiledExpression;
 import io.casehub.platform.api.expression.ExpressionEngine;
 import io.cloudevents.CloudEvent;
@@ -180,6 +181,47 @@ class PipelineCompilerTest {
 
         pipeline.tick(250L).toCompletableFuture().join();
         assertThat(output).hasSize(1);
+    }
+
+
+    @Test
+    void compiles_aggregateFieldsReachPhaseDetect() {
+        var registry = new SummariserRegistry();
+        registry.register("phase-detect", (SummariserFactory)
+                config -> PhaseDetectSummariser.create(config,
+                        (List<String>) config.getOrDefault("_aggregateFields", List.of())));
+
+        var phaseDetectConfig = Map.<String, Object>of(
+                "initial", "monitoring",
+                "states", List.of("monitoring", "alert"),
+                "transitions", List.of(
+                        Map.of("from", "monitoring", "to", "alert",
+                               "count-field", "status", "count-value", "ERROR",
+                               "op", ">=", "threshold", 2)));
+
+        var def = new PipelineDefinition("agg-test",
+                                         new SourceDefinition(null, null, null),
+                                         List.of(new LevelDefinition("out",
+                                                                     new GroupingDefinition.Windowed(null, 3),
+                                                                     new SummariserDefinition("phase-detect", null, phaseDetectConfig),
+                                                                     null, List.of("status"))),
+                                         null);
+
+        var pipeline = new PipelineCompiler().compile(def, registry, null);
+
+        var output = new ArrayList<LevelEvent<?>>();
+        pipeline.outputBus("out").subscribe(e -> true, output::add);
+
+        pipeline.inputBus().publish(new LevelEvent<>(Map.of("status", (Object) "ERROR"), 100L, INPUT_LEVEL, null));
+        pipeline.inputBus().publish(new LevelEvent<>(Map.of("status", (Object) "ERROR"), 200L, INPUT_LEVEL, null));
+        pipeline.inputBus().publish(new LevelEvent<>(Map.of("status", (Object) "OK"), 300L, INPUT_LEVEL, null));
+        pipeline.tick(400L).toCompletableFuture().join();
+
+        assertThat(output).hasSize(1);
+        @SuppressWarnings("unchecked")
+        var payload = (Map<String, Object>) output.get(0).payload();
+        assertThat(payload.get("from")).isEqualTo("monitoring");
+        assertThat(payload.get("to")).isEqualTo("alert");
     }
 
     @Test

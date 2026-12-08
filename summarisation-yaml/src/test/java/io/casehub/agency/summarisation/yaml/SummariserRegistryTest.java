@@ -112,4 +112,32 @@ class SummariserRegistryTest {
         var summariser = registry.create("verbatim", Map.of("expression", "toString()"));
         assertThat(summariser).isNotNull();
     }
+
+    @Test
+    void tiered_delegatesReceivePerTierConfig() {
+        var registry        = new SummariserRegistry();
+        var capturedConfigs = new java.util.ArrayList<Map<String, Object>>();
+        registry.register("capturing", config -> {
+            capturedConfigs.add(new java.util.HashMap<>(config));
+            return Summariser.ofSync(batch ->
+                                             batch.stream().map(e -> (Object) config.get("marker")).toList());
+        });
+
+        var tieredConfig = Map.<String, Object>of(
+                "smallThreshold", 2,
+                "mediumThreshold", 5,
+                "small", "capturing",
+                "medium", "capturing",
+                "large", "capturing",
+                "small-config", Map.of("marker", "small-val"),
+                "medium-config", Map.of("marker", "medium-val"),
+                "large-config", Map.of("marker", "large-val"));
+
+        registry.create("tiered", tieredConfig);
+
+        assertThat(capturedConfigs).hasSize(3);
+        assertThat(capturedConfigs.get(0)).containsEntry("marker", "small-val");
+        assertThat(capturedConfigs.get(1)).containsEntry("marker", "medium-val");
+        assertThat(capturedConfigs.get(2)).containsEntry("marker", "large-val");
+    }
 }

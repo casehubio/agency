@@ -130,4 +130,43 @@ class ChannelEventAdapterTest {
             new EventStreamBus<>());
         assertThat(adapter.scope()).isEqualTo(MessageObserver.Scope.LOCAL);
     }
+
+    @Test
+    void onMessage_tenancyIdPropagated() {
+        var bus     = new EventStreamBus<String>();
+        var adapter = new ChannelEventAdapter<>(e -> e.content(), LEVEL, bus);
+
+        List<LevelEvent<String>> received = new ArrayList<>();
+        bus.subscribe(s -> true, received::add);
+
+        adapter.onMessage(event(MessageType.STATUS, "hello", null, "agent-1"));
+
+        assertThat(received).hasSize(1);
+        assertThat(received.get(0).tenancyId()).isEqualTo("tenant-1");
+    }
+
+    @Test
+    void onMessage_nullOccurredAt_usesCurrentTime() {
+        var bus     = new EventStreamBus<String>();
+        var adapter = new ChannelEventAdapter<>(e -> e.content(), LEVEL, bus);
+
+        List<LevelEvent<String>> received = new ArrayList<>();
+        bus.subscribe(s -> true, received::add);
+
+        var mockEvent = org.mockito.Mockito.mock(MessageReceivedEvent.class);
+        org.mockito.Mockito.when(mockEvent.content()).thenReturn("hello");
+        org.mockito.Mockito.when(mockEvent.occurredAt()).thenReturn(null);
+        org.mockito.Mockito.when(mockEvent.tenancyId()).thenReturn("tenant-1");
+        org.mockito.Mockito.when(mockEvent.channelName()).thenReturn("test-channel");
+        org.mockito.Mockito.when(mockEvent.messageType()).thenReturn(MessageType.STATUS);
+
+        long before = System.currentTimeMillis();
+        adapter.onMessage(mockEvent);
+        long after = System.currentTimeMillis();
+
+        assertThat(received).hasSize(1);
+        assertThat(received.get(0).timestamp()).isBetween(before, after);
+    }
+
+
 }

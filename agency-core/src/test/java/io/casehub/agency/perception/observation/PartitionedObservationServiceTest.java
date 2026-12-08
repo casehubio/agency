@@ -150,4 +150,66 @@ class PartitionedObservationServiceTest {
         assertThat(seenLevels).containsExactly(high, low);
     }
 
+
+    @Test
+    void tenancyIdExtractor_propagatesToLevelEvent() {
+        var capturedEvents = new ArrayList<io.casehub.agency.summarisation.LevelEvent<TestEvent>>();
+        ObservationRenderer<TestEvent> capturingRenderer = (events, ctx) -> {
+            capturedEvents.addAll(events);
+            return CompletableFuture.completedFuture(new ObservationResult(
+                    "rendered", List.of(), events.size(), ctx.timeSinceLastDrain(), ObservationTier.VERBATIM));
+        };
+
+        var service = new PartitionedObservationService<>(
+                capturingRenderer, simplePolicy, TestEvent::ts, e -> LEVEL, e -> "tenant-" + e.observer());
+        service.addObserver("alice", "room-a");
+
+        service.publishEvent(new TestEvent("alice", "room-a", "hello", 1000));
+        service.drain("alice", "room-a", 2000);
+
+        assertThat(capturedEvents).hasSize(1);
+        assertThat(capturedEvents.get(0).tenancyId()).isEqualTo("tenant-alice");
+    }
+
+    @Test
+    void rememberedPartition_refreshesOnNewEvents() {
+        var service = createService();
+        service.addObserver("alice", "room-a");
+
+        service.publishEvent(new TestEvent("alice", "room-a", "first", 1000));
+
+        var drain1 = service.drain("alice", "room-b", 2000);
+        assertThat(drain1.rememberedPartitions().get("room-a").result().renderedText()).contains("first");
+        assertThat(drain1.rememberedPartitions().get("room-a").cachedAt()).isEqualTo(2000);
+
+        service.publishEvent(new TestEvent("alice", "room-a", "second", 2500));
+
+        var drain2 = service.drain("alice", "room-b", 3000);
+        assertThat(drain2.rememberedPartitions().get("room-a").result().renderedText()).contains("second");
+        assertThat(drain2.rememberedPartitions().get("room-a").cachedAt()).isEqualTo(3000);
+    }
+
+    @Test
+    void evictPartition_removesAccumulatorAndCache() {
+        var service = createService();
+        service.addObserver("alice", "room-a");
+
+        service.publishEvent(new TestEvent("alice", "room-a", "cached", 1000));
+        service.drain("alice", "room-b", 2000);
+        assertThat(service.drain("alice", "room-b", 2500)
+                          .rememberedPartitions()).containsKey("room-a");
+
+        service.evictPartition("alice", "room-a");
+
+        var afterEvict = service.drain("alice", "room-b", 3000);
+        assertThat(afterEvict.rememberedPartitions()).doesNotContainKey("room-a");
+    }
+
+    @Test
+    void evictPartition_unknownObserver_noOp() {
+        var service = createService();
+        service.evictPartition("nobody", "room-a");
+    }
+
+
 }

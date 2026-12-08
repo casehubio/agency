@@ -118,4 +118,91 @@ class PipelineValidatorTest {
         assertThat(errors.stream().filter(e -> e.level() == PipelineValidator.ValidationError.Level.ERROR))
                 .isEmpty();
     }
+
+    @Test
+    void rejects_nullKeyExpression() {
+        var def = new PipelineDefinition("test",
+                                         new SourceDefinition(null, null, null),
+                                         List.of(new LevelDefinition("l1",
+                                                                     new GroupingDefinition.Keyed(null, "done", 5000L),
+                                                                     summariser("pass-through"), null, List.of())),
+                                         null);
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e -> e.message().contains("keyExpression"));
+    }
+
+    @Test
+    void rejects_blankKeyExpression() {
+        var def = new PipelineDefinition("test",
+                                         new SourceDefinition(null, null, null),
+                                         List.of(new LevelDefinition("l1",
+                                                                     new GroupingDefinition.Keyed("", "done", 5000L),
+                                                                     summariser("pass-through"), null, List.of())),
+                                         null);
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e -> e.message().contains("keyExpression"));
+    }
+
+    @Test
+    void rejects_staleTimeoutZeroWithoutCompletion() {
+        var def = new PipelineDefinition("test",
+                                         new SourceDefinition(null, null, null),
+                                         List.of(new LevelDefinition("l1",
+                                                                     new GroupingDefinition.Keyed("key", null, 0),
+                                                                     summariser("pass-through"), null, List.of())),
+                                         null);
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e -> e.message().contains("completionExpression"));
+    }
+
+    @Test
+    void rejects_undeclaredStateInTransition() {
+        var config = Map.<String, Object>of(
+                "initial", "A",
+                "states", List.of("A", "B"),
+                "transitions", List.of(
+                        Map.of("from", "A", "to", "B", "when", "true"),
+                        Map.of("from", "B", "to", "C", "when", "true")));
+        registry.register("phase-detect", c -> null);
+        var def    = pipeline(level("l1", summariser("phase-detect", config)));
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e ->
+                                            e.level() == PipelineValidator.ValidationError.Level.ERROR
+                                            && e.message().contains("undeclared") && e.message().contains("C"));
+    }
+
+    @Test
+    void rejects_missingThresholdOnCountField() {
+        var config = Map.<String, Object>of(
+                "initial", "A",
+                "states", List.of("A", "B"),
+                "transitions", List.of(
+                        Map.of("from", "A", "to", "B", "when", "count-field",
+                               "count-field", "status", "count-value", "ERROR")));
+        registry.register("phase-detect", c -> null);
+        var def    = pipeline(level("l1", summariser("phase-detect", config)));
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e ->
+                                            e.level() == PipelineValidator.ValidationError.Level.ERROR
+                                            && e.message().contains("threshold"));
+    }
+
+    @Test
+    void rejects_unknownOpOnCountField() {
+        var config = Map.<String, Object>of(
+                "initial", "A",
+                "states", List.of("A", "B"),
+                "transitions", List.of(
+                        Map.of("from", "A", "to", "B", "when", "count-field",
+                               "count-field", "status", "count-value", "ERROR",
+                               "op", "banana", "threshold", 1)));
+        registry.register("phase-detect", c -> null);
+        var def    = pipeline(level("l1", summariser("phase-detect", config)));
+        var errors = new PipelineValidator().validate(def, registry);
+        assertThat(errors).anyMatch(e ->
+                                            e.level() == PipelineValidator.ValidationError.Level.ERROR
+                                            && e.message().contains("unknown op") && e.message().contains("banana"));
+    }
+
+
 }
