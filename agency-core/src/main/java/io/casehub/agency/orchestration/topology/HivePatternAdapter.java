@@ -220,17 +220,45 @@ public class HivePatternAdapter {
 
     static FeedbackSignal parseSignal(java.util.List<String> texts) {
         if (texts.isEmpty()) return FeedbackSignal.SUCCESS;
+        for (var text : texts) {
+            var structured = extractStructuredSignal(text);
+            if (structured != null) return structured;
+        }
         int rejectCount = 0, approveCount = 0;
         for (var text : texts) {
             var upper = text.toUpperCase(java.util.Locale.ROOT);
             if (upper.contains("REJECT")) rejectCount++;
-            else if (upper.contains("APPROVE")) approveCount++;
+            if (upper.contains("APPROVE")) approveCount++;
         }
+        if (rejectCount == 0 && approveCount == 0) return FeedbackSignal.SUCCESS;
         return rejectCount > approveCount ? FeedbackSignal.FAILURE : FeedbackSignal.SUCCESS;
+    }
+
+    private static @org.jspecify.annotations.Nullable FeedbackSignal extractStructuredSignal(String text) {
+        var upper = text.toUpperCase(java.util.Locale.ROOT).trim();
+        if (upper.startsWith("FEEDBACK:")) {
+            var value = upper.substring("FEEDBACK:".length()).trim();
+            return switch (value) {
+                case "APPROVE" -> FeedbackSignal.SUCCESS;
+                case "REJECT" -> FeedbackSignal.FAILURE;
+                case "PARTIAL" -> FeedbackSignal.PARTIAL;
+                default -> null;
+            };
+        }
+        return null;
     }
 
     public void onFeedback(OrchestrationPatternType patternType,
                            CoordinationFeedback feedback) {
+        if (feedbackListener != null) {
+            feedbackListener.accept(feedback);
+        }
+    }
+
+    private volatile java.util.function.Consumer<CoordinationFeedback> feedbackListener;
+
+    public void setFeedbackListener(java.util.function.Consumer<CoordinationFeedback> listener) {
+        this.feedbackListener = listener;
     }
 
     public AgentProvider agentProvider() { return agentProvider; }
