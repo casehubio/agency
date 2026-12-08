@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,9 +83,9 @@ class ChannelObserverIntegrationTest {
             observer);
 
         new Thread(() -> {
-            try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+            try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
             observer.onMessage(event("hello"));
-            try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+            try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
             observer.onMessage(event("stop"));
         }).start();
 

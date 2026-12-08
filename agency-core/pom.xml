@@ -233,10 +233,7 @@
             <plugin>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- 2566 tests with Thread.sleep() calls throughout take ~5min locally,
-                         ~20min on CI free runners (4x slower). 600s default times out.
-                         TODO: replace Thread.sleep() with latches/polling in multiswarm tests -->
-                    <forkedProcessTimeoutInSeconds>1500</forkedProcessTimeoutInSeconds>
+                    <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
                 </configuration>
             </plugin>
         </plugins>

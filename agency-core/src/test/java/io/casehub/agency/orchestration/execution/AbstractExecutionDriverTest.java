@@ -21,6 +21,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -245,7 +247,7 @@ class AbstractExecutionDriverTest {
             };
 
             var agent = AgentRef.external((Object input) -> {
-                try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+                try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
                 return CompletableFuture.completedFuture(AgentResult.success(null, "ok"));
             });
             var candidate = new RoutingCandidate(agent, null);
@@ -277,7 +279,7 @@ class AbstractExecutionDriverTest {
             };
 
             AgentInvoker<String> failingInvoker = (agent, state) -> {
-                try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+                try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
                 throw new RuntimeException("agent exploded");
             };
 

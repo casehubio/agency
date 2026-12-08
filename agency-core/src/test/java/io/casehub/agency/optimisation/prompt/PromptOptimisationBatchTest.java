@@ -180,7 +180,7 @@ class PromptOptimisationBatchTest {
                     PromptSignature sig, PromptVariant current, OptimisationDataset ds, OptimiserConfig cfg) {
                 return CompletableFuture.supplyAsync(() -> {
                     optimiserStarted.countDown();
-                    try {Thread.sleep(200);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+                    try {new java.util.concurrent.CountDownLatch(1).await(200, java.util.concurrent.TimeUnit.MILLISECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
                     return new OptimiserResult(List.of(), null, 0.0);
                 });
             }

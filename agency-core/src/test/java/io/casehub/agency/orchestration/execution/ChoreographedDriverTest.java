@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,9 +80,9 @@ class ChoreographedDriverTest {
                 EventConcurrencyPolicy.serialize(),
                 sink -> {
                     new Thread(() -> {
-                        try {Thread.sleep(10);} catch (InterruptedException ignored) {}
+                        try {new CountDownLatch(1).await(10, TimeUnit.MILLISECONDS);} catch (InterruptedException ignored) {}
                         sink.accept(DriverEvent.signal("trigger-1"));
-                        try {Thread.sleep(10);} catch (InterruptedException ignored) {}
+                        try {new CountDownLatch(1).await(10, TimeUnit.MILLISECONDS);} catch (InterruptedException ignored) {}
                         sink.accept(DriverEvent.signal("trigger-2"));
                     }).start();
                     return EventSource.Cancellation.of(() -> {});
@@ -158,7 +159,7 @@ class ChoreographedDriverTest {
             dispatchStarted.set(true);
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+                try {new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "done"));
             }).start();
             return future;

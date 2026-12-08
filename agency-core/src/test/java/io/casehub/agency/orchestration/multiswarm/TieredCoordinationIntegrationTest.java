@@ -1,6 +1,7 @@
 package io.casehub.agency.orchestration.multiswarm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.casehub.agency.deliberation.belief.Belief;
 import io.casehub.agency.deliberation.belief.BeliefSet;
@@ -126,15 +127,15 @@ class TieredCoordinationIntegrationTest {
     }
 
     @Test
-    void end_to_end_finding_populates_beliefs() throws InterruptedException {
+    void end_to_end_finding_populates_beliefs() {
         topology.signalBus().publish(new MultiSwarmSignal.Finding(analysisSwarmId,
                 Set.of("analysis"), System.currentTimeMillis(),
                 "system-health", "node-7:degraded", 0.9, Map.of()));
 
-        Thread.sleep(300);
-
-        assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
-        assertThat(runtime.currentBeliefs().all().stream()
-                .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue();
+        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+            assertThat(runtime.currentBeliefs().all().stream()
+                    .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue();
+        });
     }
 }

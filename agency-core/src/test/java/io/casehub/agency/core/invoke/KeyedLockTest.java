@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,7 +71,7 @@ class KeyedLockTest {
         Runnable task = () -> lock.withLock("same", () -> {
             int current = concurrency.incrementAndGet();
             maxConcurrency.accumulateAndGet(current, Math::max);
-            try { Thread.sleep(50); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             concurrency.decrementAndGet();
             latch.countDown();
         });

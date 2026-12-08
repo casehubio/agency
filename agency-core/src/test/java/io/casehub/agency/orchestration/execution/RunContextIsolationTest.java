@@ -67,10 +67,12 @@ class RunContextIsolationTest {
     @Test
     void concurrentExecutionsHaveIndependentCancellation() throws Exception {
         var latch = new CountDownLatch(1);
+        var agentStarted = new CountDownLatch(2);
         var agent = AgentRef.external("slow", state -> {
             var future = new CompletableFuture<AgentResult>();
             Thread.startVirtualThread(() -> {
                 try {
+                    agentStarted.countDown();
                     latch.await();
                     future.complete(AgentResult.success(
                         AgentRef.external("slow", null), "done"));
@@ -94,12 +96,11 @@ class RunContextIsolationTest {
 
         var future1 = CompletableFuture.supplyAsync(() ->
             backend.execute(model, "run-1").await().atMost(Duration.ofSeconds(10)));
-        Thread.sleep(100);
 
         var future2 = CompletableFuture.supplyAsync(() ->
             backend.execute(model, "run-2").await().atMost(Duration.ofSeconds(10)));
-        Thread.sleep(100);
 
+        assertThat(agentStarted.await(2, TimeUnit.SECONDS)).as("Both agents should start").isTrue();
         backend.cancel();
         latch.countDown();
 

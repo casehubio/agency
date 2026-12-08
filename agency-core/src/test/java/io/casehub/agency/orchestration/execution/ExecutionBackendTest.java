@@ -13,9 +13,12 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class ExecutionBackendTest {
 
@@ -90,7 +93,7 @@ class ExecutionBackendTest {
             invokeCount.incrementAndGet();
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(100);} catch (InterruptedException ignored) {}
+                try {new CountDownLatch(1).await(100, TimeUnit.MILLISECONDS);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "done"));
             }).start();
             return future;
@@ -110,7 +113,7 @@ class ExecutionBackendTest {
         var future = CompletableFuture.supplyAsync(() ->
                                                            backend.execute(model, "input").await().indefinitely());
 
-        try {Thread.sleep(500);} catch (InterruptedException ignored) {}
+        await().atMost(2, TimeUnit.SECONDS).until(() -> invokeCount.get() > 0);
         backend.cancel();
 
         var result = future.join();
@@ -159,7 +162,7 @@ class ExecutionBackendTest {
         var agent = AgentRef.external("slow", (Object ctx) -> {
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+                try { new CountDownLatch(1).await(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "done"));
             }).start();
             return future;
@@ -181,7 +184,7 @@ class ExecutionBackendTest {
         var future = CompletableFuture.supplyAsync(() ->
                 backend.execute(model, "input").await().indefinitely());
 
-        try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+        await().atMost(2, TimeUnit.SECONDS).until(() -> !future.isDone());
         backend.cancel();
 
         var result = future.join();

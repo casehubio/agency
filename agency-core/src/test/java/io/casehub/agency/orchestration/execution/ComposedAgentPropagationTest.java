@@ -16,10 +16,13 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class ComposedAgentPropagationTest {
 
@@ -58,7 +61,7 @@ class ComposedAgentPropagationTest {
 
         var countingAgent = AgentRef.external("counting", state -> {
             nestedIterations.incrementAndGet();
-            try { Thread.sleep(5); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { new CountDownLatch(1).await(5, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             return CompletableFuture.completedFuture(
                 AgentResult.success(AgentRef.external("counting", null), "done"));
         });
@@ -72,7 +75,7 @@ class ComposedAgentPropagationTest {
         var future = CompletableFuture.supplyAsync(() ->
             driver.execute(outerModel, "test").await().atMost(Duration.ofSeconds(10)));
 
-        Thread.sleep(100);
+        await().atMost(2, TimeUnit.SECONDS).until(() -> nestedIterations.get() > 0);
         driver.cancel();
 
         var result = future.get(5, java.util.concurrent.TimeUnit.SECONDS);

@@ -3,7 +3,9 @@ package io.casehub.agency.orchestration.execution;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,7 +40,7 @@ class EventConcurrencyPolicyTest {
     void coalesceBlocksUntilFirstEvent() throws InterruptedException {
         var queue = new LinkedBlockingQueue<DriverEvent>();
         var thread = new Thread(() -> {
-            try { Thread.sleep(100); } catch (InterruptedException ignored) {}
+            try { new CountDownLatch(1).await(100, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
             queue.add(DriverEvent.signal("delayed"));
         });
         thread.start();
@@ -70,7 +72,7 @@ class EventConcurrencyPolicyTest {
         queue.add(DriverEvent.signal("first"));
 
         var thread = new Thread(() -> {
-            try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+            try { new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
             queue.add(DriverEvent.signal("second"));
         });
         thread.start();

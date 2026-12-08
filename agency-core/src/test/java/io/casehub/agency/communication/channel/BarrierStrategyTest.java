@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,7 +79,7 @@ class BarrierStrategyTest {
         var slow = AgentRef.external("slow", (Object ctx) -> {
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(5000);} catch (InterruptedException ignored) {}
+                try {new CountDownLatch(1).await(5, TimeUnit.SECONDS);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "late"));
             }).start();
             return future;

@@ -8,7 +8,11 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class LatencyDegradationTriggerTest {
 
@@ -68,23 +72,23 @@ class LatencyDegradationTriggerTest {
     // --- OPEN -> HALF_OPEN ---
 
     @Test
-    void transitionsToHalfOpen_afterRecoveryTimeout() throws Exception {
+    void transitionsToHalfOpen_afterRecoveryTimeout() {
         var trigger = LatencyDegradationTrigger.builder(policy(), config()).build();
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
         assertThat(trigger.state()).isEqualTo(CircuitBreakerState.OPEN);
 
-        Thread.sleep(150);
-
-        assertThat(trigger.shouldDegrade()).isFalse();
-        assertThat(trigger.state()).isEqualTo(CircuitBreakerState.HALF_OPEN);
+        await().atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() -> {
+            assertThat(trigger.shouldDegrade()).isFalse();
+            assertThat(trigger.state()).isEqualTo(CircuitBreakerState.HALF_OPEN);
+        });
     }
 
     // --- HALF_OPEN -> CLOSED ---
 
     @Test
-    void closesAfterSuccessfulProbes() throws Exception {
+    void closesAfterSuccessfulProbes() {
         var config = new LatencyCircuitBreakerConfig(3, Duration.ofMinutes(2),
                                                      Duration.ofMillis(50), 2);
         var trigger = LatencyDegradationTrigger.builder(policy(), config).build();
@@ -92,8 +96,10 @@ class LatencyDegradationTriggerTest {
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
-        Thread.sleep(80);
-        trigger.shouldDegrade(); // triggers OPEN -> HALF_OPEN
+        await().atMost(500, TimeUnit.MILLISECONDS).until(() -> {
+            trigger.shouldDegrade();
+            return trigger.state() == CircuitBreakerState.HALF_OPEN;
+        });
 
         trigger.accept(outcome(5_000)); // probe success 1
         trigger.accept(outcome(5_000)); // probe success 2
@@ -104,7 +110,7 @@ class LatencyDegradationTriggerTest {
     // --- HALF_OPEN -> OPEN ---
 
     @Test
-    void reopensOnProbeFailure() throws Exception {
+    void reopensOnProbeFailure() {
         var config = new LatencyCircuitBreakerConfig(3, Duration.ofMinutes(2),
                                                      Duration.ofMillis(50), 2);
         var trigger = LatencyDegradationTrigger.builder(policy(), config).build();
@@ -112,8 +118,10 @@ class LatencyDegradationTriggerTest {
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000));
-        Thread.sleep(80);
-        trigger.shouldDegrade(); // triggers OPEN -> HALF_OPEN
+        await().atMost(500, TimeUnit.MILLISECONDS).until(() -> {
+            trigger.shouldDegrade();
+            return trigger.state() == CircuitBreakerState.HALF_OPEN;
+        });
 
         trigger.accept(outcome(5_000));  // probe success 1
         trigger.accept(outcome(11_000)); // probe failure -> reopen
@@ -124,7 +132,7 @@ class LatencyDegradationTriggerTest {
     // --- Transition listener ---
 
     @Test
-    void transitionListenerFiresOnStateChanges() throws Exception {
+    void transitionListenerFiresOnStateChanges() {
         var transitions = new java.util.ArrayList<CircuitBreakerTransition>();
         var config = new LatencyCircuitBreakerConfig(2, Duration.ofMinutes(2),
                                                      Duration.ofMillis(50), 1);
@@ -138,8 +146,10 @@ class LatencyDegradationTriggerTest {
         assertThat(transitions.get(0).from()).isEqualTo(CircuitBreakerState.CLOSED);
         assertThat(transitions.get(0).to()).isEqualTo(CircuitBreakerState.OPEN);
 
-        Thread.sleep(80);
-        trigger.shouldDegrade(); // -> HALF_OPEN
+        await().atMost(500, TimeUnit.MILLISECONDS).until(() -> {
+            trigger.shouldDegrade();
+            return trigger.state() == CircuitBreakerState.HALF_OPEN;
+        });
         assertThat(transitions).hasSize(2);
         assertThat(transitions.get(1).from()).isEqualTo(CircuitBreakerState.OPEN);
         assertThat(transitions.get(1).to()).isEqualTo(CircuitBreakerState.HALF_OPEN);
@@ -171,7 +181,7 @@ class LatencyDegradationTriggerTest {
     }
 
     @Test
-    void externalOpenBlocksLocalProbing() throws Exception {
+    void externalOpenBlocksLocalProbing() {
         var externalState = new java.util.concurrent.atomic.AtomicReference<>(CircuitBreakerState.CLOSED);
         var config = new LatencyCircuitBreakerConfig(2, Duration.ofMinutes(2),
                                                      Duration.ofMillis(50), 1);
@@ -181,15 +191,20 @@ class LatencyDegradationTriggerTest {
 
         trigger.accept(outcome(11_000));
         trigger.accept(outcome(11_000)); // -> OPEN
-        Thread.sleep(80);
 
+        // Wait for internal recovery timeout to expire → HALF_OPEN on next shouldDegrade()
+        await().atMost(500, TimeUnit.MILLISECONDS).until(() -> {
+            trigger.shouldDegrade();
+            return trigger.state() == CircuitBreakerState.HALF_OPEN;
+        });
+
+        // Set external to OPEN — should mask the internal HALF_OPEN
         externalState.set(CircuitBreakerState.OPEN);
-        // Local transitions to HALF_OPEN but external is OPEN -> effective OPEN
         assertThat(trigger.shouldDegrade()).isTrue();
         assertThat(trigger.state()).isEqualTo(CircuitBreakerState.OPEN);
 
+        // Remove external — internal HALF_OPEN takes effect
         externalState.set(CircuitBreakerState.CLOSED);
-        // Now local HALF_OPEN takes effect
         assertThat(trigger.shouldDegrade()).isFalse();
         assertThat(trigger.state()).isEqualTo(CircuitBreakerState.HALF_OPEN);
     }
@@ -205,7 +220,7 @@ class LatencyDegradationTriggerTest {
         trigger.accept(outcome(11_000));
         assertThat(trigger.state()).isEqualTo(CircuitBreakerState.CLOSED);
 
-        Thread.sleep(150);
+        new CountDownLatch(1).await(150, TimeUnit.MILLISECONDS);
         trigger.accept(outcome(11_000));
         assertThat(trigger.state()).isEqualTo(CircuitBreakerState.CLOSED);
     }

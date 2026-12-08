@@ -23,6 +23,8 @@ import org.mockito.ArgumentCaptor;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.any;
@@ -105,7 +107,7 @@ class FanInStrategyTest {
         var slow = AgentRef.external("slow", (Object ctx) -> {
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(500);} catch (InterruptedException ignored) {}
+                try {new CountDownLatch(1).await(500, TimeUnit.MILLISECONDS);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "late"));
             }).start();
             return future;

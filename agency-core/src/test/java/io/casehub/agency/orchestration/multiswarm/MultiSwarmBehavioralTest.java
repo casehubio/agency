@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.awaitility.Awaitility.await;
 
 class MultiSwarmBehavioralTest {
 
@@ -86,7 +87,6 @@ class MultiSwarmBehavioralTest {
         topology.signalBus().publish(signal);
         assertThat(latch.await(2, TimeUnit.SECONDS)).as("Signal delivery timed out").isTrue();
         subscription.cancel();
-        Thread.sleep(500);
     }
 
     static class RecordingConvergenceEvaluator implements CrossSwarmConvergenceEvaluator {
@@ -144,8 +144,8 @@ class MultiSwarmBehavioralTest {
                     "system-health", "node-7:degraded", 0.9));
 
             assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
-            Thread.sleep(200);
-            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
         }
 
         @Test
@@ -183,8 +183,9 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                     "system-health", "node-7:degraded", 0.9));
 
-            assertThat(runtime.currentBeliefs().all().stream()
-                    .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().all().stream()
+                            .anyMatch(b -> b.value().domain().equals("system-health"))).isTrue());
         }
 
         @Test
@@ -192,19 +193,22 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                     "system-health", "node-7:healthy", 0.9));
 
-            assertThat(runtime.currentBeliefs().all().stream()
-                    .anyMatch(b -> b.value().conclusion().equals("node-7:healthy"))).isTrue();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().all().stream()
+                            .anyMatch(b -> b.value().conclusion().equals("node-7:healthy"))).isTrue());
 
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "system-health", "node-7:degraded", 0.8));
 
-            var beliefs = runtime.currentBeliefs();
-            assertThat(beliefs.all().stream()
-                    .anyMatch(b -> b.value().conclusion().equals("node-7:degraded")))
-                    .as("Newer belief wins in AGM revision").isTrue();
-            assertThat(beliefs.all().stream()
-                    .noneMatch(b -> b.value().conclusion().equals("node-7:healthy")))
-                    .as("Contradicted belief contracted by AGM revision").isTrue();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var beliefs = runtime.currentBeliefs();
+                assertThat(beliefs.all().stream()
+                        .anyMatch(b -> b.value().conclusion().equals("node-7:degraded")))
+                        .as("Newer belief wins in AGM revision").isTrue();
+                assertThat(beliefs.all().stream()
+                        .noneMatch(b -> b.value().conclusion().equals("node-7:healthy")))
+                        .as("Contradicted belief contracted by AGM revision").isTrue();
+            });
         }
 
         @Test
@@ -215,10 +219,9 @@ class MultiSwarmBehavioralTest {
             topology.signalBus().publish(finding(billingSwarmId, BILLING_CAPS,
                     "invoice-status", "overdue", 0.9));
 
-            Thread.sleep(500);
-
-            assertThat(runtime.currentBeliefs().all().stream()
-                    .noneMatch(b -> b.value().domain().equals("invoice-status"))).isTrue();
+            await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().all().stream()
+                            .noneMatch(b -> b.value().domain().equals("invoice-status"))).isTrue());
         }
 
         @Test
@@ -236,9 +239,9 @@ class MultiSwarmBehavioralTest {
 
                 soloTopology.signalBus().publish(finding(soloSwarmId, ANALYSIS_CAPS,
                         "system-health", "node-7:degraded", 0.9));
-                Thread.sleep(500);
 
-                assertThat(soloRuntime.currentBeliefs().isEmpty()).isTrue();
+                await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() ->
+                        assertThat(soloRuntime.currentBeliefs().isEmpty()).isTrue());
             } finally {
                 soloTopology.close();
             }
@@ -264,9 +267,10 @@ class MultiSwarmBehavioralTest {
 
                 publishAndAwait(lowThresholdTopology, progress(analysisSwarmId, ANALYSIS_CAPS, 0.5, 0.5));
 
-                assertThat(lowThresholdRuntime.drainNotifications())
-                        .as("Overlapping resource claims should feed escalation gate")
-                        .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(lowThresholdRuntime.drainNotifications())
+                                .as("Overlapping resource claims should feed escalation gate")
+                                .anyMatch(n -> n.type() == NotificationType.DEPENDENCY));
             } finally {
                 lowThresholdTopology.close();
             }
@@ -360,9 +364,9 @@ class MultiSwarmBehavioralTest {
                 soloRegistry.register(descriptor(soloSwarmId, ANALYSIS_CAPS));
 
                 soloTopology.signalBus().publish(progress(soloSwarmId, ANALYSIS_CAPS, 0.5, 0.5));
-                Thread.sleep(500);
 
-                assertThat(soloEvaluator.calls()).isEmpty();
+                await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() ->
+                        assertThat(soloEvaluator.calls()).isEmpty());
             } finally {
                 soloTopology.close();
             }
@@ -374,12 +378,13 @@ class MultiSwarmBehavioralTest {
             topology.signalBus().publish(progress(remediationSwarmId, REMEDIATION_CAPS, 0.5, 0.5));
             topology.signalBus().publish(progress(thirdSwarmId,
                     Set.of("monitoring", "analysis"), 0.7, 0.7));
-            Thread.sleep(300);
 
-            var replay = topology.signalBus().replayBuffer();
-            assertThat(replay.stream()
-                    .filter(s -> s instanceof MultiSwarmSignal.Progress)
-                    .count()).isEqualTo(3);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var replay = topology.signalBus().replayBuffer();
+                assertThat(replay.stream()
+                        .filter(s -> s instanceof MultiSwarmSignal.Progress)
+                        .count()).isEqualTo(3);
+            });
         }
     }
 
@@ -410,7 +415,8 @@ class MultiSwarmBehavioralTest {
         void deregistration_cleans_beliefs_for_that_swarm() throws InterruptedException {
             publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
-            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
 
             registry.deregister(analysisSwarmId);
 
@@ -424,11 +430,11 @@ class MultiSwarmBehavioralTest {
 
             topology.signalBus().publish(finding(analysisSwarmId, ANALYSIS_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
-            Thread.sleep(500);
 
-            assertThat(runtime.currentBeliefs().isEmpty())
-                    .as("No remaining scorer to evaluate analysis signal (self-scoring skipped)")
-                    .isTrue();
+            await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty())
+                            .as("No remaining scorer to evaluate analysis signal (self-scoring skipped)")
+                            .isTrue());
         }
 
         @Test
@@ -455,7 +461,8 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
 
-            assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
         }
 
         @Test
@@ -464,13 +471,11 @@ class MultiSwarmBehavioralTest {
                                                  "system-health", "node-7:degraded", 0.9));
             registry.deregister(remediationSwarmId);
 
-            Thread.sleep(300);
-
             topology.signalBus().publish(finding(analysisSwarmId, ANALYSIS_CAPS,
                                                  "network-status", "link-3:down", 0.8));
-            Thread.sleep(300);
 
-            assertThat(topology.signalBus().replayBuffer()).hasSizeGreaterThanOrEqualTo(2);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(topology.signalBus().replayBuffer()).hasSizeGreaterThanOrEqualTo(2));
         }
     }
 
@@ -492,7 +497,8 @@ class MultiSwarmBehavioralTest {
                 publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                      "system-health", "node-7:degraded", 0.9));
 
-                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse());
             } finally {
                 topology.close();
             }
@@ -514,9 +520,9 @@ class MultiSwarmBehavioralTest {
 
                 topology.signalBus().publish(finding(analysisSwarmId, caps,
                                                      "system-health", "node-7:degraded", 0.9));
-                Thread.sleep(500);
 
-                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse());
             } finally {
                 topology.close();
             }
@@ -550,12 +556,13 @@ class MultiSwarmBehavioralTest {
                                      "system-health", "node-7:degraded", 0.95);
                 weightedTopology.signalBus().publish(signal);
                 bjtTopology.signalBus().publish(signal);
-                Thread.sleep(500);
 
-                assertThat(weightedRuntime.currentBeliefs().isEmpty())
-                        .as("Weighted strategy: clear signal should produce beliefs").isFalse();
-                assertThat(bjtRuntime.currentBeliefs().isEmpty())
-                        .as("BJT strategy: clear signal should produce beliefs").isFalse();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                    assertThat(weightedRuntime.currentBeliefs().isEmpty())
+                            .as("Weighted strategy: clear signal should produce beliefs").isFalse();
+                    assertThat(bjtRuntime.currentBeliefs().isEmpty())
+                            .as("BJT strategy: clear signal should produce beliefs").isFalse();
+                });
             } finally {
                 weightedTopology.close();
                 bjtTopology.close();
@@ -577,7 +584,8 @@ class MultiSwarmBehavioralTest {
                 publishAndAwait(topology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                      "system-health", "node-7:degraded", 0.9));
 
-                assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(localRuntime.currentBeliefs().isEmpty()).isFalse());
             } finally {
                 topology.close();
             }
@@ -653,12 +661,14 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.8));
 
-            var notifications = runtime.drainNotifications();
-            assertThat(notifications)
-                    .as("Contradictory findings should produce CONFLICT notification")
-                    .isNotEmpty();
-            assertThat(notifications).allSatisfy(n ->
-                    assertThat(n.type()).isEqualTo(NotificationType.CONFLICT));
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var notifications = runtime.drainNotifications();
+                assertThat(notifications)
+                        .as("Contradictory findings should produce CONFLICT notification")
+                        .isNotEmpty();
+                assertThat(notifications).allSatisfy(n ->
+                        assertThat(n.type()).isEqualTo(NotificationType.CONFLICT));
+            });
 
             assertThat(runtime.drainNotifications())
                     .as("Drain is one-shot — subsequent drain returns empty").isEmpty();
@@ -721,9 +731,11 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "risk-assessment", "completed successfully"));
 
-            assertThat(runtime.completedDomains(analysisSwarmId))
-                    .containsExactly("risk-assessment");
-            assertThat(runtime.completedDomains(remediationSwarmId)).isEmpty();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                assertThat(runtime.completedDomains(analysisSwarmId))
+                        .containsExactly("risk-assessment");
+                assertThat(runtime.completedDomains(remediationSwarmId)).isEmpty();
+            });
         }
 
         @Test
@@ -737,8 +749,9 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "compliance-check", "done"));
 
-            assertThat(runtime.completedDomains(analysisSwarmId))
-                    .containsExactlyInAnyOrder("risk-assessment", "compliance-check");
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.completedDomains(analysisSwarmId))
+                            .containsExactlyInAnyOrder("risk-assessment", "compliance-check"));
         }
 
         @Test
@@ -773,6 +786,8 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, new MultiSwarmSignal.Completion(
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "risk-assessment", "done"));
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.completedDomains(analysisSwarmId)).isNotEmpty());
 
             topology.onDeregistered(analysisSwarmId);
 
@@ -799,13 +814,15 @@ class MultiSwarmBehavioralTest {
 
                 publishAndAwait(evictingTopology, finding(analysisSwarmId, ANALYSIS_CAPS,
                                                           "risk", "node-7:healthy", 0.9));
-                assertThat(evictingRuntime.currentBeliefs().all()).isNotEmpty();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(evictingRuntime.currentBeliefs().all()).isNotEmpty());
 
                 publishAndAwait(evictingTopology, new MultiSwarmSignal.Completion(
                         analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                         "risk", "done"));
 
-                assertThat(evictingRuntime.currentBeliefs().all()).isEmpty();
+                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(evictingRuntime.currentBeliefs().all()).isEmpty());
             } finally {
                 evictingTopology.close();
             }
@@ -823,7 +840,8 @@ class MultiSwarmBehavioralTest {
                     analysisSwarmId, ANALYSIS_CAPS, System.currentTimeMillis(),
                     "risk", "done"));
 
-            assertThat(runtime.currentBeliefs().all()).isNotEmpty();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().all()).isNotEmpty());
         }
 
     }
@@ -909,10 +927,10 @@ class MultiSwarmBehavioralTest {
             // Progress from non-completed swarm with high gate inputs
             publishAndAwait(topology, progress(remediationSwarmId, REMEDIATION_CAPS, 0.5, 0.5));
 
-            var notifications = runtime.drainNotifications();
-            assertThat(notifications)
-                    .as("Non-completed swarm progress should evaluate escalation gate")
-                    .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.drainNotifications())
+                            .as("Non-completed swarm progress should evaluate escalation gate")
+                            .anyMatch(n -> n.type() == NotificationType.DEPENDENCY));
         }
     }
 
@@ -954,14 +972,16 @@ class MultiSwarmBehavioralTest {
                     Set.of("monitoring", "alerting"));
             publishAndAwait(topology, handoff);
 
-            var notifications = runtime.drainNotifications();
-            assertThat(notifications).hasSize(1);
-            var notification = notifications.get(0);
-            assertThat(notification.type()).isEqualTo(NotificationType.HANDOFF);
-            assertThat(notification.sourceSwarmId()).isEqualTo(analysisSwarmId);
-            assertThat(notification.targetSwarmId()).isEqualTo(monitoringSwarmId);
-            assertThat(notification.trigger()).isEqualTo(handoff);
-            assertThat(notification.confidence()).isGreaterThan(0.0);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var notifications = runtime.drainNotifications();
+                assertThat(notifications).hasSize(1);
+                var notification = notifications.get(0);
+                assertThat(notification.type()).isEqualTo(NotificationType.HANDOFF);
+                assertThat(notification.sourceSwarmId()).isEqualTo(analysisSwarmId);
+                assertThat(notification.targetSwarmId()).isEqualTo(monitoringSwarmId);
+                assertThat(notification.trigger()).isEqualTo(handoff);
+                assertThat(notification.confidence()).isGreaterThan(0.0);
+            });
         }
 
         @Test
@@ -1003,11 +1023,13 @@ class MultiSwarmBehavioralTest {
                     "task", Map.of(), Set.of("monitoring"));
             publishAndAwait(topology, handoff);
 
-            var notifications = runtime.drainNotifications();
-            assertThat(notifications).hasSize(1);
-            // Jaccard: intersection=1 (monitoring), union=2 (monitoring, alerting)
-            assertThat(notifications.get(0).confidence())
-                    .isCloseTo(0.5, org.assertj.core.data.Offset.offset(0.01));
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var notifications = runtime.drainNotifications();
+                assertThat(notifications).hasSize(1);
+                // Jaccard: intersection=1 (monitoring), union=2 (monitoring, alerting)
+                assertThat(notifications.get(0).confidence())
+                        .isCloseTo(0.5, org.assertj.core.data.Offset.offset(0.01));
+            });
         }
     }
 
@@ -1032,9 +1054,11 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            var results = localRuntime.resolveConflicts();
-            assertThat(results).isNotEmpty();
-            assertThat(results.get(0)).isInstanceOf(MediationResult.FallbackApplied.class);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var results = localRuntime.resolveConflicts();
+                assertThat(results).isNotEmpty();
+                assertThat(results.get(0)).isInstanceOf(MediationResult.FallbackApplied.class);
+            });
 
             topology.close();
         }
@@ -1055,9 +1079,11 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            var results = localRuntime.resolveConflicts();
-            assertThat(results).isEmpty();
-            assertThat(localRuntime.drainNotifications()).isNotEmpty();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var results = localRuntime.resolveConflicts();
+                assertThat(results).isEmpty();
+                assertThat(localRuntime.drainNotifications()).isNotEmpty();
+            });
 
             topology.close();
         }
@@ -1087,11 +1113,12 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            localRuntime.resolveConflicts();
-
-            var beliefs = localRuntime.currentBeliefs();
-            assertThat(beliefs.all()).anyMatch(b ->
-                    b.value().conclusion().equals("node-7:healthy") && b.entrenchment() == 95);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                localRuntime.resolveConflicts();
+                var beliefs = localRuntime.currentBeliefs();
+                assertThat(beliefs.all()).anyMatch(b ->
+                        b.value().conclusion().equals("node-7:healthy") && b.entrenchment() == 95);
+            });
 
             topology.close();
         }
@@ -1114,11 +1141,13 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, resourceClaim(remediationSwarmId, REMEDIATION_CAPS,
                     Set.of("agent-shared"), Set.of("remediation")));
 
-            var results = localRuntime.resolveConflicts();
-            assertThat(results).isNotEmpty();
-            assertThat(results).anyMatch(r ->
-                    r instanceof MediationResult.FallbackApplied fa
-                            && fa.fallbackAction().equals("first_claimer_wins"));
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var results = localRuntime.resolveConflicts();
+                assertThat(results).isNotEmpty();
+                assertThat(results).anyMatch(r ->
+                        r instanceof MediationResult.FallbackApplied fa
+                                && fa.fallbackAction().equals("first_claimer_wins"));
+            });
 
             topology.close();
         }

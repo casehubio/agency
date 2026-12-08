@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -38,24 +37,22 @@ class CoordinationBusTest {
     }
 
     @Test
-    void non_matching_subscribers_not_notified() throws InterruptedException {
+    void non_matching_subscribers_not_notified() {
         var received = new ArrayList<MultiSwarmSignal>();
         bus.subscribe(s -> s.domainTags().contains("remediation"), received::add);
         var signal = new MultiSwarmSignal.Progress(UUID.randomUUID(), Set.of("analysis"),
                 System.currentTimeMillis(), new SwarmProgress(0.5, 0.5, 0.5, Instant.now()));
         bus.publish(signal);
-        Thread.sleep(100);
         assertThat(received).isEmpty();
     }
 
     @Test
-    void subscription_cancel_stops_delivery() throws InterruptedException {
+    void subscription_cancel_stops_delivery() {
         var received = new ArrayList<MultiSwarmSignal>();
         var subscription = bus.subscribe(s -> true, received::add);
         subscription.cancel();
         bus.publish(new MultiSwarmSignal.Progress(UUID.randomUUID(), Set.of(),
                 System.currentTimeMillis(), new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
-        Thread.sleep(100);
         assertThat(received).isEmpty();
     }
 

@@ -1,6 +1,7 @@
 package io.casehub.agency.orchestration.multiswarm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.casehub.agency.orchestration.topology.TopologyContext;
 import io.casehub.api.model.coordination.SwarmDescriptor;
@@ -64,31 +65,30 @@ class BjtPipelineIntegrationTest {
     class SignalFiltering {
 
         @Test
-        void finding_with_overlapping_capabilities_reaches_belief_set() throws InterruptedException {
+        void finding_with_overlapping_capabilities_reaches_belief_set() {
             topology.signalBus().publish(new MultiSwarmSignal.Finding(analysisSwarmId,
                     Set.of("analysis", "pattern-detection"), System.currentTimeMillis(),
                     "system-health", "node-7:degraded", 0.9, Map.of()));
 
-            Thread.sleep(500);
-
-            assertThat(runtime.currentBeliefs().isEmpty())
-                    .as("Finding from analysis swarm (overlapping caps with remediation) should reach beliefs")
-                    .isFalse();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty())
+                            .as("Finding from analysis swarm (overlapping caps with remediation) should reach beliefs")
+                            .isFalse());
         }
 
         @Test
-        void finding_from_unrelated_swarm_does_not_reach_belief_set_of_analysis() throws InterruptedException {
+        void finding_from_unrelated_swarm_does_not_reach_belief_set_of_analysis() {
             topology.signalBus().publish(new MultiSwarmSignal.Finding(unrelatedSwarmId,
                     Set.of("billing"), System.currentTimeMillis(),
                     "invoicing", "overdue:detected", 0.8, Map.of()));
 
-            Thread.sleep(500);
-
-            boolean hasInvoicingBelief = runtime.currentBeliefs().all().stream()
-                    .anyMatch(b -> b.value().domain().equals("invoicing"));
-            assertThat(hasInvoicingBelief)
-                    .as("Billing signal should not create beliefs in analysis/remediation context")
-                    .isFalse();
+            await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() -> {
+                boolean hasInvoicingBelief = runtime.currentBeliefs().all().stream()
+                        .anyMatch(b -> b.value().domain().equals("invoicing"));
+                assertThat(hasInvoicingBelief)
+                        .as("Billing signal should not create beliefs in analysis/remediation context")
+                        .isFalse();
+            });
         }
 
         @Test
@@ -113,44 +113,50 @@ class BjtPipelineIntegrationTest {
     class ConflictDetection {
 
         @Test
-        void contradictory_findings_produce_notifications() throws InterruptedException {
+        void contradictory_findings_produce_notifications() {
             topology.signalBus().publish(new MultiSwarmSignal.Finding(analysisSwarmId,
                     Set.of("analysis"), System.currentTimeMillis(),
                     "system-health", "node-7:healthy", 0.9, Map.of()));
-            Thread.sleep(300);
+
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
 
             topology.signalBus().publish(new MultiSwarmSignal.Finding(remediationSwarmId,
                     Set.of("remediation", "analysis"), System.currentTimeMillis(),
                     "system-health", "node-7:degraded", 0.85, Map.of()));
-            Thread.sleep(300);
 
-            var notifications = runtime.drainNotifications();
-            boolean hasConflict = notifications.stream()
-                    .anyMatch(n -> n.type() == NotificationType.CONFLICT);
-            assertThat(hasConflict || !runtime.currentBeliefs().isEmpty())
-                    .as("Contradictory findings should either produce notifications or be resolved via belief revision")
-                    .isTrue();
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                var notifications = runtime.drainNotifications();
+                boolean hasConflict = notifications.stream()
+                        .anyMatch(n -> n.type() == NotificationType.CONFLICT);
+                assertThat(hasConflict || !runtime.currentBeliefs().isEmpty())
+                        .as("Contradictory findings should either produce notifications or be resolved via belief revision")
+                        .isTrue();
+            });
         }
 
         @Test
-        void consistent_findings_do_not_produce_conflict_notifications() throws InterruptedException {
+        void consistent_findings_do_not_produce_conflict_notifications() {
             topology.signalBus().publish(new MultiSwarmSignal.Finding(analysisSwarmId,
                     Set.of("analysis"), System.currentTimeMillis(),
                     "system-health", "node-7:healthy", 0.9, Map.of()));
-            Thread.sleep(300);
+
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
 
             topology.signalBus().publish(new MultiSwarmSignal.Finding(remediationSwarmId,
                     Set.of("remediation", "analysis"), System.currentTimeMillis(),
                     "network", "link-3:active", 0.8, Map.of()));
-            Thread.sleep(300);
 
-            var notifications = runtime.drainNotifications();
-            long conflictCount = notifications.stream()
-                    .filter(n -> n.type() == NotificationType.CONFLICT)
-                    .count();
-            assertThat(conflictCount)
-                    .as("Consistent findings in different domains should not produce conflict notifications")
-                    .isZero();
+            await().during(200, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS).untilAsserted(() -> {
+                var notifications = runtime.drainNotifications();
+                long conflictCount = notifications.stream()
+                        .filter(n -> n.type() == NotificationType.CONFLICT)
+                        .count();
+                assertThat(conflictCount)
+                        .as("Consistent findings in different domains should not produce conflict notifications")
+                        .isZero();
+            });
         }
     }
 
@@ -158,21 +164,20 @@ class BjtPipelineIntegrationTest {
     class ConvergenceEvaluation {
 
         @Test
-        void progress_signals_update_convergence_tracking() throws InterruptedException {
+        void progress_signals_update_convergence_tracking() {
             topology.signalBus().publish(new MultiSwarmSignal.Progress(analysisSwarmId,
                     Set.of("analysis"), System.currentTimeMillis(),
                     new SwarmProgress(0.1, 0.8, 0.8, Instant.now())));
-            Thread.sleep(200);
             topology.signalBus().publish(new MultiSwarmSignal.Progress(remediationSwarmId,
                     Set.of("remediation"), System.currentTimeMillis(),
                     new SwarmProgress(0.1, 0.9, 0.9, Instant.now())));
-            Thread.sleep(200);
 
-            assertThat(topology.signalBus().replayBuffer().stream()
-                    .filter(s -> s instanceof MultiSwarmSignal.Progress)
-                    .count())
-                    .as("Progress signals should be tracked")
-                    .isGreaterThanOrEqualTo(2);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(topology.signalBus().replayBuffer().stream()
+                            .filter(s -> s instanceof MultiSwarmSignal.Progress)
+                            .count())
+                            .as("Progress signals should be tracked")
+                            .isGreaterThanOrEqualTo(2));
         }
     }
 
@@ -189,19 +194,21 @@ class BjtPipelineIntegrationTest {
         }
 
         @Test
-        void beliefs_from_deregistered_swarm_are_contracted() throws InterruptedException {
+        void beliefs_from_deregistered_swarm_are_contracted() {
             topology.signalBus().publish(new MultiSwarmSignal.Finding(analysisSwarmId,
                     Set.of("analysis"), System.currentTimeMillis(),
                     "system-health", "node-7:degraded", 0.9, Map.of()));
-            Thread.sleep(500);
+
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
 
             int beforeSize = runtime.currentBeliefs().size();
             registry.deregister(analysisSwarmId);
-            Thread.sleep(100);
 
-            assertThat(runtime.currentBeliefs().size())
-                    .as("Deregistering swarm should contract its beliefs")
-                    .isLessThanOrEqualTo(beforeSize);
+            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(runtime.currentBeliefs().size())
+                            .as("Deregistering swarm should contract its beliefs")
+                            .isLessThanOrEqualTo(beforeSize));
         }
     }
 }
