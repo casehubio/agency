@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -51,13 +52,13 @@ class ChoreographedDriverTest {
         var future = CompletableFuture.supplyAsync(() ->
                                                            driver.execute(model(3, agent), "state").await().atMost(Duration.ofSeconds(5)));
 
-        try {Thread.sleep(100);} catch (InterruptedException ignored) {}
-        assertThat(callCount.get()).as("should block before first signal").isLessThanOrEqualTo(0);
+        await().atMost(1, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(callCount.get()).as("should block before first signal").isLessThanOrEqualTo(0));
 
         driver.signal("wake-1");
-        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+        await().atMost(1, TimeUnit.SECONDS).until(() -> callCount.get() >= 1);
         driver.signal("wake-2");
-        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+        await().atMost(1, TimeUnit.SECONDS).until(() -> callCount.get() >= 2);
         driver.signal("wake-3");
 
         var result = future.join();
@@ -78,9 +79,9 @@ class ChoreographedDriverTest {
                 EventConcurrencyPolicy.serialize(),
                 sink -> {
                     new Thread(() -> {
-                        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+                        try {Thread.sleep(10);} catch (InterruptedException ignored) {}
                         sink.accept(DriverEvent.signal("trigger-1"));
-                        try {Thread.sleep(50);} catch (InterruptedException ignored) {}
+                        try {Thread.sleep(10);} catch (InterruptedException ignored) {}
                         sink.accept(DriverEvent.signal("trigger-2"));
                     }).start();
                     return EventSource.Cancellation.of(() -> {});
@@ -107,7 +108,7 @@ class ChoreographedDriverTest {
         var future = CompletableFuture.supplyAsync(() ->
                                                            driver.execute(model(1, agent), "state").await().indefinitely());
 
-        try {Thread.sleep(100);} catch (InterruptedException ignored) {}
+        await().atMost(1, TimeUnit.SECONDS).until(() -> !future.isDone());
         driver.signal("manual");
 
         var result = future.join();
@@ -125,7 +126,7 @@ class ChoreographedDriverTest {
         var future = CompletableFuture.supplyAsync(() ->
                                                            driver.execute(model(100), "state").await().indefinitely());
 
-        try {Thread.sleep(100);} catch (InterruptedException ignored) {}
+        await().atMost(1, TimeUnit.SECONDS).until(() -> !future.isDone());
         driver.cancel();
 
         var result = future.join();
@@ -157,7 +158,7 @@ class ChoreographedDriverTest {
             dispatchStarted.set(true);
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(300);} catch (InterruptedException ignored) {}
+                try {Thread.sleep(50);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "done"));
             }).start();
             return future;

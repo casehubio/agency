@@ -170,6 +170,7 @@ class PromptOptimisationBatchTest {
         store.store(control);
         store.activate("test-sig", "v-control", "control");
 
+        var optimiserStarted = new java.util.concurrent.CountDownLatch(1);
         var slowOptimiser = new PromptOptimiser() {
             @Override
             public String id() {return "slow";}
@@ -178,7 +179,8 @@ class PromptOptimisationBatchTest {
             public java.util.concurrent.CompletionStage<OptimiserResult> optimise(
                     PromptSignature sig, PromptVariant current, OptimisationDataset ds, OptimiserConfig cfg) {
                 return CompletableFuture.supplyAsync(() -> {
-                    try {Thread.sleep(500);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+                    optimiserStarted.countDown();
+                    try {Thread.sleep(200);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
                     return new OptimiserResult(List.of(), null, 0.0);
                 });
             }
@@ -188,7 +190,7 @@ class PromptOptimisationBatchTest {
         var dataset = new OptimisationDataset(
                 List.of(outcome("v-control", "SUCCESS")), List.of());
         var first = batch.run(signature, dataset, config);
-        Thread.sleep(50);
+        assertThat(optimiserStarted.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         var second = batch.run(signature, dataset, config).toCompletableFuture().join();
         assertThat(second).isInstanceOf(BatchResult.AlreadyRunning.class);
         first.toCompletableFuture().join();

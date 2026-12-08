@@ -105,7 +105,7 @@ class FanInStrategyTest {
         var slow = AgentRef.external("slow", (Object ctx) -> {
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
-                try {Thread.sleep(5000);} catch (InterruptedException ignored) {}
+                try {Thread.sleep(500);} catch (InterruptedException ignored) {}
                 future.complete(AgentResult.success(null, "late"));
             }).start();
             return future;

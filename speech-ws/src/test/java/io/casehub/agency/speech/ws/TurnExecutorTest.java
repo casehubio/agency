@@ -12,6 +12,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.awaitility.Awaitility.await;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -297,38 +299,38 @@ class TurnExecutorTest {
     }
 
     @Test
-    void proactiveTurnSuppressedWhenFloorStateSays() throws InterruptedException {
+    void proactiveTurnSuppressedWhenFloorStateSays() {
         floorState.onStart();
         executor.enqueueProactiveTurn("hello proactive", System.currentTimeMillis());
 
-        Thread.sleep(300);
-
-        assertThat(sentText).noneSatisfy(json ->
-                assertThat(json).contains("hello proactive"));
+        await().during(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+               .atMost(1, java.util.concurrent.TimeUnit.SECONDS)
+               .untilAsserted(() -> assertThat(sentText).noneSatisfy(json ->
+                assertThat(json).contains("hello proactive")));
     }
 
     @Test
-    void proactiveTurnDroppedWhenStaleAtDequeue() throws InterruptedException {
+    void proactiveTurnDroppedWhenStaleAtDequeue() {
         long past = System.currentTimeMillis() - 10_000;
         floorState.onUserActivity();
         executor.enqueueProactiveTurn("stale content", past);
 
-        Thread.sleep(300);
-
-        assertThat(sentText).noneSatisfy(json ->
-                assertThat(json).contains("stale content"));
+        await().during(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+               .atMost(1, java.util.concurrent.TimeUnit.SECONDS)
+               .untilAsserted(() -> assertThat(sentText).noneSatisfy(json ->
+                assertThat(json).contains("stale content")));
     }
 
     @Test
-    void proactiveTurnExecutesWhenFloorIsClear() throws InterruptedException {
+    void proactiveTurnExecutesWhenFloorIsClear() {
         executor.enqueueProactiveTurn("proactive hello", System.currentTimeMillis());
 
-        Thread.sleep(300);
-
-        assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
-        assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"segment\""));
+        await().atMost(2, java.util.concurrent.TimeUnit.SECONDS).untilAsserted(() -> {
+            assertThat(sentText).anySatisfy(json ->
+                    assertThat(json).contains("\"type\":\"turnComplete\""));
+            assertThat(sentText).anySatisfy(json ->
+                    assertThat(json).contains("\"type\":\"segment\""));
+        });
     }
 
     @Test
@@ -450,7 +452,7 @@ class TurnExecutorTest {
         SpeechSession.StreamingResponseGenerator streamGen = (prompt, onSentence) -> {
             onSentence.accept("First sentence.");
             firstSentenceDispatched.countDown();
-            try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled via interrupt */ }
+            try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled via interrupt */ }
             onSentence.accept("Second sentence.");
             return "First sentence. Second sentence.";
         };
@@ -488,7 +490,7 @@ class TurnExecutorTest {
         executor = new TurnExecutor(
                 (text, hist) -> {
                     assemblerReached.countDown();
-                    try {Thread.sleep(5000);} catch (InterruptedException e) {
+                    try {Thread.sleep(1000);} catch (InterruptedException e) {
                         throw new RuntimeException(e);
                     }
                     return new AssembledPrompt("system", text);
@@ -530,7 +532,7 @@ class TurnExecutorTest {
                 new DefaultPromptAssembler(null),
                 prompt -> {
                     llmStarted.countDown();
-                    try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled */ }
+                    try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled */ }
                     return "LLM response text.";
                 },
                 null,
@@ -568,7 +570,7 @@ class TurnExecutorTest {
                 prompt -> {
                     if (llmStarted.getCount() > 0) {
                         llmStarted.countDown();
-                        try {Thread.sleep(5000);} catch (InterruptedException e) { /* cancelled */ }
+                        try {Thread.sleep(1000);} catch (InterruptedException e) { /* cancelled */ }
                     }
                     return "response";
                 },

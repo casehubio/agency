@@ -14,7 +14,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 class MultiSwarmTopologyTest {
@@ -101,7 +104,7 @@ class MultiSwarmTopologyTest {
     }
 
     @Test
-    void finding_signal_expands_belief_set() throws InterruptedException {
+    void finding_signal_expands_belief_set() {
         var swarmA = UUID.randomUUID();
         var swarmB = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmA, caseId, TopologyType.CENTRALISED,
@@ -113,12 +116,12 @@ class MultiSwarmTopologyTest {
                                                                   Set.of("analysis"), System.currentTimeMillis(),
                                                                   "system-health", "node-7:degraded", 0.9, Map.of()));
 
-        Thread.sleep(200);
-        assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
     }
 
     @Test
-    void deregistration_cleans_up_beliefs() throws InterruptedException {
+    void deregistration_cleans_up_beliefs() {
         var swarmA = UUID.randomUUID();
         var swarmB = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmA, caseId, TopologyType.CENTRALISED,
@@ -130,8 +133,8 @@ class MultiSwarmTopologyTest {
                                                                   Set.of("analysis"), System.currentTimeMillis(),
                                                                   "system-health", "node-7:degraded", 0.9, Map.of()));
 
-        Thread.sleep(200);
-        assertThat(runtime.currentBeliefs().isEmpty()).isFalse();
+        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(runtime.currentBeliefs().isEmpty()).isFalse());
 
         registry.deregister(swarmA);
         assertThat(runtime.currentBeliefs().all().stream()
@@ -156,7 +159,7 @@ class MultiSwarmTopologyTest {
     }
 
     @Test
-    void drainNotifications_does_not_lose_concurrent_adds() throws Exception {
+    void drainNotifications_does_not_lose_concurrent_adds() {
         var swarmA = UUID.randomUUID();
         var swarmB = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmA, caseId, TopologyType.CENTRALISED,
@@ -171,17 +174,15 @@ class MultiSwarmTopologyTest {
                                                                   Set.of("analysis"), System.currentTimeMillis(),
                                                                   "domain", "node-1:degraded", 0.9, Map.of()));
 
-        Thread.sleep(500);
-
-        var drained = runtime.drainNotifications();
-        assertThat(drained).isNotEmpty();
+        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(runtime.drainNotifications()).isNotEmpty());
 
         var secondDrain = runtime.drainNotifications();
         assertThat(secondDrain).isEmpty();
     }
 
     @Test
-    void escalation_uses_per_swarm_conflict_level_not_global() throws InterruptedException {
+    void escalation_uses_per_swarm_conflict_level_not_global() {
         var recordedLevels    = new java.util.concurrent.CopyOnWriteArrayList<Double>();
         var recordingRegistry = new TestMultiSwarmRegistry();
         var recordingTopology = MultiSwarmTopology.builder()
@@ -231,13 +232,13 @@ class MultiSwarmTopologyTest {
                                                                            Set.of("analysis"), System.currentTimeMillis(),
                                                                            "domain", "node-7:degraded", 0.9, Map.of()));
 
-        Thread.sleep(300);
+        await().pollDelay(400, TimeUnit.MILLISECONDS)
+               .atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(recordingRuntime.currentBeliefs().isEmpty()).isFalse());
 
         recordedLevels.clear();
         recordingRuntime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
                 sB, new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
-
-        Thread.sleep(100);
 
         assertThat(recordedLevels).hasSize(2);
         assertThat(recordedLevels)
@@ -248,7 +249,7 @@ class MultiSwarmTopologyTest {
     }
 
     @Test
-    void conflict_notification_targets_belief_owning_swarm() throws InterruptedException {
+    void conflict_notification_targets_belief_owning_swarm() {
         var conflictTopology = MultiSwarmTopology.builder()
                                                  .registry(registry)
                                                  .weightedScoring(0.1, 1.0)
@@ -276,14 +277,15 @@ class MultiSwarmTopologyTest {
         conflictTopology.signalBus().publish(new MultiSwarmSignal.Finding(swarmB,
                                                                           Set.of("analysis"), System.currentTimeMillis(),
                                                                           "domain", "node-7:healthy", 0.8, Map.of()));
-        Thread.sleep(200);
+        await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(conflictRuntime.currentBeliefs().isEmpty()).isFalse());
 
         conflictTopology.signalBus().publish(new MultiSwarmSignal.Finding(swarmA,
                                                                           Set.of("analysis"), System.currentTimeMillis(),
                                                                           "domain", "node-7:degraded", 0.9, Map.of()));
-        Thread.sleep(200);
 
-        var notifications = conflictRuntime.drainNotifications();
+        var notifications = await().atMost(2, TimeUnit.SECONDS)
+                .until(() -> conflictRuntime.drainNotifications(), n -> !n.isEmpty());
         var conflictNotifications = notifications.stream()
                                                  .filter(n -> n.type() == NotificationType.CONFLICT)
                                                  .toList();
@@ -349,7 +351,7 @@ class MultiSwarmTopologyTest {
     }
 
     @Test
-    void runtimeCloseStopsProcessing() throws InterruptedException {
+    void runtimeCloseStopsProcessing() {
         var swarmId = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
                 Set.of("analysis"), Set.of("a1"), null));
@@ -359,11 +361,11 @@ class MultiSwarmTopologyTest {
         topology.signalBus().publish(new MultiSwarmSignal.Finding(swarmId,
                 Set.of("analysis"), System.currentTimeMillis(),
                 "domain", "test", 0.9, Map.of()));
-        Thread.sleep(200);
-
-        assertThat(runtime.currentBeliefs().isEmpty())
+        await().during(100, TimeUnit.MILLISECONDS)
+               .atMost(1, TimeUnit.SECONDS)
+               .untilAsserted(() -> assertThat(runtime.currentBeliefs().isEmpty())
                 .as("Closed runtime should not process signals")
-                .isTrue();
+                .isTrue());
     }
 
     @Test
