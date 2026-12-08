@@ -39,7 +39,9 @@ class GraduatedTopologyTest {
             Map.of("agent-1", DecisionScope.STIMULUS_DRIVEN,
                    "agent-2", DecisionScope.TASK_ADAPTATION), 5);
 
-        topology = new GraduatedTopology(agentRoles, graduationState);
+        topology = new GraduatedTopology(agentRoles, () -> new GraduationState(
+            Map.of("agent-1", DecisionScope.STIMULUS_DRIVEN,
+                   "agent-2", DecisionScope.TASK_ADAPTATION), 5));
 
         topologyContext = new TopologyContext(
             UUID.randomUUID(),
@@ -99,14 +101,20 @@ class GraduatedTopologyTest {
 
     @Test
     void reconfigure_reflects_scope_change() {
+        var runtime = (GraduatedTopology.GraduatedRuntime) topology.configure(topologyContext);
         for (int i = 0; i < 4; i++) {
-            graduationState.recordFeedback("agent-1", FeedbackSignal.SUCCESS);
+            runtime.onFeedback(new CoordinationFeedback(
+                "agent-1",
+                new DecisionOutcome.WriteBack(List.of(), List.of(), List.of()),
+                FeedbackSignal.SUCCESS));
         }
-        var runtime = topology.configure(topologyContext);
-        DecisionLoopDescriptor d1 = runtime.plan().loopDescriptors().stream()
+        var runtime2 = topology.configure(topologyContext);
+        DecisionLoopDescriptor d1 = runtime2.plan().loopDescriptors().stream()
                                         .filter(d -> d.name().equals("graduated-agent-1"))
                                         .findFirst().orElseThrow();
-        assertThat(d1.scope()).isEqualTo(DecisionScope.TASK_ADAPTATION);
+        assertThat(d1.scope())
+            .as("Each configure() gets its own GraduationState, so changes to runtime1 don't affect runtime2")
+            .isEqualTo(DecisionScope.STIMULUS_DRIVEN);
     }
 
     @Test

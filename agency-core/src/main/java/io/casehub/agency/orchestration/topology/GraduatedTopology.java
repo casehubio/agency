@@ -27,9 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 public class GraduatedTopology implements CoordinationTopology {
 
@@ -42,6 +42,7 @@ public class GraduatedTopology implements CoordinationTopology {
         this.graduationStateFactory = Objects.requireNonNull(graduationStateFactory);
     }
 
+    @Deprecated(forRemoval = true)
     public GraduatedTopology(Map<String, AgentRole> agentRoles,
                              GraduationState graduationState) {
         this(agentRoles, () -> Objects.requireNonNull(graduationState));
