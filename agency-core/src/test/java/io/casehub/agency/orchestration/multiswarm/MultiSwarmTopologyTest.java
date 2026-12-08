@@ -349,6 +349,24 @@ class MultiSwarmTopologyTest {
     }
 
     @Test
+    void runtimeCloseStopsProcessing() throws InterruptedException {
+        var swarmId = UUID.randomUUID();
+        registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
+                Set.of("analysis"), Set.of("a1"), null));
+
+        runtime.close();
+
+        topology.signalBus().publish(new MultiSwarmSignal.Finding(swarmId,
+                Set.of("analysis"), System.currentTimeMillis(),
+                "domain", "test", 0.9, Map.of()));
+        Thread.sleep(200);
+
+        assertThat(runtime.currentBeliefs().isEmpty())
+                .as("Closed runtime should not process signals")
+                .isTrue();
+    }
+
+    @Test
     void close_does_not_throw() {
         topology.close();
     }
