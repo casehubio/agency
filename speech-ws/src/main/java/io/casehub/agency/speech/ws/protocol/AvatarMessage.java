@@ -26,7 +26,8 @@ import java.util.List;
     @JsonSubTypes.Type(value = AvatarMessage.Mood.class, name = "mood"),
     @JsonSubTypes.Type(value = AvatarMessage.PlaybackComplete.class, names = {"playbackComplete", "playback-complete"}),
     @JsonSubTypes.Type(value = AvatarMessage.UserActivity.class, names = {"userActivity", "user-activity"}),
-    @JsonSubTypes.Type(value = AvatarMessage.VoiceStateChange.class, names = {"voiceState", "voice-state"})
+    @JsonSubTypes.Type(value = AvatarMessage.VoiceStateChange.class, names = {"voiceState", "voice-state"}),
+    @JsonSubTypes.Type(value = AvatarMessage.StopPlayback.class, names = {"stopPlayback", "stop-playback"})
 })
 public sealed interface AvatarMessage {
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -93,4 +94,6 @@ public sealed interface AvatarMessage {
     record UserActivity(UserActivityKind kind) implements AvatarMessage {}
 
     record VoiceStateChange(String state) implements AvatarMessage {}
+
+    record StopPlayback(@JsonAlias("turn-seq") int turnSeq) implements AvatarMessage {}
 }

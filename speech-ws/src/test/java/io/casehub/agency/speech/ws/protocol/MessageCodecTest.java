@@ -295,6 +295,14 @@ class MessageCodecTest {
     }
 
     @Test
+    void encodesStopPlayback() throws Exception {
+        String json = MessageCodec.encode(new AvatarMessage.StopPlayback(42));
+        var node = parse(json);
+        assertThat(node.get("type").asText()).isEqualTo("stopPlayback");
+        assertThat(node.get("turnSeq").asInt()).isEqualTo(42);
+    }
+
+    @Test
     void decodesKebabCaseCueFields() throws Exception {
         var msg = MAPPER.readValue(
                 "{\"type\":\"segment\",\"turnSeq\":1,\"index\":0,\"text\":\"Hi\"," +
