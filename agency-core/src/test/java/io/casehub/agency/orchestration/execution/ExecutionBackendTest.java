@@ -159,7 +159,9 @@ class ExecutionBackendTest {
             return EventSource.Cancellation.of(() -> {});
         };
 
+        var dispatchStarted = new java.util.concurrent.atomic.AtomicBoolean(false);
         var agent = AgentRef.external("slow", (Object ctx) -> {
+            dispatchStarted.set(true);
             var future = new CompletableFuture<AgentResult>();
             new Thread(() -> {
                 try { new CountDownLatch(1).await(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
@@ -184,7 +186,7 @@ class ExecutionBackendTest {
         var future = CompletableFuture.supplyAsync(() ->
                 backend.execute(model, "input").await().indefinitely());
 
-        await().atMost(2, TimeUnit.SECONDS).until(() -> !future.isDone());
+        await().atMost(2, TimeUnit.SECONDS).untilTrue(dispatchStarted);
         backend.cancel();
 
         var result = future.join();

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -198,7 +200,7 @@ class JudgmentPolicyTest {
     @Test
     void directDispatcher_timeout_producesFailure() {
         JudgmentDispatcher slowDispatcher = req -> {
-            try {new java.util.concurrent.CountDownLatch(1).await(5, java.util.concurrent.TimeUnit.SECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+            try {new CountDownLatch(1).await(5, TimeUnit.SECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
             return new JudgmentResponse("late", List.of(), CallerIdentity.of("t", "a"));
         };
         var policy = JudgmentPolicy.<String>builder()

@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -170,7 +172,7 @@ class PromptOptimisationBatchTest {
         store.store(control);
         store.activate("test-sig", "v-control", "control");
 
-        var optimiserStarted = new java.util.concurrent.CountDownLatch(1);
+        var optimiserStarted = new CountDownLatch(1);
         var slowOptimiser = new PromptOptimiser() {
             @Override
             public String id() {return "slow";}
@@ -180,7 +182,7 @@ class PromptOptimisationBatchTest {
                     PromptSignature sig, PromptVariant current, OptimisationDataset ds, OptimiserConfig cfg) {
                 return CompletableFuture.supplyAsync(() -> {
                     optimiserStarted.countDown();
-                    try {new java.util.concurrent.CountDownLatch(1).await(200, java.util.concurrent.TimeUnit.MILLISECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
+                    try {new CountDownLatch(1).await(200, TimeUnit.MILLISECONDS);} catch (InterruptedException e) {Thread.currentThread().interrupt();}
                     return new OptimiserResult(List.of(), null, 0.0);
                 });
             }
@@ -190,7 +192,7 @@ class PromptOptimisationBatchTest {
         var dataset = new OptimisationDataset(
                 List.of(outcome("v-control", "SUCCESS")), List.of());
         var first = batch.run(signature, dataset, config);
-        assertThat(optimiserStarted.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(optimiserStarted.await(2, TimeUnit.SECONDS)).isTrue();
         var second = batch.run(signature, dataset, config).toCompletableFuture().join();
         assertThat(second).isInstanceOf(BatchResult.AlreadyRunning.class);
         first.toCompletableFuture().join();

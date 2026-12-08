@@ -267,10 +267,14 @@ class MultiSwarmBehavioralTest {
 
                 publishAndAwait(lowThresholdTopology, progress(analysisSwarmId, ANALYSIS_CAPS, 0.5, 0.5));
 
-                await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
-                        assertThat(lowThresholdRuntime.drainNotifications())
-                                .as("Overlapping resource claims should feed escalation gate")
-                                .anyMatch(n -> n.type() == NotificationType.DEPENDENCY));
+                var allNotifications = new ArrayList<CrossSwarmNotification>();
+                await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                    allNotifications.addAll(lowThresholdRuntime.drainNotifications());
+                    return allNotifications.stream().anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
+                });
+                assertThat(allNotifications)
+                        .as("Overlapping resource claims should feed escalation gate")
+                        .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
             } finally {
                 lowThresholdTopology.close();
             }
@@ -661,14 +665,16 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.8));
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                var notifications = runtime.drainNotifications();
-                assertThat(notifications)
-                        .as("Contradictory findings should produce CONFLICT notification")
-                        .isNotEmpty();
-                assertThat(notifications).allSatisfy(n ->
-                        assertThat(n.type()).isEqualTo(NotificationType.CONFLICT));
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(runtime.drainNotifications());
+                return !allNotifications.isEmpty();
             });
+            assertThat(allNotifications)
+                    .as("Contradictory findings should produce CONFLICT notification")
+                    .isNotEmpty();
+            assertThat(allNotifications).allSatisfy(n ->
+                    assertThat(n.type()).isEqualTo(NotificationType.CONFLICT));
 
             assertThat(runtime.drainNotifications())
                     .as("Drain is one-shot — subsequent drain returns empty").isEmpty();
@@ -927,10 +933,14 @@ class MultiSwarmBehavioralTest {
             // Progress from non-completed swarm with high gate inputs
             publishAndAwait(topology, progress(remediationSwarmId, REMEDIATION_CAPS, 0.5, 0.5));
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
-                    assertThat(runtime.drainNotifications())
-                            .as("Non-completed swarm progress should evaluate escalation gate")
-                            .anyMatch(n -> n.type() == NotificationType.DEPENDENCY));
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(runtime.drainNotifications());
+                return allNotifications.stream().anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
+            });
+            assertThat(allNotifications)
+                    .as("Non-completed swarm progress should evaluate escalation gate")
+                    .anyMatch(n -> n.type() == NotificationType.DEPENDENCY);
         }
     }
 
@@ -972,16 +982,18 @@ class MultiSwarmBehavioralTest {
                     Set.of("monitoring", "alerting"));
             publishAndAwait(topology, handoff);
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                var notifications = runtime.drainNotifications();
-                assertThat(notifications).hasSize(1);
-                var notification = notifications.get(0);
-                assertThat(notification.type()).isEqualTo(NotificationType.HANDOFF);
-                assertThat(notification.sourceSwarmId()).isEqualTo(analysisSwarmId);
-                assertThat(notification.targetSwarmId()).isEqualTo(monitoringSwarmId);
-                assertThat(notification.trigger()).isEqualTo(handoff);
-                assertThat(notification.confidence()).isGreaterThan(0.0);
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(runtime.drainNotifications());
+                return !allNotifications.isEmpty();
             });
+            assertThat(allNotifications).hasSize(1);
+            var notification = allNotifications.get(0);
+            assertThat(notification.type()).isEqualTo(NotificationType.HANDOFF);
+            assertThat(notification.sourceSwarmId()).isEqualTo(analysisSwarmId);
+            assertThat(notification.targetSwarmId()).isEqualTo(monitoringSwarmId);
+            assertThat(notification.trigger()).isEqualTo(handoff);
+            assertThat(notification.confidence()).isGreaterThan(0.0);
         }
 
         @Test
@@ -1023,13 +1035,15 @@ class MultiSwarmBehavioralTest {
                     "task", Map.of(), Set.of("monitoring"));
             publishAndAwait(topology, handoff);
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                var notifications = runtime.drainNotifications();
-                assertThat(notifications).hasSize(1);
-                // Jaccard: intersection=1 (monitoring), union=2 (monitoring, alerting)
-                assertThat(notifications.get(0).confidence())
-                        .isCloseTo(0.5, org.assertj.core.data.Offset.offset(0.01));
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(runtime.drainNotifications());
+                return !allNotifications.isEmpty();
             });
+            assertThat(allNotifications).hasSize(1);
+            // Jaccard: intersection=1 (monitoring), union=2 (monitoring, alerting)
+            assertThat(allNotifications.get(0).confidence())
+                    .isCloseTo(0.5, org.assertj.core.data.Offset.offset(0.01));
         }
     }
 
@@ -1079,11 +1093,13 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                     "domain", "node-7:degraded", 0.8));
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                var results = localRuntime.resolveConflicts();
-                assertThat(results).isEmpty();
-                assertThat(localRuntime.drainNotifications()).isNotEmpty();
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(localRuntime.drainNotifications());
+                return !allNotifications.isEmpty();
             });
+            assertThat(localRuntime.resolveConflicts()).isEmpty();
+            assertThat(allNotifications).isNotEmpty();
 
             topology.close();
         }

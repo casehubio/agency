@@ -125,14 +125,17 @@ class BjtPipelineIntegrationTest {
                     Set.of("remediation", "analysis"), System.currentTimeMillis(),
                     "system-health", "node-7:degraded", 0.85, Map.of()));
 
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
-                var notifications = runtime.drainNotifications();
-                boolean hasConflict = notifications.stream()
-                        .anyMatch(n -> n.type() == NotificationType.CONFLICT);
-                assertThat(hasConflict || !runtime.currentBeliefs().isEmpty())
-                        .as("Contradictory findings should either produce notifications or be resolved via belief revision")
-                        .isTrue();
+            var allNotifications = new ArrayList<CrossSwarmNotification>();
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                allNotifications.addAll(runtime.drainNotifications());
+                return allNotifications.stream().anyMatch(n -> n.type() == NotificationType.CONFLICT)
+                        || !runtime.currentBeliefs().isEmpty();
             });
+            boolean hasConflict = allNotifications.stream()
+                    .anyMatch(n -> n.type() == NotificationType.CONFLICT);
+            assertThat(hasConflict || !runtime.currentBeliefs().isEmpty())
+                    .as("Contradictory findings should either produce notifications or be resolved via belief revision")
+                    .isTrue();
         }
 
         @Test
