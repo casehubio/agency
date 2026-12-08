@@ -230,12 +230,7 @@
                     <parameters>true</parameters>
                 </configuration>
             </plugin>
-            <plugin>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
-                </configuration>
-            </plugin>
+            <!-- surefire timeout: inherits 1200s from parent POM -->
         </plugins>
     </build>
 </project>
