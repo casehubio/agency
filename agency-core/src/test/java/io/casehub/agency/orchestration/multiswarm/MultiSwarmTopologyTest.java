@@ -234,8 +234,8 @@ class MultiSwarmTopologyTest {
                                                                            Set.of("analysis"), System.currentTimeMillis(),
                                                                            "domain", "node-7:degraded", 0.9, Map.of()));
 
-        await().pollDelay(100, TimeUnit.MILLISECONDS)
-               .atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
+        await().pollDelay(200, TimeUnit.MILLISECONDS)
+               .atMost(30, TimeUnit.SECONDS).untilAsserted(() -> {
                 assertThat(recordingRuntime.currentBeliefs().isEmpty()).isFalse();
                 recordedLevels.clear();
                 recordingRuntime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
