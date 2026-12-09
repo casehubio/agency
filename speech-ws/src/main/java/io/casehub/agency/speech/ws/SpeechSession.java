@@ -294,7 +294,7 @@ public class SpeechSession {
             String speakerLabel = identifySpeaker();
 
             perceiveUserMessage(cleanText);
-            turnExecutor.executeUserTurnBlocking(
+            turnExecutor.executeUserTurn(
                     new UserTurn(cleanText, speakerLabel, activeLlmModel, activeTtsModel));
 
             recordCognitionInteraction(cleanText);
@@ -317,7 +317,7 @@ public class SpeechSession {
             floorState.onStopOrText();
 
             perceiveUserMessage(cleanText);
-            turnExecutor.executeUserTurnBlocking(
+            turnExecutor.executeUserTurn(
                     new UserTurn(cleanText, null, blankToNull(llmModel), ttsModel));
 
             recordCognitionInteraction(cleanText);

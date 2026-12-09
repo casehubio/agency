@@ -39,18 +39,20 @@ public class TurnExecutor implements AutoCloseable {
     private final @Nullable Consumer<String> onResponse;
     private final CompiledSpeechPipeline pipeline;
 
-    private final List<ConversationTurn> history = new ArrayList<>();
+    private final BoundedHistory history = new BoundedHistory(DEFAULT_HISTORY_CAPACITY);
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
             Thread.ofVirtual().name("turn-executor").factory());
     private final ExecutorService ttsExecutor = Executors.newFixedThreadPool(2,
                                                                              Thread.ofVirtual().name("tts-pipeline-", 0).factory());
 
 
+    private static final int DEFAULT_HISTORY_CAPACITY = 50;
+
     private int turnSeq;
     private double minPlaybackRate = 0.6;
-    private long turnEstimatedAudioMs;
-    private volatile boolean turnCancelled;
+    private volatile @Nullable CancellationToken activeCancellationToken;
     private java.util.concurrent.@Nullable Future<?> currentTurnFuture;
+    private @Nullable String proactiveVoice;
 
     public TurnExecutor(SpeechPromptAssembler assembler,
                         @Nullable Function<AssembledPrompt, String> responseGenerator,
@@ -78,26 +80,26 @@ public class TurnExecutor implements AutoCloseable {
 
     void setMinPlaybackRate(double rate) { this.minPlaybackRate = rate; }
 
+    void setProactiveVoice(@Nullable String voiceId) { this.proactiveVoice = voiceId; }
+
     public java.util.concurrent.Future<?> executeUserTurn(UserTurn turn) {
-        turnCancelled = false;
-        var future = executor.submit(() -> processUserTurn(turn));
+        cancelCurrentTurn();
+        var token = new CancellationToken();
+        activeCancellationToken = token;
+        var future = executor.submit(() -> processUserTurn(turn, token));
         currentTurnFuture = future;
         return future;
     }
 
-    public void executeUserTurnBlocking(UserTurn turn) {
-        try {
-            executeUserTurn(turn).get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            LOG.log(System.Logger.Level.WARNING, "Turn execution interrupted", e);
-        } catch (java.util.concurrent.ExecutionException e) {
-            LOG.log(System.Logger.Level.WARNING, "Turn execution failed", e.getCause());
-        }
-    }
-
     public void cancelCurrentTurn() {
-        turnCancelled = true;
+        var token = activeCancellationToken;
+        if (token != null && !token.isCancelled()) {
+            token.cancel();
+            int seq = turnSeq;
+            if (seq > 0) {
+                send(new AvatarMessage.StopPlayback(seq));
+            }
+        }
         var f = currentTurnFuture;
         if (f != null) {
             f.cancel(true);
@@ -111,12 +113,7 @@ public class TurnExecutor implements AutoCloseable {
     int historySize() { return history.size(); }
 
     @Nullable String lastAssistantText() {
-        for (int i = history.size() - 1; i >= 0; i--) {
-            if ("assistant".equals(history.get(i).role())) {
-                return history.get(i).text();
-            }
-        }
-        return null;
+        return history.lastAssistantText();
     }
 
 
@@ -126,51 +123,57 @@ public class TurnExecutor implements AutoCloseable {
         ttsExecutor.shutdownNow();
     }
 
-    private void processUserTurn(UserTurn turn) {
+    private void processUserTurn(UserTurn turn, CancellationToken token) {
         floorState.onTurnStart();
-        int   currentTurnSeq = ++turnSeq;
-        int[] segmentIndex   = {0};
-        turnEstimatedAudioMs = 0;
+        int currentTurnSeq = ++turnSeq;
+        int[] segmentIndex = {0};
+        long[] estimatedAudioMs = {0};
 
         try {
-            // The assembler takes the current message and the turns before it, so the prompt
-            // is assembled before this turn joins the history.
             AssembledPrompt prompt = assemblePrompt(turn);
             history.add(new ConversationTurn("user", turn.cleanText(), turn.speakerLabel()));
-            TextToSpeech    tts    = resolveTts(turn.ttsModel());
+            TextToSpeech tts = resolveTts(turn.ttsModel());
 
             String responseText;
             if (streamingGenerator != null) {
-                var ttsFutures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+                var allSegments = new java.util.ArrayList<ParsedSegment>();
                 responseText = streamingGenerator.generate(prompt, sentence -> {
-                    if (turnCancelled) return;
+                    if (token.isCancelled()) return;
                     String filtered = pipeline.postLlmChain().apply(sentence);
-                    var segments = segmenter.segment(filtered);
-                    for (var seg : segments) {
-                        if (turnCancelled) return;
-                        int idx = segmentIndex[0]++;
-                        ttsFutures.add(ttsExecutor.submit(() ->
-                                                                  synthesiseAndSendSegment(tts, seg, currentTurnSeq, idx)));
-                    }
+                    allSegments.addAll(segmenter.segment(filtered));
                 });
-                if (turnCancelled) {
-                    for (var f : ttsFutures) f.cancel(true);
-                } else {
-                    for (var f : ttsFutures) {
-                        try {f.get();} catch (java.util.concurrent.ExecutionException e) {
-                            LOG.log(System.Logger.Level.WARNING, "TTS segment failed", e.getCause());
-                        } catch (java.util.concurrent.CancellationException ignored) {}
+
+                if (!token.isCancelled() && !allSegments.isEmpty()) {
+                    var buffer = new SegmentBuffer(allSegments.size());
+                    segmentIndex[0] = allSegments.size();
+                    for (int i = 0; i < allSegments.size(); i++) {
+                        int idx = i;
+                        var seg = allSegments.get(i);
+                        ttsExecutor.submit(() -> {
+                            if (token.isCancelled()) return;
+                            buffer.submit(idx, () ->
+                                    synthesiseAndSendSegment(tts, seg, currentTurnSeq, idx, estimatedAudioMs, token));
+                        });
                     }
+                    buffer.drainInOrder(token);
                 }
             } else if (responseGenerator != null) {
                 responseText = responseGenerator.apply(prompt);
-                if (responseText != null && !turnCancelled) {
+                if (responseText != null && !token.isCancelled()) {
                     String filtered = pipeline.postLlmChain().apply(responseText);
                     var segments = segmenter.segment(filtered);
-                    for (var seg : segments) {
-                        if (turnCancelled) break;
-                        synthesiseAndSendSegment(tts, seg, currentTurnSeq, segmentIndex[0]++);
+                    segmentIndex[0] = segments.size();
+                    var buffer = new SegmentBuffer(segments.size());
+                    for (int i = 0; i < segments.size(); i++) {
+                        int idx = i;
+                        var seg = segments.get(i);
+                        ttsExecutor.submit(() -> {
+                            if (token.isCancelled()) return;
+                            buffer.submit(idx, () ->
+                                    synthesiseAndSendSegment(tts, seg, currentTurnSeq, idx, estimatedAudioMs, token));
+                        });
                     }
+                    buffer.drainInOrder(token);
                 }
             } else {
                 send(new AvatarMessage.Error("No LLM provider configured"));
@@ -179,19 +182,20 @@ public class TurnExecutor implements AutoCloseable {
 
             if (responseText != null) {
                 history.add(new ConversationTurn("assistant", responseText));
-                if (onResponse != null) {onResponse.accept(responseText);}
+                if (onResponse != null) { onResponse.accept(responseText); }
             }
         } catch (Exception e) {
-            if (!turnCancelled) {
+            if (!token.isCancelled()) {
                 send(new AvatarMessage.Error(e.getMessage()));
             }
         } finally {
+            boolean cancelled = token.isCancelled();
             long expiresAt = System.currentTimeMillis()
-                             + (long) (turnEstimatedAudioMs / minPlaybackRate) + EXPIRY_BUFFER_MS;
+                             + (long) (estimatedAudioMs[0] / minPlaybackRate) + EXPIRY_BUFFER_MS;
             floorState.onTurnComplete(currentTurnSeq, expiresAt);
             floorState.onTurnEnd();
             send(new AvatarMessage.TurnComplete(currentTurnSeq, segmentIndex[0],
-                                                TurnOrigin.USER, turnCancelled));
+                                                TurnOrigin.USER, cancelled));
         }
     }
 
@@ -209,20 +213,20 @@ public class TurnExecutor implements AutoCloseable {
         floorState.onTurnStart();
         int currentTurnSeq = ++turnSeq;
         int[] segmentIndex = {0};
-        turnEstimatedAudioMs = 0;
+        long[] estimatedAudioMs = {0};
 
         try {
-            TextToSpeech tts = resolveTts(null);
+            TextToSpeech tts = resolveTts(proactiveVoice);
             var segments = segmenter.segment(content);
             for (var seg : segments) {
-                synthesiseAndSendSegment(tts, seg, currentTurnSeq, segmentIndex[0]++);
+                synthesiseAndSendSegment(tts, seg, currentTurnSeq, segmentIndex[0]++, estimatedAudioMs, new CancellationToken());
             }
             history.add(new ConversationTurn("assistant", content));
         } catch (Exception e) {
             send(new AvatarMessage.Error(e.getMessage()));
         } finally {
             long expiresAt = System.currentTimeMillis()
-                    + (long) (turnEstimatedAudioMs / minPlaybackRate) + EXPIRY_BUFFER_MS;
+                    + (long) (estimatedAudioMs[0] / minPlaybackRate) + EXPIRY_BUFFER_MS;
             floorState.onTurnComplete(currentTurnSeq, expiresAt);
             floorState.onTurnEnd();
             send(new AvatarMessage.TurnComplete(currentTurnSeq, segmentIndex[0],
@@ -231,10 +235,12 @@ public class TurnExecutor implements AutoCloseable {
     }
 
     private void synthesiseAndSendSegment(TextToSpeech tts, ParsedSegment seg,
-                                          int currentTurnSeq, int index) {
+                                          int currentTurnSeq, int index,
+                                          long[] estimatedAudioMs, CancellationToken token) {
         String text = pipeline.postSegmenterChain().apply(seg.cleanText());
-        turnEstimatedAudioMs += text.length() * MS_PER_CHAR;
+        estimatedAudioMs[0] += text.length() * MS_PER_CHAR;
         try {
+            if (token.isCancelled()) return;
             if (tts instanceof io.casehub.connectors.voice.spi.StreamingTextToSpeech streamingTts) {
                 long estimatedMs = text.length() * MS_PER_CHAR;
                 var  visemes     = VisemeMapping.estimateFromText(text, estimatedMs);
@@ -245,12 +251,13 @@ public class TurnExecutor implements AutoCloseable {
                 streamingTts.synthesiseStreaming(text,
                                                  new SynthesisOptions(null, null, "wav", false),
                                                  chunk -> {
+                                                     if (token.isCancelled()) return;
                                                      if (lastChunk[0] != null) {
                                                          sendAudioFrame(lastChunk[0], currentTurnSeq, index, false);
                                                      }
                                                      lastChunk[0] = chunk;
                                                  });
-                if (lastChunk[0] != null) {
+                if (lastChunk[0] != null && !token.isCancelled()) {
                     sendAudioFrame(lastChunk[0], currentTurnSeq, index, true);
                 }
             } else {
@@ -264,10 +271,12 @@ public class TurnExecutor implements AutoCloseable {
                 sendAudioFrame(synthesis.audioData(), currentTurnSeq, index, true);
             }
         } catch (Exception e) {
-            send(new AvatarMessage.Segment(currentTurnSeq, index, text,
-                                           false, List.of(), List.of()));
-            send(new AvatarMessage.Error("TTS failed for segment " + index
-                                         + ": " + e.getMessage()));
+            if (!token.isCancelled()) {
+                send(new AvatarMessage.Segment(currentTurnSeq, index, text,
+                                               false, List.of(), List.of()));
+                send(new AvatarMessage.Error("TTS failed for segment " + index
+                                             + ": " + e.getMessage()));
+            }
         }
     }
 
@@ -284,7 +293,7 @@ public class TurnExecutor implements AutoCloseable {
 
 
     private AssembledPrompt assemblePrompt(UserTurn turn) {
-        AssembledPrompt prompt = assembler.assemble(turn.cleanText(), List.copyOf(history));
+        AssembledPrompt prompt = assembler.assemble(turn.cleanText(), history.snapshot());
         if (turn.llmModel() != null) {
             prompt = new AssembledPrompt(prompt.systemPrompt(), prompt.userMessage(),
                     turn.llmModel());

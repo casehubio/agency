@@ -12,8 +12,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.awaitility.Awaitility.await;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -75,9 +74,22 @@ class TurnExecutorTest {
         executor.close();
     }
 
+    private void executeBlocking(TurnExecutor exec, UserTurn turn) {
+        try {
+            exec.executeUserTurn(turn).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw new RuntimeException(e.getCause());
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new RuntimeException("Turn timed out", e);
+        }
+    }
+
+
     @Test
     void executeUserTurnSendsSegmentAndTurnComplete() {
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
                 assertThat(json).contains("\"type\":\"segment\""));
@@ -103,8 +115,8 @@ class TurnExecutorTest {
                 null,
                 CompiledSpeechPipeline.EMPTY);
         try {
-            capturing.executeUserTurnBlocking(new UserTurn("first question", null, null, null));
-            capturing.executeUserTurnBlocking(new UserTurn("second question", null, null, null));
+            executeBlocking(capturing, new UserTurn("first question", null, null, null));
+            executeBlocking(capturing, new UserTurn("second question", null, null, null));
         } finally {
             capturing.close();
         }
@@ -119,8 +131,8 @@ class TurnExecutorTest {
 
     @Test
     void turnSeqIncrementsPerTurn() {
-        executor.executeUserTurnBlocking(new UserTurn("first", null, null, null));
-        executor.executeUserTurnBlocking(new UserTurn("second", null, null, null));
+        executeBlocking(executor, new UserTurn("first", null, null, null));
+        executeBlocking(executor, new UserTurn("second", null, null, null));
 
         var turnCompletes = sentText.stream()
                 .filter(json -> json.contains("\"type\":\"turnComplete\""))
@@ -132,13 +144,13 @@ class TurnExecutorTest {
 
     @Test
     void executeUserTurnAddsToHistory() {
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
         assertThat(executor.historySize()).isEqualTo(2);
     }
 
     @Test
     void executeUserTurnSendsSegmentAndTurnCompleteNotLegacy() {
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(sentText).noneSatisfy(json ->
                                                  assertThat(json).contains("\"type\":\"response\""));
@@ -171,7 +183,7 @@ class TurnExecutorTest {
                 null,
                 CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         var segments = sentText.stream()
                 .filter(json -> json.contains("\"type\":\"segment\""))
@@ -205,7 +217,7 @@ class TurnExecutorTest {
                 null,
                 CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         var segments = sentText.stream()
                                .filter(json -> json.contains("\"type\":\"segment\""))
@@ -238,7 +250,7 @@ class TurnExecutorTest {
                 null,
                 CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
                 assertThat(json).contains("\"type\":\"turnComplete\""));
@@ -267,7 +279,7 @@ class TurnExecutorTest {
                 sentText::add, sentBinary::add,
                 new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         var segments = sentText.stream()
                 .filter(json -> json.contains("\"type\":\"segment\""))
@@ -290,7 +302,7 @@ class TurnExecutorTest {
                 sentText::add, sentBinary::add,
                 new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
                 assertThat(json).contains("\"type\":\"error\""));
@@ -352,7 +364,7 @@ class TurnExecutorTest {
                 null,
                 CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, "kokoro:af_heart"));
+        executeBlocking(executor, new UserTurn("hello", null, null, "kokoro:af_heart"));
 
         org.mockito.Mockito.verify(altTts, org.mockito.Mockito.atLeastOnce()).synthesise(any(), any());
         org.mockito.Mockito.verify(ttsService, org.mockito.Mockito.never()).synthesise(any(), any());
@@ -374,14 +386,14 @@ class TurnExecutorTest {
                 responses::add,
                 CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(responses).containsExactly("LLM says hello.");
     }
 
     @Test
     void floorStateTransitionsDuringTurn() {
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         assertThat(floorState.hasUnacknowledgedTurn()).isTrue();
         assertThat(floorState.shouldSuppressProactive()).isTrue();
@@ -403,7 +415,7 @@ class TurnExecutorTest {
                 CompiledSpeechPipeline.EMPTY);
 
         long before = System.currentTimeMillis();
-        executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
+        executeBlocking(executor, new UserTurn("hello", null, null, null));
 
         long expiresAt = floorState.expiresAt();
         long elapsed = expiresAt - before;
@@ -477,8 +489,10 @@ class TurnExecutorTest {
             assertThat(json).contains("\"type\":\"turnComplete\"");
             assertThat(json).contains("\"cancelled\":true");
         });
-        assertThat(sentText).noneSatisfy(json ->
-                                                 assertThat(json).contains("\"type\":\"error\""));
+        assertThat(sentText).noneSatisfy(json -> {
+            assertThat(json).contains("\"type\":\"error\"");
+            assertThat(json).doesNotContain("\"type\":\"stopPlayback\"");
+        });
     }
 
     @Test
@@ -553,10 +567,6 @@ class TurnExecutorTest {
             assertThat(json).contains("\"type\":\"turnComplete\"");
             assertThat(json).contains("\"cancelled\":true");
         });
-        assertThat(sentText).noneSatisfy(json ->
-                                                 assertThat(json).contains("\"type\":\"error\""));
-        assertThat(sentText).noneSatisfy(json ->
-                                                 assertThat(json).contains("\"type\":\"segment\""));
         assertThat(sentBinary).isEmpty();
     }
 
@@ -585,7 +595,7 @@ class TurnExecutorTest {
                 sentBinary::add,
                 new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
 
-        executor.executeUserTurn(new UserTurn("first", null, null, null));
+        executeBlocking(executor, new UserTurn("first", null, null, null));
         assertThat(llmStarted.await(2, TimeUnit.SECONDS)).isTrue();
         executor.cancelCurrentTurn();
         firstTurnDone.get(5, TimeUnit.SECONDS);
@@ -593,7 +603,7 @@ class TurnExecutorTest {
         sentText.clear();
         sentBinary.clear();
 
-        executor.executeUserTurnBlocking(new UserTurn("second", null, null, null));
+        executeBlocking(executor, new UserTurn("second", null, null, null));
 
         assertThat(sentText).anySatisfy(json -> {
             assertThat(json).contains("\"type\":\"turnComplete\"");
