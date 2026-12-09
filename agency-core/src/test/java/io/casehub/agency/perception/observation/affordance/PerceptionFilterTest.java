@@ -24,7 +24,7 @@ class PerceptionFilterTest {
         var annotated = AnnotatedSection.requiring(section, Set.of("perception"));
         var result = filter.filter(List.of(annotated), Set.of("perception"));
         assertThat(result).hasSize(1);
-        assertThat(result.get(0)).isEqualTo(annotated);
+        assertThat(result.get(0)).isEqualTo(section);
     }
 
     @Test

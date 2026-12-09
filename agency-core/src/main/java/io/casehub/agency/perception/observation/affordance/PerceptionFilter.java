@@ -18,8 +18,11 @@ public class PerceptionFilter implements ObservationFilter {
         if (!(section instanceof AnnotatedSection a)) {
             return section;
         }
-        if (a.requiredTags().isEmpty() || observerTags.containsAll(a.requiredTags())) {
+        if (a.requiredTags().isEmpty()) {
             return section;
+        }
+        if (observerTags.containsAll(a.requiredTags())) {
+            return a.section();
         }
         if (!a.resolutions().isEmpty()) {
             for (var tier : ResolutionTier.values()) {
