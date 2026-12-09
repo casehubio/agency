@@ -36,6 +36,8 @@ export class AvatarEngine {
     this._playQueue = [];
     this._isPlaying = false;
     this._playbackRate = opts.playbackRate || 1.0;
+    this._playbackCompleteSent = false;
+    this._mediaStream = null;
     this._onMessage = opts.onMessage || null;
     this._onStatus = opts.onStatus || null;
     this._onConnected = opts.onConnected || null;
@@ -47,6 +49,7 @@ export class AvatarEngine {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     this._ws = new WebSocket(proto + '//' + location.host + '/ws/avatar');
     this._ws.onopen = () => {
+      this._resetTurnState();
       this._emit('status', 'Connected');
       this._emit('connected');
     };
@@ -58,6 +61,11 @@ export class AvatarEngine {
       }
     };
     this._ws.onclose = () => {
+      if (this._mediaStream) {
+        this._mediaStream.getTracks().forEach(t => t.stop());
+        this._mediaStream = null;
+      }
+      this._resetTurnState();
       this._emit('status', 'Disconnected — reconnecting...');
       this._emit('disconnected');
       setTimeout(() => this.connect(), 2000);
@@ -272,15 +280,19 @@ export class AvatarEngine {
     this._turnAudioPlayed.clear();
     this._turnCuesAttached.clear();
     this._turnComplete = false;
+    this._playbackCompleteSent = false;
     clearTimeout(this._turnSafetyTimer);
     this._turnSafetyTimer = null;
   }
 
   _checkTurnFinished() {
     if (!this._turnComplete) return;
+    if (this._playbackCompleteSent) return;
     for (const [, seg] of this._pendingSegments) {
       if (seg.hasAudio && !this._turnAudioPlayed.has(seg.index)) return;
     }
+    this._playbackCompleteSent = true;
+    clearTimeout(this._turnSafetyTimer);
     this._enterFloorState(FloorState.IDLE);
     this._emit('status', 'Ready');
     this.sendJson({ type: 'playbackComplete', turnSeq: this._activeTurnSeq });
@@ -304,6 +316,9 @@ export class AvatarEngine {
       case 'mood':
         this._baselineMood = msg.state;
         this._applyMood();
+        break;
+      case 'stopPlayback':
+        this._handleStopPlayback(msg.turnSeq);
         break;
       case 'error':
         this._emit('status', 'Error: ' + msg.message);
@@ -345,20 +360,56 @@ export class AvatarEngine {
   _handleTurnComplete(msg) {
     this._turnComplete = true;
     if (msg.segmentCount === 0) {
-      this.sendJson({ type: 'playbackComplete', turnSeq: msg.turnSeq });
+      if (!this._playbackCompleteSent) {
+        this._playbackCompleteSent = true;
+        this.sendJson({ type: 'playbackComplete', turnSeq: msg.turnSeq });
+      }
       this._enterFloorState(FloorState.IDLE);
       this._emit('status', 'Ready');
       this._resetTurnState();
     } else {
       this._checkTurnFinished();
-      clearTimeout(this._turnSafetyTimer);
-      this._turnSafetyTimer = setTimeout(() => {
-        this._enterFloorState(FloorState.IDLE);
-        this._emit('status', 'Ready');
-        this.sendJson({ type: 'playbackComplete', turnSeq: this._activeTurnSeq });
-        this._resetTurnState();
-      }, this._safetyTimeoutMs);
+      const hasAudioSegments = [...this._pendingSegments.values()].some(s => s.hasAudio);
+      if (hasAudioSegments && !this._playbackCompleteSent) {
+        clearTimeout(this._turnSafetyTimer);
+        this._turnSafetyTimer = setTimeout(() => {
+          if (this._playbackCompleteSent) return;
+          this._playbackCompleteSent = true;
+          this._enterFloorState(FloorState.IDLE);
+          this._emit('status', 'Ready');
+          this.sendJson({ type: 'playbackComplete', turnSeq: this._activeTurnSeq });
+          this._resetTurnState();
+        }, 20000);
+      }
     }
+  }
+
+  _handleStopPlayback(turnSeq) {
+    if (turnSeq === this._activeTurnSeq) {
+      if (this._head && this._head.stopSpeaking) this._head.stopSpeaking();
+      this._playQueue = [];
+      this._isPlaying = false;
+      this._resetTurnState();
+      this._enterFloorState(FloorState.IDLE);
+      this._emit('status', 'Ready');
+    }
+  }
+
+  setMediaStream(stream) {
+    this._mediaStream = stream;
+  }
+
+  disconnect() {
+    if (this._mediaStream) {
+      this._mediaStream.getTracks().forEach(t => t.stop());
+      this._mediaStream = null;
+    }
+    if (this._ws) {
+      this._ws.onclose = null;
+      this._ws.close();
+      this._ws = null;
+    }
+    this._resetTurnState();
   }
 
   async _handleAudioFrame(blob) {
@@ -422,6 +473,9 @@ export class AvatarEngine {
       const segIdx = header.segmentIndex;
       markers.push(() => { this._turnAudioPlayed.add(segIdx); this._checkTurnFinished(); });
       mtimes.push(audioBuf.duration * 1000);
+      if (!r.words) {
+        r.words = ['']; r.wtimes = [0]; r.wdurations = [audioBuf.duration * 1000];
+      }
     }
     if (markers.length > 0) { r.markers = markers; r.mtimes = mtimes; }
     this._head.speakAudio(r, { isRaw: true });
@@ -705,4 +759,16 @@ export class AvatarControls {
   }
 
   _el(id) { return document.getElementById(id); }
+}
+
+export function checkTurnFinished(turnComplete, segmentsWithAudio, turnAudioPlayed) {
+  if (!turnComplete) return false;
+  for (const idx of segmentsWithAudio) {
+    if (!turnAudioPlayed.has(idx)) return false;
+  }
+  return true;
+}
+
+export function shouldArmSafetyTimer(turnComplete, hasAudioSegments) {
+  return turnComplete && hasAudioSegments;
 }
