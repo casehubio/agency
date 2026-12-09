@@ -7,15 +7,15 @@ date:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: scaffolded
+status: active
 queue[casehubio/agency#485].title: Expose smoothingAlpha in DriveConfigSpec for YAML configuration
-branch: issue-594-multiswarm-per-case-state
-covers: casehubio/agency#594
+branch: 
+covers: casehubio/agency#485
 
 ## Queue
-- [ ] casehubio/agency#485 — Expose smoothingAlpha in DriveConfigSpec for YAML configuration (XS/Low)
+- [ ] casehubio/agency#485 — Expose smoothingAlpha in DriveConfigSpec for YAML configuration (XS/Low) ← active
 - [ ] casehubio/agency#486 — Wire SituationClassifier and NeedTierMappingProvider through Spring builder path (XS/Low) ← done on issue-486-spring-situation-classifier
-- [ ] casehubio/agency#594 — Complete MultiSwarmTopology per-case state extraction ← active
+- [ ] casehubio/agency#594 — Complete MultiSwarmTopology per-case state extraction ← done on issue-594-multiswarm-per-case-state
 - [x] casehubio/agency#564 — Issue #564
 - [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
 - [x] casehubio/agency#597 — Fix-agentic-yaml-package-mismatch (M/Med)
