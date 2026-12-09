@@ -47,6 +47,30 @@ class CognitionCompilerTest {
     }
 
     @Test
+    void driveSmoothingAlphaOverride() throws IOException {
+        var yaml = """
+                drive:
+                  smoothingAlpha: 0.5
+                """;
+        var definition = mapper.readValue(yaml, CognitionDefinition.class);
+        var compiled = compiler.compile(definition);
+
+        assertThat(compiled.drive().smoothingAlpha()).isEqualTo(0.5);
+    }
+
+    @Test
+    void driveSmoothingAlphaDefaultsWhenOmitted() throws IOException {
+        var yaml = """
+                drive:
+                  changeThreshold: 0.1
+                """;
+        var definition = mapper.readValue(yaml, CognitionDefinition.class);
+        var compiled = compiler.compile(definition);
+
+        assertThat(compiled.drive().smoothingAlpha()).isEqualTo(DriveConfig.defaults().smoothingAlpha());
+    }
+
+    @Test
     void nullSectionUsesDefaults() throws IOException {
         var yaml = "{}";
         var definition = mapper.readValue(yaml, CognitionDefinition.class);

@@ -413,6 +413,7 @@ class KebabCaseAliasTest {
                     affiliation-stale-duration: PT24H
                     autonomy-confidence-floor: 0.4
                     narrative-modulation-strength: 0.6
+                    smoothing-alpha: 0.5
                     """;
             var spec = mapper.readValue(yaml, DriveConfigSpec.class);
             assertThat(spec.changeThreshold()).isEqualTo(0.1);
@@ -424,6 +425,7 @@ class KebabCaseAliasTest {
             assertThat(spec.affiliationDecayThreshold()).isEqualTo(0.2);
             assertThat(spec.autonomyConfidenceFloor()).isEqualTo(0.4);
             assertThat(spec.narrativeModulationStrength()).isEqualTo(0.6);
+            assertThat(spec.smoothingAlpha()).isEqualTo(0.5);
         }
 
         @Test

@@ -9,6 +9,7 @@ design-section-hashes:
 flyway-next-v: none
 status: drained
 
+branch: issue-485-smoothing-alpha-yaml
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
 - [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)

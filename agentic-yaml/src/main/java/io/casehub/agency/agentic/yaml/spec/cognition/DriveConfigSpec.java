@@ -18,4 +18,5 @@ public record DriveConfigSpec(
         @JsonAlias("affiliation-decay-threshold") @Nullable Double affiliationDecayThreshold,
         @JsonAlias("affiliation-stale-duration") @Nullable Duration affiliationStaleDuration,
         @JsonAlias("autonomy-confidence-floor") @Nullable Double autonomyConfidenceFloor,
-        @JsonAlias("narrative-modulation-strength") @Nullable Double narrativeModulationStrength) {}
+        @JsonAlias("narrative-modulation-strength") @Nullable Double narrativeModulationStrength,
+        @JsonAlias("smoothing-alpha") @Nullable Double smoothingAlpha) {}

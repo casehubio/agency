@@ -69,7 +69,7 @@ public class CognitionCompiler {
                 spec.narrativeModulationStrength() != null ? spec.narrativeModulationStrength() : d.narrativeModulationStrength(),
                 d.subThoughtModulationStrength(),
                 d.secondaryPleasureModulationFactor(),
-                d.smoothingAlpha());
+                spec.smoothingAlpha() != null ? spec.smoothingAlpha() : d.smoothingAlpha());
     }
 
     private MoodConfig compileMood(@Nullable MoodConfigSpec spec) {
