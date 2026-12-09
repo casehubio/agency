@@ -7,9 +7,9 @@ date:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: active
-covers: casehubio/agency#573
-branch: issue-573-avatar-turn-pipeline
+status: drained
+covers: 
+branch: 
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -27,7 +27,7 @@ branch: issue-573-avatar-turn-pipeline
 - [x] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
-- [ ] casehubio/agency#573 — issue 573 (XL/High) ← active
+- [ ] casehubio/agency#573 — issue 573 (XL/High) ← done on issue-573-avatar-turn-pipeline
   - [x] Batch 1: Foundation
     - [x] Task 1: CancellationToken
     - [x] Task 2: SegmentBuffer
