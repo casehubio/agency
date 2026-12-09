@@ -2,7 +2,11 @@ package io.casehub.agency.speech.ws;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class FloorStateTest {
 
@@ -133,4 +137,42 @@ class FloorStateTest {
         assertThat(state.hasUnacknowledgedTurn()).isFalse();
     }
 
+
+    @Test
+    void lastUserActivityIsInitialisedToCurrentTime() {
+        long before = System.currentTimeMillis();
+        var  state  = new FloorState();
+        long after  = System.currentTimeMillis();
+        assertThat(state.lastUserActivity()).isBetween(before, after);
+    }
+
+    @Test
+    void autoExpiryFiresAfterTimeout() {
+        var scheduler = Executors.newSingleThreadScheduledExecutor();
+        try {
+            var state = new FloorState();
+            state.enableAutoExpiry(scheduler, 100);
+            state.onTurnComplete(1, System.currentTimeMillis() + 100);
+            assertThat(state.hasUnacknowledgedTurn()).isTrue();
+            await().atMost(1, TimeUnit.SECONDS)
+                   .untilAsserted(() -> assertThat(state.hasUnacknowledgedTurn()).isFalse());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void autoExpiryCancelledOnPlaybackComplete() throws Exception {
+        var scheduler = Executors.newSingleThreadScheduledExecutor();
+        try {
+            var state = new FloorState();
+            state.enableAutoExpiry(scheduler, 200);
+            state.onTurnComplete(1, System.currentTimeMillis() + 200);
+            state.onPlaybackComplete(1);
+            Thread.sleep(300);
+            assertThat(state.hasUnacknowledgedTurn()).isFalse();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }
