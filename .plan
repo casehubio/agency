@@ -8,8 +8,6 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: drained
-covers: 
-branch: 
 
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
@@ -27,28 +25,7 @@ branch:
 - [x] casehubio/agency#601 — Add-regression-tests-for-D9-D18-D19-D10-B8-fixes (S/Low)
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
-- [ ] casehubio/agency#573 — issue 573 (XL/High) ← done on issue-573-avatar-turn-pipeline
-  - [x] Batch 1: Foundation
-    - [x] Task 1: CancellationToken
-    - [x] Task 2: SegmentBuffer
-    - [x] Task 3: BoundedHistory
-    - [x] Task 4: StopPlayback message
-  - [x] Batch 2: TurnExecutor refactor
-    - [x] Task 5: Per-turn state and ordered emission
-  - [x] Batch 3: Session and floor
-    - [x] Task 6: Non-blocking turns and speaker identity
-    - [x] Task 7: FloorState expiry and activity init
-  - [x] Batch 4: Viseme fixes
-    - [x] Task 8: Missing phonemes and min-duration
-  - [x] Batch 5: YAML wiring
-    - [x] Task 9: AvatarCompiler endpoint and interrupt
-    - [x] Task 10: SpeechWebSocket wiring
-  - [x] Batch 6: Client fixes
-    - [x] Task 11: End-of-turn safety timer StopPlayback
-  - [x] Batch 7: JS tests
-    - [x] Task 12: Vitest setup and tests
-  - [x] Batch 8: Client fixes
-    - [x] Task 13: Model provisioning status
+- [x] casehubio/agency#573 — issue 573 (XL/High)
 
 ## Deferred
 - [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
