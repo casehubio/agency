@@ -51,6 +51,7 @@ public class TurnExecutor implements AutoCloseable {
     private int turnSeq;
     private double minPlaybackRate = 0.6;
     private volatile @Nullable CancellationToken activeCancellationToken;
+    private volatile @Nullable SegmentBuffer activeSegmentBuffer;
     private java.util.concurrent.@Nullable Future<?> currentTurnFuture;
     private @Nullable String proactiveVoice;
 
@@ -100,6 +101,10 @@ public class TurnExecutor implements AutoCloseable {
                 send(new AvatarMessage.StopPlayback(seq));
             }
         }
+        var buffer = activeSegmentBuffer;
+        if (buffer != null) {
+            buffer.cancelRemaining();
+        }
         var f = currentTurnFuture;
         if (f != null) {
             f.cancel(true);
@@ -127,7 +132,7 @@ public class TurnExecutor implements AutoCloseable {
         floorState.onTurnStart();
         int currentTurnSeq = ++turnSeq;
         int[] segmentIndex = {0};
-        long[] estimatedAudioMs = {0};
+        var estimatedAudioMs = new java.util.concurrent.atomic.AtomicLong();
 
         try {
             AssembledPrompt prompt = assemblePrompt(turn);
@@ -145,6 +150,7 @@ public class TurnExecutor implements AutoCloseable {
 
                 if (!token.isCancelled() && !allSegments.isEmpty()) {
                     var buffer = new SegmentBuffer(allSegments.size());
+                    activeSegmentBuffer = buffer;
                     segmentIndex[0] = allSegments.size();
                     for (int i = 0; i < allSegments.size(); i++) {
                         int idx = i;
@@ -164,6 +170,7 @@ public class TurnExecutor implements AutoCloseable {
                     var segments = segmenter.segment(filtered);
                     segmentIndex[0] = segments.size();
                     var buffer = new SegmentBuffer(segments.size());
+                    activeSegmentBuffer = buffer;
                     for (int i = 0; i < segments.size(); i++) {
                         int idx = i;
                         var seg = segments.get(i);
@@ -190,8 +197,9 @@ public class TurnExecutor implements AutoCloseable {
             }
         } finally {
             boolean cancelled = token.isCancelled();
+            activeSegmentBuffer = null;
             long expiresAt = System.currentTimeMillis()
-                             + (long) (estimatedAudioMs[0] / minPlaybackRate) + EXPIRY_BUFFER_MS;
+                             + (long) (estimatedAudioMs.get() / minPlaybackRate) + EXPIRY_BUFFER_MS;
             floorState.onTurnComplete(currentTurnSeq, expiresAt);
             floorState.onTurnEnd();
             send(new AvatarMessage.TurnComplete(currentTurnSeq, segmentIndex[0],
@@ -213,7 +221,7 @@ public class TurnExecutor implements AutoCloseable {
         floorState.onTurnStart();
         int currentTurnSeq = ++turnSeq;
         int[] segmentIndex = {0};
-        long[] estimatedAudioMs = {0};
+        var estimatedAudioMs = new java.util.concurrent.atomic.AtomicLong();
 
         try {
             TextToSpeech tts = resolveTts(proactiveVoice);
@@ -226,7 +234,7 @@ public class TurnExecutor implements AutoCloseable {
             send(new AvatarMessage.Error(e.getMessage()));
         } finally {
             long expiresAt = System.currentTimeMillis()
-                    + (long) (estimatedAudioMs[0] / minPlaybackRate) + EXPIRY_BUFFER_MS;
+                    + (long) (estimatedAudioMs.get() / minPlaybackRate) + EXPIRY_BUFFER_MS;
             floorState.onTurnComplete(currentTurnSeq, expiresAt);
             floorState.onTurnEnd();
             send(new AvatarMessage.TurnComplete(currentTurnSeq, segmentIndex[0],
@@ -236,9 +244,9 @@ public class TurnExecutor implements AutoCloseable {
 
     private void synthesiseAndSendSegment(TextToSpeech tts, ParsedSegment seg,
                                           int currentTurnSeq, int index,
-                                          long[] estimatedAudioMs, CancellationToken token) {
+                                          java.util.concurrent.atomic.AtomicLong estimatedAudioMs, CancellationToken token) {
         String text = pipeline.postSegmenterChain().apply(seg.cleanText());
-        estimatedAudioMs[0] += text.length() * MS_PER_CHAR;
+        estimatedAudioMs.addAndGet(text.length() * MS_PER_CHAR);
         try {
             if (token.isCancelled()) return;
             if (tts instanceof io.casehub.connectors.voice.spi.StreamingTextToSpeech streamingTts) {
