@@ -33,13 +33,13 @@ branch: issue-573-avatar-turn-pipeline
     - [x] Task 2: SegmentBuffer
     - [x] Task 3: BoundedHistory
     - [x] Task 4: StopPlayback message
-  - [ ] Batch 2: TurnExecutor refactor
-    - [ ] Task 5: Per-turn state and ordered emission
-  - [ ] Batch 3: Session and floor
-    - [ ] Task 6: Non-blocking turns and speaker identity
-    - [ ] Task 7: FloorState expiry and activity init
-  - [ ] Batch 4: Viseme fixes
-    - [ ] Task 8: Missing phonemes and min-duration
+  - [x] Batch 2: TurnExecutor refactor
+    - [x] Task 5: Per-turn state and ordered emission
+  - [x] Batch 3: Session and floor
+    - [x] Task 6: Non-blocking turns and speaker identity
+    - [x] Task 7: FloorState expiry and activity init
+  - [x] Batch 4: Viseme fixes
+    - [x] Task 8: Missing phonemes and min-duration
   - [ ] Batch 5: YAML wiring
     - [ ] Task 9: AvatarCompiler endpoint and interrupt
     - [ ] Task 10: SpeechWebSocket wiring
