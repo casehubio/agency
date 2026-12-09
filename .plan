@@ -40,9 +40,9 @@ branch: issue-573-avatar-turn-pipeline
     - [x] Task 7: FloorState expiry and activity init
   - [x] Batch 4: Viseme fixes
     - [x] Task 8: Missing phonemes and min-duration
-  - [ ] Batch 5: YAML wiring
-    - [ ] Task 9: AvatarCompiler endpoint and interrupt
-    - [ ] Task 10: SpeechWebSocket wiring
+  - [x] Batch 5: YAML wiring
+    - [x] Task 9: AvatarCompiler endpoint and interrupt
+    - [x] Task 10: SpeechWebSocket wiring
   - [ ] Batch 6: Client fixes
     - [ ] Task 11: End-of-turn safety timer StopPlayback
   - [ ] Batch 7: JS tests
