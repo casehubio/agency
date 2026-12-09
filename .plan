@@ -43,9 +43,9 @@ branch: issue-573-avatar-turn-pipeline
   - [x] Batch 5: YAML wiring
     - [x] Task 9: AvatarCompiler endpoint and interrupt
     - [x] Task 10: SpeechWebSocket wiring
-  - [ ] Batch 6: Client fixes
-    - [ ] Task 11: End-of-turn safety timer StopPlayback
-  - [ ] Batch 7: JS tests
-    - [ ] Task 12: Vitest setup and tests
-  - [ ] Batch 8: Client fixes
-    - [ ] Task 13: Model provisioning status
+  - [x] Batch 6: Client fixes
+    - [x] Task 11: End-of-turn safety timer StopPlayback
+  - [x] Batch 7: JS tests
+    - [x] Task 12: Vitest setup and tests
+  - [x] Batch 8: Client fixes
+    - [x] Task 13: Model provisioning status
