@@ -761,14 +761,4 @@ export class AvatarControls {
   _el(id) { return document.getElementById(id); }
 }
 
-export function checkTurnFinished(turnComplete, segmentsWithAudio, turnAudioPlayed) {
-  if (!turnComplete) return false;
-  for (const idx of segmentsWithAudio) {
-    if (!turnAudioPlayed.has(idx)) return false;
-  }
-  return true;
-}
-
-export function shouldArmSafetyTimer(turnComplete, hasAudioSegments) {
-  return turnComplete && hasAudioSegments;
-}
+export { checkTurnFinished, shouldArmSafetyTimer } from './avatar-state.mjs';
