@@ -364,6 +364,7 @@ public class SpeechSession {
         }
         if (pendingEmbedding != null && speakerRegistry != null) {
             speakerRegistry.register(name, pendingEmbedding);
+            identifiedSpeaker = name;
             send(new AvatarMessage.SpeakerIdentified(name, 1.0));
             pendingEmbedding = null;
             enrollmentPending = false;
@@ -387,12 +388,14 @@ public class SpeechSession {
                 send(new AvatarMessage.SpeakerIdentified(explicitEnrollmentName, 1.0));
                 String name = explicitEnrollmentName;
                 explicitEnrollmentName = null;
+                identifiedSpeaker = name;
                 ringBufferPos = 0;
                 return name;
             }
 
             var match = speakerRegistry.identify(embedding, 0.7);
             if (match.isPresent()) {
+                identifiedSpeaker = match.get().name();
                 send(new AvatarMessage.SpeakerIdentified(match.get().name(), match.get().confidence()));
                 ringBufferPos = 0;
                 return match.get().name();

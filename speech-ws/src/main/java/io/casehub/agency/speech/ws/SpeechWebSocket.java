@@ -164,42 +164,42 @@ public class SpeechWebSocket {
 
         CorrectionHooks hooks = correctionHooks.isResolvable() ? correctionHooks.get() : null;
 
+        // Wrap the assembler with cognition before constructing the session, so the
+        // subject ID supplier references the single session instance — not a discarded copy.
+        io.casehub.agency.speech.SpeechPromptAssembler effectiveAssembler = assembler;
+        var sessionRef = new java.util.concurrent.atomic.AtomicReference<SpeechSession>();
+        boolean cognitionAvailable = avatarCognition.isResolvable()
+                && avatarConfig.agentId().isPresent()
+                && avatarConfig.tenantId().isPresent();
+        io.casehub.agency.speech.AvatarCognition cog = null;
+        String agentId = null;
+        String tenantId = null;
+        if (cognitionAvailable) {
+            cog = avatarCognition.get();
+            agentId = avatarConfig.agentId().get();
+            tenantId = avatarConfig.tenantId().get();
+            effectiveAssembler = cog.wrapAssembler(assembler, agentId, tenantId,
+                    () -> sessionRef.get().currentSubjectId());
+        }
+
         var session = new SpeechSession(
                 sttService, ttsService, pipeline,
                 generator,
                 streamingGen,
-                assembler,
+                effectiveAssembler,
                 text -> connection.sendTextAndAwait(text),
                 data -> connection.sendBinaryAndAwait(data),
                 ttsRegistry.isResolvable() ? ttsRegistry.get().models() : java.util.Map.of(),
                 hooks != null ? hooks.onResponse() : null,
                 hooks != null ? hooks.vocabularyHintSupplier() : null,
                 vocab);
+        sessionRef.set(session);
 
         if (embeddingExtractor.isResolvable() && speakerRegistryInstance.isResolvable()) {
             session.withSpeakerServices(embeddingExtractor.get(), speakerRegistryInstance.get());
         }
 
-        if (avatarCognition.isResolvable()
-                && avatarConfig.agentId().isPresent()
-                && avatarConfig.tenantId().isPresent()) {
-            var cog = avatarCognition.get();
-            var agentId = avatarConfig.agentId().get();
-            var tenantId = avatarConfig.tenantId().get();
-            var wrappedAssembler = cog.wrapAssembler(assembler, agentId, tenantId,
-                    session::currentSubjectId);
-            session = new SpeechSession(
-                    sttService, ttsService, pipeline,
-                    generator, streamingGen, wrappedAssembler,
-                    text -> connection.sendTextAndAwait(text),
-                    data -> connection.sendBinaryAndAwait(data),
-                    ttsRegistry.isResolvable() ? ttsRegistry.get().models() : java.util.Map.of(),
-                    hooks != null ? hooks.onResponse() : null,
-                    hooks != null ? hooks.vocabularyHintSupplier() : null,
-                    vocab);
-            if (embeddingExtractor.isResolvable() && speakerRegistryInstance.isResolvable()) {
-                session.withSpeakerServices(embeddingExtractor.get(), speakerRegistryInstance.get());
-            }
+        if (cognitionAvailable) {
             session.withAvatarCognition(cog, agentId, tenantId);
             cog.initialize(agentId, tenantId);
             startProactiveTick(connId, session, cog, agentId, tenantId,

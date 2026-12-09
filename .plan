@@ -7,8 +7,10 @@ date:
 design-repo: 
 design-section-hashes: 
 flyway-next-v: none
-status: drained
+status: active
+covers: casehubio/agency#606
 
+branch: issue-606-speaker-identity-supplier
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
 - [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
@@ -26,7 +28,7 @@ status: drained
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
 - [x] casehubio/agency#573 — issue 573 (XL/High)
-- [ ] casehubio/agency#606 — Fix speaker identity supplier binding in SpeechWebSocket cognition path
+- [ ] casehubio/agency#606 — Fix speaker identity supplier binding in SpeechWebSocket cognition path ← active
 
 ## Deferred
 - [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
