@@ -41,8 +41,13 @@ public class SpeechAvatarProcessor {
         boolean needsCleanup = def.cleanup() != null && !hasAppBean(beanDiscovery, CleanupConfig.class);
         boolean needsPipeline = !hasAppBean(beanDiscovery, CompiledSpeechPipeline.class);
         boolean needsHooks = !hasAppBean(beanDiscovery, CorrectionHooks.class);
+        boolean needsEndpoint = def.stt() != null && def.stt().endpointDetection() != null
+                && !hasAppBean(beanDiscovery, io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec.class);
+        boolean needsInterrupt = def.stt() != null && def.stt().interrupt() != null
+                && !hasAppBean(beanDiscovery, io.casehub.agency.agentic.yaml.spec.InterruptSpec.class);
 
-        if (!needsTts && !needsDefaultTts && !needsStt && !needsCleanup && !needsPipeline && !needsHooks) {
+        if (!needsTts && !needsDefaultTts && !needsStt && !needsCleanup && !needsPipeline && !needsHooks
+                && !needsEndpoint && !needsInterrupt) {
             return List.of();
         }
 
@@ -88,6 +93,20 @@ public class SpeechAvatarProcessor {
                     .scope(Singleton.class)
                     .setRuntimeInit()
                     .createWith(recorder.correctionHooksCreator())
+                    .done());
+        }
+        if (needsEndpoint) {
+            beans.add(SyntheticBeanBuildItem.configure(io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec.class)
+                    .scope(Singleton.class)
+                    .setRuntimeInit()
+                    .runtimeValue(recorder.extractEndpointDetection(compiled))
+                    .done());
+        }
+        if (needsInterrupt) {
+            beans.add(SyntheticBeanBuildItem.configure(io.casehub.agency.agentic.yaml.spec.InterruptSpec.class)
+                    .scope(Singleton.class)
+                    .setRuntimeInit()
+                    .runtimeValue(recorder.extractInterruptConfig(compiled))
                     .done());
         }
 

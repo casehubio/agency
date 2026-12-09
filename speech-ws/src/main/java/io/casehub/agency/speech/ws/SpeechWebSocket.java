@@ -51,9 +51,14 @@ public class SpeechWebSocket {
     @Inject
     jakarta.enterprise.inject.Instance<io.casehub.agency.speech.AvatarCognition> avatarCognition;
 
-    /** Supplied by the application to authenticate connections; see {@link SpeechConnectionGuard}. */
     @Inject
     jakarta.enterprise.inject.Instance<SpeechConnectionGuard> connectionGuard;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec> endpointDetectionSpec;
+
+    @Inject
+    jakarta.enterprise.inject.Instance<io.casehub.agency.agentic.yaml.spec.InterruptSpec> interruptSpec;
 
     private final java.util.concurrent.ConcurrentHashMap<String, SpeechSession> sessions = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentHashMap<String, Thread> proactiveThreads = new java.util.concurrent.ConcurrentHashMap<>();
@@ -211,6 +216,30 @@ public class SpeechWebSocket {
         }
         session.setMinPlaybackRate(avatarConfig.minPlaybackRate());
         session.withInputLimits(limits);
+
+        if (endpointDetectionSpec.isResolvable()) {
+            var epSpec = endpointDetectionSpec.get();
+            if (epSpec.enabled()) {
+                session.withEndpointPolicy(
+                        new io.casehub.agency.speech.ws.SilenceEndpointPolicy(
+                                epSpec.silenceThresholdMs() != null ? epSpec.silenceThresholdMs() : 500,
+                                epSpec.minSpeechMs() != null ? epSpec.minSpeechMs() : 300));
+            }
+        }
+        if (interruptSpec.isResolvable()) {
+            var irSpec = interruptSpec.get();
+            if (irSpec.enabled() && !irSpec.cannedResponses().isEmpty()) {
+                if (irSpec.preSynthesise()) {
+                    var preSynth = irSpec.cannedResponses().stream()
+                            .map(text -> ttsService.synthesise(text,
+                                    new io.casehub.connectors.voice.model.SynthesisOptions(null, null, "wav", false))
+                                    .audioData())
+                            .toList();
+                    session.withCannedResponses(preSynth);
+                }
+            }
+        }
+
         sessions.put(connId, session);
         LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);
       } catch (Exception e) {

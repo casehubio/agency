@@ -75,6 +75,16 @@ public class AvatarRecorder {
                                   ? pipeline : io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline.EMPTY);
     }
 
+    public RuntimeValue<io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec> extractEndpointDetection(
+            RuntimeValue<CompiledAvatar> compiled) {
+        return new RuntimeValue<>(compiled.getValue().endpointDetection());
+    }
+
+    public RuntimeValue<io.casehub.agency.agentic.yaml.spec.InterruptSpec> extractInterruptConfig(
+            RuntimeValue<CompiledAvatar> compiled) {
+        return new RuntimeValue<>(compiled.getValue().interruptConfig());
+    }
+
 
     public Function<io.quarkus.arc.SyntheticCreationalContext<CorrectionHooks>, CorrectionHooks>
     correctionHooksCreator() {
