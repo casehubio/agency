@@ -8,8 +8,9 @@ design-repo:
 design-section-hashes: 
 flyway-next-v: none
 status: drained
+branch: 
+covers: 
 
-branch: issue-485-smoothing-alpha-yaml
 ## Queue
 - [x] casehubio/agency#564 — Issue #564
 - [x] casehubio/agency#596 — Extract-CognitionAvatarAdapterBuilder-for-CDI-Spring-parity (L/High)
@@ -28,6 +29,7 @@ branch: issue-485-smoothing-alpha-yaml
 - [x] casehubio/agency#605 — issue 605
 - [x] casehubio/agency#573 — issue 573 (XL/High)
 - [x] casehubio/agency#606 — Fix speaker identity supplier binding in SpeechWebSocket cognition path
+- [ ] casehubio/agency#485 — Expose smoothingAlpha in DriveConfigSpec for YAML configuration (XS/Low) ← done on issue-485-smoothing-alpha-yaml
 
 ## Deferred
 - [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
