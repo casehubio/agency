@@ -49,3 +49,6 @@ branch: issue-573-avatar-turn-pipeline
     - [x] Task 12: Vitest setup and tests
   - [x] Batch 8: Client fixes
     - [x] Task 13: Model provisioning status
+
+## Deferred
+- [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
