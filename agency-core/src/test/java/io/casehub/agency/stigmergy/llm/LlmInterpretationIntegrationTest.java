@@ -1,7 +1,6 @@
 package io.casehub.agency.stigmergy.llm;
 
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
-import io.casehub.agency.perception.observation.ObservationContext;
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.perception.observation.ObservationResult;
 import io.casehub.agency.summarisation.EmissionPolicy;
@@ -10,16 +9,15 @@ import io.casehub.agency.summarisation.EventStreamBus;
 import io.casehub.agency.summarisation.LevelEvent;
 import io.casehub.agency.summarisation.SummarisationRunner;
 import io.casehub.agency.summarisation.WindowPolicy;
-import io.casehub.api.spi.observation.Observation;
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -194,7 +192,7 @@ class LlmInterpretationIntegrationTest {
 
     @Test
     void inFlightGate_suppressesSecondTickWhileFirstInFlight() throws Exception {
-        var pending = new CompletableFuture<LlmObservationResult>();
+        var pending   = new CompletableFuture<LlmObservationResult>();
         var callCount = new int[]{0};
 
         var baseSummariser = new io.casehub.agency.summarisation.ContentSummariser<EnvEvent, LlmObservationResult>() {
@@ -206,28 +204,23 @@ class LlmInterpretationIntegrationTest {
             }
         };
 
-        var gate = new InFlightGate<>(baseSummariser);
-        var outputBus = new EventStreamBus<LlmObservationResult>();
+        var gate          = new InFlightGate<>(baseSummariser);
+        var wrappedPolicy = EmissionPolicy.<EnvEvent, Object>window(WindowPolicy.ofCount(1));
+        var gated         = gate.<Object>gating(wrappedPolicy);
 
-        var gated = gate.<Object>gating(EmissionPolicy.window(WindowPolicy.ofCount(1)));
-
-        var runner = SummarisationRunner.<EnvEvent, LlmObservationResult>builder(
-                gate.summariser().asSummariser(), outputBus, OUTPUT_LEVEL)
-            .emissionPolicy(gated)
-            .build();
-
-        // First event + tick → starts LLM call
-        runner.collect(new LevelEvent<>(
-            new EnvEvent(Set.of("risk.score"), "data"),
-            1000L, INPUT_LEVEL, null));
-        runner.tick(2000L);
-
-        // Second event + tick while first is in-flight → suppressed
-        runner.collect(new LevelEvent<>(
-            new EnvEvent(Set.of("risk.score"), "data2"),
-            3000L, INPUT_LEVEL, null));
-        runner.tick(4000L);
-
+        // Invoke summariser directly to put the gate in-flight
+        gate.summariser().summarise(List.of(new EnvEvent(Set.of("x"), "d")), null);
         assertThat(callCount[0]).isEqualTo(1);
+
+        // While in-flight, the gated policy suppresses emission
+        var event = new LevelEvent<>(new EnvEvent(Set.of("x"), "d2"), 1000L, INPUT_LEVEL, null);
+        assertThat(gated.shouldEmit(List.of(event), null, 2000L)).isFalse();
+
+        // Complete the in-flight future
+        pending.complete(new LlmObservationResult(List.of(), List.of(), 1.0, "",
+                                                  Instant.now(), Instant.now(), 0, StructuredAgentInvoker.InvocationMetadata.EMPTY));
+
+        // After completion, the gated policy allows emission again
+        assertThat(gated.shouldEmit(List.of(event), null, 3000L)).isTrue();
     }
 }
