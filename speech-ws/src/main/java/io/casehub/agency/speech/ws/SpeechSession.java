@@ -62,7 +62,7 @@ public class SpeechSession {
 
     private @Nullable SpeakerEmbeddingExtractor embeddingExtractor;
     private @Nullable SpeakerRegistry speakerRegistry;
-    private @Nullable String identifiedSpeaker;
+    private volatile @Nullable String identifiedSpeaker;
     private volatile boolean isClosed;
     private io.casehub.connectors.voice.spi.@Nullable EndpointDetectionPolicy endpointPolicy;
     private volatile VoiceState voiceState = VoiceState.LISTENING;

@@ -179,7 +179,7 @@ public class SpeechWebSocket {
             agentId = avatarConfig.agentId().get();
             tenantId = avatarConfig.tenantId().get();
             effectiveAssembler = cog.wrapAssembler(assembler, agentId, tenantId,
-                    () -> sessionRef.get().currentSubjectId());
+                    () -> { var s = sessionRef.get(); return s != null ? s.currentSubjectId() : "anonymous"; });
         }
 
         var session = new SpeechSession(
