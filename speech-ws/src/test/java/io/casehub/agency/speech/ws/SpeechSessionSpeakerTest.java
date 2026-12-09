@@ -15,9 +15,10 @@ import io.casehub.agency.speech.ws.protocol.AvatarMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,7 +61,7 @@ class SpeechSessionSpeakerTest {
         pipeline = new CompiledSpeechPipeline(FilterChain.of(cleanupDelegate), FilterChain.EMPTY, FilterChain.EMPTY);
         when(recognitionStream.partialResult()).thenReturn("");
 
-        sentMessages = new ArrayList<>();
+        sentMessages = new CopyOnWriteArrayList<>();
         session = new SpeechSession(
                 sttService, ttsService, pipeline,
                 null,

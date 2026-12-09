@@ -20,8 +20,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -140,6 +142,7 @@ class SpeechSessionInputLimitsTest {
         session.withInputLimits(new InputLimits(Set.of("model-a"), 8000, 48000));
 
         session.handleClientMessage("{\"type\":\"text\",\"text\":\"hello\",\"llmModel\":\"model-a\"}");
+        await().atMost(5, TimeUnit.SECONDS).until(() -> !prompts.isEmpty());
 
         assertThat(errors()).isEmpty();
         assertThat(prompts).hasSize(1);
@@ -159,6 +162,7 @@ class SpeechSessionInputLimitsTest {
     @Test
     void aTurnWithNoModelUsesTheServerDefault() {
         session.handleClientMessage("{\"type\":\"text\",\"text\":\"hello\"}");
+        await().atMost(5, TimeUnit.SECONDS).until(() -> !prompts.isEmpty());
 
         assertThat(errors()).isEmpty();
         assertThat(prompts).hasSize(1);
@@ -168,6 +172,7 @@ class SpeechSessionInputLimitsTest {
     @Test
     void anEmptyModelMeansNoneWasChosenAndTheServerDefaultIsUsed() {
         session.handleClientMessage("{\"type\":\"text\",\"text\":\"hello\",\"llmModel\":\"\"}");
+        await().atMost(5, TimeUnit.SECONDS).until(() -> !prompts.isEmpty());
         session.handleClientMessage("{\"type\":\"start\",\"sampleRate\":16000,\"llmModel\":\"\"}");
 
         assertThat(errors()).isEmpty();

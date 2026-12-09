@@ -16,8 +16,8 @@ import io.casehub.eidos.api.AssembledPrompt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,8 +59,8 @@ class SpeechSessionTest {
         pipeline = new CompiledSpeechPipeline(FilterChain.of(cleanupDelegate), FilterChain.EMPTY, FilterChain.EMPTY);
         when(recognitionStream.partialResult()).thenReturn("");
 
-        sentTextMessages   = new ArrayList<>();
-        sentBinaryMessages = new ArrayList<>();
+        sentTextMessages   = new CopyOnWriteArrayList<>();
+        sentBinaryMessages = new CopyOnWriteArrayList<>();
         session            = new SpeechSession(
                 sttService, ttsService, pipeline,
                 null,
@@ -68,6 +68,23 @@ class SpeechSessionTest {
                 sentTextMessages::add,
                 sentBinaryMessages::add);
     }
+
+    private void awaitTurnComplete() {
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"turnComplete\"")));
+    }
+
+    private void awaitError() {
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"error\"")));
+    }
+
+    private void awaitTurnOrError() {
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentTextMessages.stream().anyMatch(
+                       s -> s.contains("\"type\":\"turnComplete\"") || s.contains("\"type\":\"error\"")));
+    }
+
 
     @Test
     void malformedClientMessageIsAnsweredWithAnErrorAndTheSessionStaysOpen() {
@@ -226,6 +243,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"transcript\""));
@@ -250,6 +268,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnOrError();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"error\""));
@@ -279,6 +298,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         var captor = org.mockito.ArgumentCaptor.forClass(SynthesisOptions.class);
         verify(ttsService).synthesise(eq("reply"), captor.capture());
@@ -346,10 +366,11 @@ class SpeechSessionTest {
         session.handleStart(new AvatarMessage.Start(16000));
         await().atMost(1, TimeUnit.SECONDS).until(() -> !sentTextMessages.isEmpty());
         session.handleStop();
+        awaitTurnOrError();
 
-        int messagesAfterStop = sentTextMessages.size();
+        int messagesAfterTurn = sentTextMessages.size();
         await().during(300, TimeUnit.MILLISECONDS).atMost(500, TimeUnit.MILLISECONDS)
-               .untilAsserted(() -> assertThat(sentTextMessages).hasSize(messagesAfterStop));
+               .untilAsserted(() -> assertThat(sentTextMessages).hasSize(messagesAfterTurn));
     }
 
     // --- sampleRate tests ---
@@ -383,6 +404,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(capturedPrompt[0]).isNotNull();
         assertThat(capturedPrompt[0].systemPrompt()).isEqualTo("Custom system prompt");
@@ -403,6 +425,7 @@ class SpeechSessionTest {
                 sentBinaryMessages::add);
 
         session.handleText("Hi there");
+        awaitTurnComplete();
 
         verify(sttService, never()).startStream(any());
         assertThat(sentTextMessages).anySatisfy(json ->
@@ -421,6 +444,7 @@ class SpeechSessionTest {
     @Test
     void handleTextWithoutResponseGeneratorSendsError() {
         session.handleText("Hi");
+        awaitTurnOrError();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"error\""));
@@ -442,6 +466,7 @@ class SpeechSessionTest {
                 java.util.Map.of("sherpa:lessac-medium", altTts));
 
         session.handleText("Hello", null, "sherpa:lessac-medium");
+        awaitTurnComplete();
 
         verify(altTts, atLeastOnce()).synthesise(any(), any());
         verify(ttsService, never()).synthesise(any(), any());
@@ -463,6 +488,7 @@ class SpeechSessionTest {
                 java.util.Map.of("sherpa:lessac-medium", altTts));
 
         session.handleText("Hello", null, "unknown-model");
+        awaitTurnComplete();
 
         verify(ttsService, atLeastOnce()).synthesise(any(), any());
         verify(altTts, never()).synthesise(any(), any());
@@ -483,6 +509,7 @@ class SpeechSessionTest {
                 java.util.Map.of("sherpa:lessac-medium", altTts));
 
         session.handleText("Hello", null, null);
+        awaitTurnComplete();
 
         verify(ttsService, atLeastOnce()).synthesise(any(), any());
         verify(altTts, never()).synthesise(any(), any());
@@ -523,7 +550,7 @@ class SpeechSessionTest {
 
     @Test
     void onResponseCalledAfterLlmResponse() {
-        var responses = new ArrayList<String>();
+        var responses = new CopyOnWriteArrayList<String>();
         session = new SpeechSession(
                 sttService, ttsService, pipeline,
                 prompt -> "I am a helpful avatar.",
@@ -536,6 +563,7 @@ class SpeechSessionTest {
                 new SynthesisResult(new byte[44], "en", List.of()));
 
         session.handleText("hello");
+        awaitTurnComplete();
 
         assertThat(responses).containsExactly("I am a helpful avatar.");
     }
@@ -598,6 +626,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"transcript\""));
@@ -634,6 +663,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"turnComplete\""));
@@ -671,6 +701,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(streamingCalled.get()).as("streaming generator should be used").isTrue();
         assertThat(nonStreamingCalled.get()).as("non-streaming generator should NOT be used").isFalse();
@@ -701,6 +732,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000));
         session.handleStop();
+        awaitTurnComplete();
 
         // TTS should be called once per sentence callback
         org.mockito.Mockito.verify(ttsService, org.mockito.Mockito.times(2)).synthesise(any(), any());
@@ -733,6 +765,7 @@ class SpeechSessionTest {
 
         session.handleStart(new AvatarMessage.Start(16000, null, "kokoro:af_heart"));
         session.handleStop();
+        awaitTurnComplete();
 
         verify(altTts, atLeastOnce()).synthesise(any(), any());
         verify(ttsService, never()).synthesise(any(), any());
@@ -760,6 +793,7 @@ class SpeechSessionTest {
                 null, null, null);
 
         session.handleText("Hello from text");
+        awaitTurnComplete();
 
         verify(sttService, never()).startStream(any());
         assertThat(sentTextMessages).anySatisfy(json ->
@@ -794,6 +828,7 @@ class SpeechSessionTest {
                 null, null, null);
 
         session.handleText("Timing check");
+        awaitTurnComplete();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                 assertThat(json).contains("\"type\":\"turnComplete\""));
@@ -837,6 +872,7 @@ class SpeechSessionTest {
         java.util.Arrays.fill(audio, 0.1f);
         session.handleAudio(audio);
         session.handleStop();
+        awaitTurnComplete();
 
         assertThat(sentTextMessages).anySatisfy(json ->
                                                         assertThat(json).contains("\"type\":\"transcript\""));
