@@ -318,6 +318,8 @@ public class AgencyAutoConfiguration {
             Optional<io.casehub.neocortex.cognitive.index.EffectiveCognitiveDefaults> effectiveDefaults,
             Optional<io.casehub.neocortex.cognition.appraisal.AppraisalStrategy> appraisalStrategy,
             Optional<io.casehub.neocortex.cognition.appraisal.SalienceStrategy> salienceStrategy,
+            Optional<io.casehub.neocortex.caps.SituationClassifier> situationClassifier,
+            Optional<io.casehub.neocortex.cognition.drive.NeedTierMappingProvider> needTierMappingProvider,
             Optional<io.casehub.neocortex.cognitive.index.CognitiveMemoryRetriever> cogMemRetriever,
             Optional<io.casehub.neocortex.entity.token.cdi.EntityIdentityCache> entityCache,
             Optional<io.casehub.neocortex.cognition.journal.CognitiveJournal> cogJournal,
@@ -357,6 +359,8 @@ public class AgencyAutoConfiguration {
                 (entityId, tenantId) -> c.getIdentity(entityId, tenantId)));
         cogJournal.ifPresent(cj -> builder.cognitiveJournal(cj));
         goalEmotionBridge.ifPresent(gb -> builder.goalEmotionMoodBridge(gb));
+        situationClassifier.ifPresent(sc -> builder.situationClassifier(sc));
+        needTierMappingProvider.ifPresent(ntp -> builder.needTierMappingProvider(ntp));
 
         var core = builder.build();
 
