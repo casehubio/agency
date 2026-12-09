@@ -145,4 +145,42 @@ class AvatarCompilerTest {
 
         assertThat(result.defaultTts()).isSameAs(result.ttsModelRegistry().models().get("first-voice"));
     }
+
+    @Test
+    void compileSttExtractsEndpointDetection() {
+        var sttSpec = new SttSpec("whisper-fallback",
+                                  new io.casehub.agency.agentic.yaml.spec.EndpointDetectionSpec(true, 500, 300),
+                                  null);
+        var def = new AvatarDefinition("test", "model", null, null, 16000, 0.9, 0.6,
+                                       null, sttSpec, null, null);
+        var result = compiler.compile(def);
+        assertThat(result.endpointDetection()).isNotNull();
+        assertThat(result.endpointDetection().enabled()).isTrue();
+        assertThat(result.endpointDetection().silenceThresholdMs()).isEqualTo(500);
+        assertThat(result.endpointDetection().minSpeechMs()).isEqualTo(300);
+    }
+
+    @Test
+    void compileSttExtractsInterruptConfig() {
+        var sttSpec = new SttSpec("whisper-fallback",
+                                  null,
+                                  new io.casehub.agency.agentic.yaml.spec.InterruptSpec(true, List.of("Just a moment...", "Mm-hmm"), true));
+        var def = new AvatarDefinition("test", "model", null, null, 16000, 0.9, 0.6,
+                                       null, sttSpec, null, null);
+        var result = compiler.compile(def);
+        assertThat(result.interruptConfig()).isNotNull();
+        assertThat(result.interruptConfig().enabled()).isTrue();
+        assertThat(result.interruptConfig().cannedResponses()).containsExactly("Just a moment...", "Mm-hmm");
+        assertThat(result.interruptConfig().preSynthesise()).isTrue();
+    }
+
+    @Test
+    void compileSttWithoutSpecsLeavesFieldsNull() {
+        var sttSpec = new SttSpec("whisper-fallback");
+        var def = new AvatarDefinition("test", "model", null, null, 16000, 0.9, 0.6,
+                                       null, sttSpec, null, null);
+        var result = compiler.compile(def);
+        assertThat(result.endpointDetection()).isNull();
+        assertThat(result.interruptConfig()).isNull();
+    }
 }

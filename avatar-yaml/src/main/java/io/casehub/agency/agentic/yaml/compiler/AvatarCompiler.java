@@ -55,7 +55,10 @@ public class AvatarCompiler {
             pipeline = CompiledSpeechPipeline.EMPTY;
         }
 
-        return new CompiledAvatar(ttsRegistry, defaultTts, stt, cleanupConfig, pipeline);
+        var endpointDetection = definition.stt() != null ? definition.stt().endpointDetection() : null;
+        var interruptConfig = definition.stt() != null ? definition.stt().interrupt() : null;
+        return new CompiledAvatar(ttsRegistry, defaultTts, stt, cleanupConfig, pipeline,
+                endpointDetection, interruptConfig);
     }
 
 
