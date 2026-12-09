@@ -65,7 +65,14 @@ public class EngineAdapterBeans {
         listFrom(judgmentVerifierInstance));
   }
 
-  @Produces
+    @Produces
+    @ApplicationScoped
+    public PatternProjection patternProjection() {
+        return new PatternProjection();
+    }
+
+
+    @Produces
   @ApplicationScoped
   public SchemaValidationVerifier schemaValidationVerifier() {
     return new SchemaValidationVerifier();

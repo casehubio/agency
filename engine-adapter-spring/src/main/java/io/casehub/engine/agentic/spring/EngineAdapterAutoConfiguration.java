@@ -1,9 +1,9 @@
 package io.casehub.engine.agentic.spring;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.engine.agentic.PatternCheckpointStore;
+import io.casehub.engine.agentic.PatternProjection;
 import io.casehub.engine.agentic.PatternWorkerFunctionHandler;
 import io.casehub.engine.agentic.PatternWorkerFunctionProvider;
 import io.casehub.engine.agentic.judgment.LlmEvaluationVerifier;
@@ -11,6 +11,7 @@ import io.casehub.engine.agentic.judgment.LlmJudgmentScheduler;
 import io.casehub.engine.agentic.judgment.SchemaValidationVerifier;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
+import io.casehub.platform.agent.AgentProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +45,12 @@ public class EngineAdapterAutoConfiguration {
                 workerRuntimeFactory, checkpointStore,
                 agentProvider, judgmentVerifiers);
     }
+
+    @Bean
+    public PatternProjection patternProjection() {
+        return new PatternProjection();
+    }
+
 
     @Bean
     public SchemaValidationVerifier schemaValidationVerifier() {
