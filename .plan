@@ -26,6 +26,7 @@ status: drained
 - [x] casehubio/agency#604 — issue 604
 - [x] casehubio/agency#605 — issue 605
 - [x] casehubio/agency#573 — issue 573 (XL/High)
+- [ ] casehubio/agency#606 — Fix speaker identity supplier binding in SpeechWebSocket cognition path
 
 ## Deferred
 - [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
