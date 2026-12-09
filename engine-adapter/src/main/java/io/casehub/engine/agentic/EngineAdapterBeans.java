@@ -17,6 +17,7 @@ package io.casehub.engine.agentic;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
+import io.casehub.api.view.PatternProjectionProvider;
 import io.casehub.engine.agentic.judgment.LlmEvaluationVerifier;
 import io.casehub.engine.agentic.judgment.LlmJudgmentScheduler;
 import io.casehub.engine.agentic.judgment.SchemaValidationVerifier;
@@ -52,6 +53,12 @@ public class EngineAdapterBeans {
   @ApplicationScoped
   public PatternWorkerFunctionProvider patternWorkerFunctionProvider() {
     return new PatternWorkerFunctionProvider();
+  }
+
+  @Produces
+  @ApplicationScoped
+  public PatternProjectionProvider patternProjectionProvider() {
+    return new PatternProjection();
   }
 
   @Produces

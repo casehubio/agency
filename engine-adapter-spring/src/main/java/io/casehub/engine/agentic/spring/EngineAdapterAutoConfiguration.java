@@ -3,7 +3,9 @@ package io.casehub.engine.agentic.spring;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
+import io.casehub.api.view.PatternProjectionProvider;
 import io.casehub.engine.agentic.PatternCheckpointStore;
+import io.casehub.engine.agentic.PatternProjection;
 import io.casehub.engine.agentic.PatternWorkerFunctionHandler;
 import io.casehub.engine.agentic.PatternWorkerFunctionProvider;
 import io.casehub.engine.agentic.judgment.LlmEvaluationVerifier;
@@ -32,6 +34,11 @@ public class EngineAdapterAutoConfiguration {
     @Bean
     public PatternWorkerFunctionProvider patternWorkerFunctionProvider() {
         return new PatternWorkerFunctionProvider();
+    }
+
+    @Bean
+    public PatternProjectionProvider patternProjectionProvider() {
+        return new PatternProjection();
     }
 
     @Bean
