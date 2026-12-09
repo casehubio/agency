@@ -1,7 +1,7 @@
 package io.casehub.agency.speech.ws;
 
-import io.casehub.connectors.voice.model.PhonemeTiming;
 import io.casehub.agency.speech.ws.protocol.VisemeFrame;
+import io.casehub.connectors.voice.model.PhonemeTiming;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -146,5 +146,35 @@ class VisemeMappingTest {
         List<VisemeFrame> frames = VisemeMapping.convert(phonemes);
         assertThat(frames.get(0).endMs()).isEqualTo(150);
         assertThat(frames.get(1).endMs()).isEqualTo(300);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "h, kk",
+            "j, I",
+            "ɡ, kk",
+            "ɜ, E",
+            "ɚ, E",
+            "ɐ, aa",
+            "ɾ, RR"
+    })
+    void mapsMissingPhonemes(String ipa, String expectedViseme) {
+        assertThat(VisemeMapping.toViseme(ipa)).isEqualTo(expectedViseme);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ˈ", "ˌ", "ː"})
+    void stressAndLengthMarksMapToSilence(String mark) {
+        assertThat(VisemeMapping.toViseme(mark)).isEqualTo("sil");
+    }
+
+    @Test
+    void enforceMinDurationExtendsContiguousFrames() {
+        var frames = List.of(
+                new VisemeFrame("aa", 0, 20, 1.0),
+                new VisemeFrame("E", 20, 40, 0.8),
+                new VisemeFrame("I", 60, 140, 0.7));
+        var result = VisemeMapping.enforceMinDuration(frames);
+        assertThat(result.get(0).durationMs()).isGreaterThanOrEqualTo(VisemeMapping.MIN_DURATION_MS);
     }
 }

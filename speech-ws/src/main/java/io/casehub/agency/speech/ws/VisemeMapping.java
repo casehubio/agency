@@ -20,11 +20,14 @@ public final class VisemeMapping {
             Map.entry("s", "SS"), Map.entry("z", "SS"),
             Map.entry("ʃ", "CH"), Map.entry("ʒ", "CH"),
             Map.entry("tʃ", "CH"), Map.entry("dʒ", "CH"),
-            Map.entry("ɹ", "RR"), Map.entry("r", "RR"),
+            Map.entry("ɹ", "RR"), Map.entry("r", "RR"), Map.entry("ɾ", "RR"),
             Map.entry("n", "nn"),
+            Map.entry("h", "kk"), Map.entry("ɡ", "kk"),
+            Map.entry("j", "I"),
             Map.entry("ɑ", "aa"), Map.entry("æ", "aa"),
             Map.entry("ʌ", "aa"), Map.entry("a", "aa"),
-            Map.entry("ɛ", "E"), Map.entry("e", "E"), Map.entry("ə", "E"),
+            Map.entry("ɛ", "E"), Map.entry("e", "E"), Map.entry("ə", "E"), Map.entry("ɜ", "E"), Map.entry("ɚ", "E"),
+            Map.entry("ɐ", "aa"),
             Map.entry("ɪ", "I"), Map.entry("i", "I"),
             Map.entry("ɔ", "O"), Map.entry("o", "O"), Map.entry("ɒ", "O"),
             Map.entry("ʊ", "U"), Map.entry("u", "U"), Map.entry("w", "U"));
@@ -50,6 +53,10 @@ public final class VisemeMapping {
 
     public static String toViseme(String ipaPhoneme) {
         if (ipaPhoneme == null || ipaPhoneme.isEmpty()) {return "sil";}
+        if (ipaPhoneme.length() == 1) {
+            char c = ipaPhoneme.charAt(0);
+            if (c == 'ˈ' || c == 'ˌ' || c == 'ː') return "sil";
+        }
         return IPA_TO_VISEME.getOrDefault(ipaPhoneme, "sil");
     }
 
@@ -146,7 +153,7 @@ public final class VisemeMapping {
         return enforceMinDuration(result);
     }
 
-    private static List<VisemeFrame> enforceMinDuration(List<VisemeFrame> frames) {
+    static List<VisemeFrame> enforceMinDuration(List<VisemeFrame> frames) {
         if (frames.size() <= 1) {
             if (frames.size() == 1 && frames.getFirst().durationMs() < MIN_DURATION_MS) {
                 var f = frames.getFirst();
@@ -154,15 +161,22 @@ public final class VisemeMapping {
             }
             return List.copyOf(frames);
         }
-        var result = new ArrayList<VisemeFrame>(frames.size());
-        for (int i = 0; i < frames.size(); i++) {
-            var frame = frames.get(i);
+        var result = new ArrayList<>(frames);
+        for (int i = 0; i < result.size(); i++) {
+            var frame = result.get(i);
             if (frame.durationMs() < MIN_DURATION_MS) {
-                long maxEnd = (i + 1 < frames.size()) ? frames.get(i + 1).startMs() : frame.startMs() + MIN_DURATION_MS;
-                long newEnd = Math.min(frame.startMs() + MIN_DURATION_MS, maxEnd);
-                result.add(new VisemeFrame(frame.viseme(), frame.startMs(), newEnd, frame.weight()));
-            } else {
-                result.add(frame);
+                long newEnd = frame.startMs() + MIN_DURATION_MS;
+                result.set(i, new VisemeFrame(frame.viseme(), frame.startMs(), newEnd, frame.weight()));
+                long shift = newEnd - frame.endMs();
+                for (int j = i + 1; j < result.size() && shift > 0; j++) {
+                    var next = result.get(j);
+                    if (next.startMs() < newEnd) {
+                        long newStart = next.startMs() + shift;
+                        result.set(j, new VisemeFrame(next.viseme(), newStart, next.endMs() + shift, next.weight()));
+                    } else {
+                        break;
+                    }
+                }
             }
         }
         return List.copyOf(result);
