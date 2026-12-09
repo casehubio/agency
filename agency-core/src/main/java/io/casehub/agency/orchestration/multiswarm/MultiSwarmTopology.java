@@ -45,17 +45,15 @@ import java.util.function.Supplier;
 
 public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener, AutoCloseable {
 
-    private final           MultiSwarmRegistry                       registry;
-    private final           CoordinationBus<MultiSwarmSignal>        bus;
-    private final           ConcurrentHashMap<UUID, RelevanceScorer> relevanceScorers = new ConcurrentHashMap<>();
-    private final           ConcurrentHashMap<UUID, EscalationGate>  escalationGates  = new ConcurrentHashMap<>();
-    private final           Supplier<RelevanceScorer>                scorerFactory;
-    private final           Supplier<EscalationGate>                 gateFactory;
-    private final           ConsistencyChecker<SwarmConclusion>      consistencyChecker;
-    private final @Nullable CrossSwarmConvergenceEvaluator           convergenceEvaluator;
-    private final @Nullable AgentProvider                            agentProvider;
-    private final           boolean                                  evictBeliefsOnCompletion;
-    private final @Nullable ConflictMediator                         conflictMediator;
+    private final           MultiSwarmRegistry                  registry;
+    private final           CoordinationBus<MultiSwarmSignal>   bus;
+    private final           Supplier<RelevanceScorer>           scorerFactory;
+    private final           Supplier<EscalationGate>            gateFactory;
+    private final           ConsistencyChecker<SwarmConclusion> consistencyChecker;
+    private final @Nullable CrossSwarmConvergenceEvaluator      convergenceEvaluator;
+    private final @Nullable AgentProvider                       agentProvider;
+    private final           boolean                             evictBeliefsOnCompletion;
+    private final @Nullable ConflictMediator                    conflictMediator;
 
     private final ConcurrentHashMap<UUID, MultiSwarmRuntime> activeRuntimes = new ConcurrentHashMap<>();
 
@@ -97,14 +95,14 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
     @Override
     public void onRegistered(SwarmDescriptor descriptor) {
-        relevanceScorers.put(descriptor.swarmId(), scorerFactory.get());
-        escalationGates.put(descriptor.swarmId(), gateFactory.get());
+        var runtime = activeRuntimes.get(descriptor.caseId());
+        if (runtime != null) {
+            runtime.onSwarmRegistered(descriptor.swarmId());
+        }
     }
 
     @Override
     public void onDeregistered(UUID swarmId) {
-        relevanceScorers.remove(swarmId);
-        escalationGates.remove(swarmId);
         for (var runtime : activeRuntimes.values()) {
             runtime.onSwarmDeregistered(swarmId);
         }
@@ -112,21 +110,22 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
     @Override
     public void onInterestsUpdated(UUID swarmId, Set<String> capabilities) {
-        relevanceScorers.computeIfPresent(swarmId, (k, old) -> scorerFactory.get());
-        escalationGates.computeIfPresent(swarmId, (k, old) -> gateFactory.get());
+        var descriptor = registry.get(swarmId);
+        if (descriptor != null) {
+            var runtime = activeRuntimes.get(descriptor.caseId());
+            if (runtime != null) {
+                runtime.onInterestsUpdated(swarmId);
+            }
+        }
     }
 
     MultiSwarmRegistry registry()                                   {return registry;}
 
     public CoordinationBus<MultiSwarmSignal> signalBus()            {return bus;}
 
-    public boolean hasScorer(UUID swarmId)                          {return relevanceScorers.containsKey(swarmId);}
+    Supplier<RelevanceScorer> scorerFactory()                       {return scorerFactory;}
 
-    public @Nullable RelevanceScorer getScorer(UUID swarmId)        {return relevanceScorers.get(swarmId);}
-
-    Map<UUID, RelevanceScorer> relevanceScorers()                   {return Collections.unmodifiableMap(relevanceScorers);}
-
-    Map<UUID, EscalationGate> escalationGates()                     {return Collections.unmodifiableMap(escalationGates);}
+    Supplier<EscalationGate> gateFactory()                          {return gateFactory;}
 
     ConsistencyChecker<SwarmConclusion> consistencyChecker()        {return consistencyChecker;}
 
@@ -154,6 +153,8 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         private final @Nullable ConflictMediator            runtimeMediator;
         private volatile boolean                            closed;
 
+        private final ConcurrentHashMap<UUID, RelevanceScorer>     relevanceScorers     = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<UUID, EscalationGate>      escalationGates      = new ConcurrentHashMap<>();
         private final AtomicReference<BeliefSet<SwarmConclusion>>   beliefSet            = new AtomicReference<>(new BeliefSet<>());
         private final ConcurrentHashMap<UUID, SwarmProgress>        latestProgress       = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<UUID, Set<String>>          resourceClaims       = new ConcurrentHashMap<>();
@@ -186,6 +187,20 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         }
 
         public UUID caseId() {return caseId;}
+
+        public boolean hasScorer(UUID swarmId)                   {return relevanceScorers.containsKey(swarmId);}
+
+        public @Nullable RelevanceScorer getScorer(UUID swarmId) {return relevanceScorers.get(swarmId);}
+
+        void onSwarmRegistered(UUID swarmId) {
+            relevanceScorers.put(swarmId, topology.scorerFactory().get());
+            escalationGates.put(swarmId, topology.gateFactory().get());
+        }
+
+        void onInterestsUpdated(UUID swarmId) {
+            relevanceScorers.computeIfPresent(swarmId, (k, old) -> topology.scorerFactory().get());
+            escalationGates.computeIfPresent(swarmId, (k, old) -> topology.gateFactory().get());
+        }
 
         @Override
         public CoordinationPlan plan() {return plan;}
@@ -284,7 +299,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             UUID   bestTarget  = null;
             double bestOverlap = 0.0;
 
-            for (UUID swarmId : topology.relevanceScorers().keySet()) {
+            for (UUID swarmId : relevanceScorers.keySet()) {
                 if (swarmId.equals(handoff.sourceSwarmId())) {continue;}
 
                 var descriptor = topology.registry().get(swarmId);
@@ -306,7 +321,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         }
 
         private void processL1Finding(MultiSwarmSignal.Finding finding) {
-            for (var entry : topology.relevanceScorers().entrySet()) {
+            for (var entry : relevanceScorers.entrySet()) {
                 UUID targetSwarmId = entry.getKey();
                 if (targetSwarmId.equals(finding.sourceSwarmId())) {continue;}
 
@@ -367,7 +382,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
             }
 
             UUID progressSwarmId = progress.sourceSwarmId();
-            for (var entry : topology.escalationGates().entrySet()) {
+            for (var entry : escalationGates.entrySet()) {
                 UUID swarmId = entry.getKey();
                 if (swarmId.equals(progressSwarmId)) {continue;}
                 var gateDescriptor = topology.registry().get(swarmId);
@@ -379,7 +394,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                                                                    || (n.targetSwarmId().equals(progressSwarmId) && n.sourceSwarmId().equals(swarmId)))
                                                      .count();
                 double conflictLevel = pairCount == 0 ? 0.0 :
-                                       (double) pairCount / Math.max(topology.relevanceScorers().size(), 1);
+                                       (double) pairCount / Math.max(relevanceScorers.size(), 1);
                 double resourceContention = computeResourceContention(progressSwarmId, swarmId);
                 double dependencyStrength = computeDependencyStrength(progressSwarmId, swarmId);
 
@@ -403,7 +418,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
 
         public boolean isAllComplete() {
             boolean hasSwarms = false;
-            for (UUID swarmId : topology.relevanceScorers().keySet()) {
+            for (UUID swarmId : relevanceScorers.keySet()) {
                 var descriptor = topology.registry().get(swarmId);
                 if (descriptor == null || !descriptor.caseId().equals(caseId)) {continue;}
                 hasSwarms = true;
@@ -442,6 +457,8 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         }
 
         void onSwarmDeregistered(UUID swarmId) {
+            relevanceScorers.remove(swarmId);
+            escalationGates.remove(swarmId);
             latestProgress.remove(swarmId);
             resourceClaims.remove(swarmId);
             completedDomains.remove(swarmId);

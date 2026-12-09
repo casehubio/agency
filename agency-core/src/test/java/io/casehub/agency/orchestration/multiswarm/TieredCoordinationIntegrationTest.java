@@ -76,7 +76,7 @@ class TieredCoordinationIntegrationTest {
 
     @Test
     void l1_scorer_scores_signal_relevance() {
-        var scorer = topology.getScorer(remediationSwarmId);
+        var scorer = runtime.getScorer(remediationSwarmId);
         assertThat(scorer).isNotNull();
         double score = scorer.score(0.5, 0.8, 0.9, 0.0);
         assertThat(score).isGreaterThan(0.0);
@@ -112,14 +112,14 @@ class TieredCoordinationIntegrationTest {
 
     @Test
     void deregistration_cleans_up_scorers() {
-        assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
+        assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
         registry.deregister(analysisSwarmId);
-        assertThat(topology.hasScorer(analysisSwarmId)).isFalse();
+        assertThat(runtime.hasScorer(analysisSwarmId)).isFalse();
     }
 
     @Test
     void high_relevance_scores_higher_than_low() {
-        var scorer = topology.getScorer(analysisSwarmId);
+        var scorer = runtime.getScorer(analysisSwarmId);
         assertThat(scorer).isNotNull();
         double high = scorer.score(0.9, 0.9, 0.9, 0.9);
         double low = scorer.score(0.1, 0.1, 0.1, 0.1);

@@ -68,7 +68,7 @@ class MultiSwarmTopologyTest {
         var swarmId = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
                                               Set.of("analysis"), Set.of("a1"), null));
-        assertThat(topology.hasScorer(swarmId)).isTrue();
+        assertThat(runtime.hasScorer(swarmId)).isTrue();
     }
 
     @Test
@@ -77,7 +77,7 @@ class MultiSwarmTopologyTest {
         registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
                                               Set.of("analysis"), Set.of("a1"), null));
         registry.deregister(swarmId);
-        assertThat(topology.hasScorer(swarmId)).isFalse();
+        assertThat(runtime.hasScorer(swarmId)).isFalse();
     }
 
     @Test
@@ -102,7 +102,7 @@ class MultiSwarmTopologyTest {
         var swarmId = UUID.randomUUID();
         registry.register(new SwarmDescriptor(swarmId, caseId, TopologyType.CENTRALISED,
                                               Set.of("analysis"), Set.of("a1"), null));
-        assertThat(topology.getScorer(swarmId)).isNotNull();
+        assertThat(runtime.getScorer(swarmId)).isNotNull();
     }
 
     @Test
@@ -347,6 +347,48 @@ class MultiSwarmTopologyTest {
                 .isTrue();
         assertThat(runtimeB.isAllComplete())
                 .as("Runtime B's swarm has NOT been completed")
+                .isFalse();
+
+        sharedTopology.close();
+    }
+
+    @Test
+    void twoCasesHaveIndependentScorers() {
+        var caseA          = UUID.randomUUID();
+        var caseB          = UUID.randomUUID();
+        var sharedRegistry = new TestMultiSwarmRegistry();
+        var sharedTopology = MultiSwarmTopology.builder()
+                                               .registry(sharedRegistry)
+                                               .weightedScoring(0.3, 0.6)
+                                               .consistencyChecker(new DomainConsistencyChecker())
+                                               .build();
+
+        var runtimeA = (MultiSwarmTopology.MultiSwarmRuntime) sharedTopology.configure(
+                new TopologyContext(caseA,
+                                    new TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                                    io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                                    new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                            name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                                    io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                                    io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
+        var runtimeB = (MultiSwarmTopology.MultiSwarmRuntime) sharedTopology.configure(
+                new TopologyContext(caseB,
+                                    new TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                                    io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                                    new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                            name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                                    io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                                    io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
+
+        var swarmA = UUID.randomUUID();
+        sharedRegistry.register(new SwarmDescriptor(swarmA, caseA, TopologyType.CENTRALISED,
+                                                    Set.of("analysis"), Set.of("agent-1"), null));
+
+        assertThat(runtimeA.hasScorer(swarmA))
+                .as("Runtime A should have scorer for its own swarm")
+                .isTrue();
+        assertThat(runtimeB.hasScorer(swarmA))
+                .as("Runtime B should NOT have scorer for case A's swarm")
                 .isFalse();
 
         sharedTopology.close();

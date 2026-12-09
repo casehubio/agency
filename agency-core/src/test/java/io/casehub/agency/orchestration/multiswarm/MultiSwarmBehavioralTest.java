@@ -443,13 +443,13 @@ class MultiSwarmBehavioralTest {
 
         @Test
         void interests_update_resets_scorer_and_gate() {
-            assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
-            var scorerBefore = topology.getScorer(analysisSwarmId);
+            assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
+            var scorerBefore = runtime.getScorer(analysisSwarmId);
 
             registry.updateInterests(analysisSwarmId, Set.of("billing", "invoicing"));
 
-            assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
-            assertThat(topology.getScorer(analysisSwarmId))
+            assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
+            assertThat(runtime.getScorer(analysisSwarmId))
                     .as("Scorer should be replaced after capability change")
                     .isNotSameAs(scorerBefore);
         }
@@ -457,10 +457,10 @@ class MultiSwarmBehavioralTest {
         @Test
         void re_registration_restores_scoring() throws InterruptedException {
             registry.deregister(analysisSwarmId);
-            assertThat(topology.hasScorer(analysisSwarmId)).isFalse();
+            assertThat(runtime.hasScorer(analysisSwarmId)).isFalse();
 
             registry.register(descriptor(analysisSwarmId, ANALYSIS_CAPS));
-            assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
+            assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
 
             publishAndAwait(topology, finding(remediationSwarmId, REMEDIATION_CAPS,
                                                  "system-health", "node-7:degraded", 0.9));
@@ -702,7 +702,7 @@ class MultiSwarmBehavioralTest {
 
             assertThat(runtime.currentBeliefs()).isNotNull();
             assertThat(runtime.drainNotifications()).isEmpty();
-            assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
+            assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
         }
     }
 

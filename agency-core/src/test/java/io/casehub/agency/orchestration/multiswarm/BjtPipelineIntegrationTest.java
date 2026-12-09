@@ -189,9 +189,9 @@ class BjtPipelineIntegrationTest {
 
         @Test
         void deregistered_swarm_scorer_is_removed() {
-            assertThat(topology.hasScorer(analysisSwarmId)).isTrue();
+            assertThat(runtime.hasScorer(analysisSwarmId)).isTrue();
             registry.deregister(analysisSwarmId);
-            assertThat(topology.hasScorer(analysisSwarmId))
+            assertThat(runtime.hasScorer(analysisSwarmId))
                     .as("Scorer for deregistered swarm should be removed")
                     .isFalse();
         }
