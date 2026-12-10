@@ -9,8 +9,6 @@ design-section-hashes:
 flyway-next-v: none
 status: drained
 queue[casehubio/agency#485].title: Expose smoothingAlpha in DriveConfigSpec for YAML configuration
-branch: 
-covers: 
 done: casehubio/agency#486
 
 ## Queue
@@ -32,7 +30,7 @@ done: casehubio/agency#486
 - [x] casehubio/agency#605 — issue 605
 - [x] casehubio/agency#573 — issue 573 (XL/High)
 - [x] casehubio/agency#606 — Fix speaker identity supplier binding in SpeechWebSocket cognition path
-- [ ] casehubio/agency#607 — issue 607 ← done on issue-607-pattern-projection-provider
+- [x] casehubio/agency#607 — issue 607
 
 ## Deferred
 - [ ] F8 full speaker identity fix (S / Med) [casehubio/agency] — Partially addressed — non-blocking handleStop reduces race, but subject supplier binding in SpeechWebSocket.onOpen cognition path needs deeper refactoring
