@@ -53,7 +53,6 @@ import io.casehub.api.view.JudgmentTriggerView;
 import io.casehub.api.view.JudgmentView;
 import io.casehub.api.view.OrchestrationPatternView;
 import io.casehub.api.view.OversightView;
-import io.casehub.api.view.PatternProjectionProvider;
 import io.casehub.api.view.PatternView;
 import io.casehub.api.view.ReplanPolicyView;
 import io.casehub.api.view.RoutingView;
@@ -62,11 +61,11 @@ import io.casehub.api.view.TaskNodeView;
 import io.casehub.api.view.TerminationView;
 import io.casehub.api.view.TopologyView;
 import io.casehub.api.view.TrustRoutingView;
+import io.casehub.api.view.PatternProjectionProvider;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** Projects {@link PatternWorkerFunction} workers of a case definition into {@link PatternView}s. */
 public class PatternProjection implements PatternProjectionProvider {
 
   @Override

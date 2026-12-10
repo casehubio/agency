@@ -30,6 +30,7 @@ import io.casehub.api.model.CaseDefinition;
 import io.casehub.api.view.DeliberationPatternView;
 import io.casehub.api.view.OrchestrationPatternView;
 import io.casehub.api.view.PatternView;
+import io.casehub.api.view.PatternProjectionProvider;
 import io.casehub.worker.api.Worker;
 import io.casehub.worker.api.WorkerFunction;
 import java.util.List;
@@ -38,6 +39,11 @@ import org.junit.jupiter.api.Test;
 class PatternProjectionTest {
 
   private final PatternProjection projection = new PatternProjection();
+
+  @Test
+  void implementsPatternProjectionProvider() {
+    assertInstanceOf(PatternProjectionProvider.class, projection);
+  }
 
   @Test
   void project_supervisorPattern_orchestrationCategory() {
