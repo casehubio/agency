@@ -61,7 +61,7 @@ import io.casehub.api.view.TaskNodeView;
 import io.casehub.api.view.TerminationView;
 import io.casehub.api.view.TopologyView;
 import io.casehub.api.view.TrustRoutingView;
-import io.casehub.engine.rest.service.PatternProjectionProvider;
+import io.casehub.api.view.PatternProjectionProvider;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
