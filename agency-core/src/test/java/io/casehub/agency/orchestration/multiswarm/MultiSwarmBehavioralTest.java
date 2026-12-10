@@ -347,9 +347,10 @@ class MultiSwarmBehavioralTest {
             publishAndAwait(topology, progress(thirdSwarmId,
                     Set.of("monitoring", "analysis"), 0.7, 0.7));
 
-            assertThat(evaluator.calls()).anySatisfy(progressMap ->
-                    assertThat(progressMap).containsKeys(
-                            analysisSwarmId, remediationSwarmId, thirdSwarmId));
+            await().atMost(5, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertThat(evaluator.calls()).anySatisfy(progressMap ->
+                            assertThat(progressMap).containsKeys(
+                                    analysisSwarmId, remediationSwarmId, thirdSwarmId)));
         }
 
         @Test

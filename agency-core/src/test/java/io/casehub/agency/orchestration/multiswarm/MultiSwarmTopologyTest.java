@@ -234,14 +234,15 @@ class MultiSwarmTopologyTest {
                                                                            Set.of("analysis"), System.currentTimeMillis(),
                                                                            "domain", "node-7:degraded", 0.9, Map.of()));
 
-        await().pollDelay(200, TimeUnit.MILLISECONDS)
-               .atMost(30, TimeUnit.SECONDS).untilAsserted(() -> {
-                assertThat(recordingRuntime.currentBeliefs().isEmpty()).isFalse();
-                recordedLevels.clear();
-                recordingRuntime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
-                        sB, new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
-                assertThat(recordedLevels).hasSize(2);
-               });
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(recordingRuntime.currentBeliefs().isEmpty()).isFalse());
+
+        recordedLevels.clear();
+        recordingRuntime.onSwarmEvent(new SwarmCoordinationEvent.ProgressUpdated(
+                sB, new SwarmProgress(0.5, 0.5, 0.5, Instant.now())));
+
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(recordedLevels).hasSize(2));
 
         assertThat(recordedLevels)
                 .as("B has no conflicts with either A or C — per-pair escalation is zero for both")
