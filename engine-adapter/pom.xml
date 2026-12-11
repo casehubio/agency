@@ -78,6 +78,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Voice-sherpa: AvatarRecorder references TranscriptCorrector (provided in avatar-yaml) -->
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-connectors-voice-sherpa</artifactId>
+            <version>${casehub.version}</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Neocortex in-memory CBR store for integration tests -->
         <dependency>
             <groupId>io.casehub</groupId>
