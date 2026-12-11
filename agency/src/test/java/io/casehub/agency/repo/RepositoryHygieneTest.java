@@ -221,6 +221,21 @@ class RepositoryHygieneTest {
         }
     }
 
+    /** Quarkus rejects an extension whose deployment artifact does not depend on its runtime artifact. */
+    @Test
+    void deploymentModulesDependOnTheirRuntimeModule() throws IOException {
+        var runtimeArtifacts = java.util.Map.of(
+                "annotations/deployment", "casehub-agency-annotations",
+                "agentic-yaml-deployment", "casehub-agency-agentic-yaml",
+                "summarisation-yaml-deployment", "casehub-agency-summarisation-yaml",
+                "speech-deployment", "casehub-agency-speech-ws");
+        for (var entry : runtimeArtifacts.entrySet()) {
+            assertThat(root.resolve(entry.getKey()).resolve("pom.xml"))
+                    .as("Runtime dependency of %s", entry.getKey())
+                    .content().contains("<artifactId>" + entry.getValue() + "</artifactId>");
+        }
+    }
+
 
     // --- G11: the demo serves only what the demo needs ------------------------------------------
 
