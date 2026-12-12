@@ -1,0 +1,57 @@
+name: casehub-agency
+stack: Java 21 (on Java 26 JVM), Quarkus 3.39.3
+github: casehubio/agency
+work_tracking: true
+documentation_index:
+- topic: Module structure
+  document: docs/guides/contributor-guide.md
+  section: §Module Structure
+- topic: Execution driver internals
+  document: docs/guides/contributor-guide.md
+  section: §Execution Driver Internals
+- topic: Pattern builder architecture
+  document: docs/guides/contributor-guide.md
+  section: §Pattern Builder Architecture
+- topic: Multi-swarm coordination
+  document: docs/guides/contributor-guide.md
+  section: §Multi-Swarm Coordination Architecture
+- topic: Trust routing architecture
+  document: docs/guides/contributor-guide.md
+  section: §Trust Routing Architecture
+- topic: Scope criteria & packages
+  document: docs/guides/consumer-guide.md
+  section: §Scope Criteria
+- topic: Agentic patterns & routing
+  document: docs/guides/consumer-guide.md
+  section: §Root types
+- topic: Protocol playbooks
+  document: docs/guides/consumer-guide.md
+  section: §Protocol Playbooks
+- topic: Configuration
+  document: docs/guides/consumer-guide.md
+  section: §Configuration
+build:
+  commands:
+  - 'mvn install -DskipTests -q              # install all modules'
+  - 'mvn verify                               # full test suite'
+  notes:
+  - '**Versions:** Quarkus `3.39.3`, casehub `0.4-SNAPSHOT`. Bump together across all repos.'
+  - '**GitHub Packages:** `server-id: github` at `https://maven.pkg.github.com/casehubio/*`'
+  - '**Use `mvn` not `./mvnw`** — wrapper not configured.'
+repo_sections:
+- title: Shared Pattern Library
+  content: 'Agency is the shared Java pattern library for agentic orchestration across the platform.
+
+    It owns routing strategies, conversation patterns, oversight, and social cognition.
+
+    Apps consume `agency-core` (types only, no CDI) unless they need full CDI producers from `agency`.
+
+
+    ---'
+critical_gotchas:
+- '**`agency-core` vs `agency`.** `agency-core` has types and logic only, no CDI producers. Apps that don''t inject cognitive
+  orchestrators should use `agency-core`. Using `agency` pulls in `AgencyBeans` which may conflict with app-level producers.'
+- '**`@DefaultBean` on `AgentRoutingStrategy`.** `AgencyBeans` produces a default routing strategy. Apps with custom routing
+  (AML, life) must exclude `AgencyBeans` or the specific producer to avoid ambiguity.'
+repo_key: agency
+project_type: java
