@@ -77,6 +77,14 @@ check for an active issue. If none, run issue-workflow Phase 1 first.
 | Agentic patterns & routing | `docs/guides/consumer-guide.md` | §Root types |
 | Protocol playbooks | `docs/guides/consumer-guide.md` | §Protocol Playbooks |
 | Configuration | `docs/guides/consumer-guide.md` | §Configuration |
+| Canonical pattern model | `docs/guides/contributor-guide.md` | §Canonical Pattern Model Architecture |
+| Conversation projection & fold | `docs/guides/contributor-guide.md` | §Conversation Projection and Fold Architecture |
+| Cognition integration | `docs/guides/contributor-guide.md` | §Cognition Integration |
+| Summarisation pipeline | `docs/guides/contributor-guide.md` | §Summarisation Pipeline Internals |
+| Communication dispatch | `docs/guides/consumer-guide.md` | §Communication dispatch |
+| Social cognition | `docs/guides/consumer-guide.md` | §Social cognition |
+| Boundary rules | `docs/guides/consumer-guide.md` | §Boundary Rules |
+| Integration patterns | `docs/guides/consumer-guide.md` | §Key Integration Patterns |
 
 ---
 
@@ -86,8 +94,6 @@ check for an active issue. If none, run issue-workflow Phase 1 first.
 mvn install -DskipTests -q              # install all modules
 mvn verify                               # full test suite
 ```
-
-**Versions:** Quarkus `3.39.3`, casehub `0.4-SNAPSHOT`. Bump together across all repos.
 
 **GitHub Packages:** `server-id: github` at `https://maven.pkg.github.com/casehubio/*`
 
@@ -103,7 +109,6 @@ Agency is the shared Java pattern library for agentic orchestration across the p
 It owns routing strategies, conversation patterns, oversight, and social cognition.
 Apps consume `agency-core` (types only, no CDI) unless they need full CDI producers from `agency`.
 
----
 
 ---
 

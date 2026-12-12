@@ -30,12 +30,35 @@ documentation_index:
 - topic: Configuration
   document: docs/guides/consumer-guide.md
   section: §Configuration
+- topic: Canonical pattern model
+  document: docs/guides/contributor-guide.md
+  section: §Canonical Pattern Model Architecture
+- topic: Conversation projection & fold
+  document: docs/guides/contributor-guide.md
+  section: §Conversation Projection and Fold Architecture
+- topic: Cognition integration
+  document: docs/guides/contributor-guide.md
+  section: §Cognition Integration
+- topic: Summarisation pipeline
+  document: docs/guides/contributor-guide.md
+  section: §Summarisation Pipeline Internals
+- topic: Communication dispatch
+  document: docs/guides/consumer-guide.md
+  section: §Communication dispatch
+- topic: Social cognition
+  document: docs/guides/consumer-guide.md
+  section: §Social cognition
+- topic: Boundary rules
+  document: docs/guides/consumer-guide.md
+  section: §Boundary Rules
+- topic: Integration patterns
+  document: docs/guides/consumer-guide.md
+  section: §Key Integration Patterns
 build:
   commands:
   - 'mvn install -DskipTests -q              # install all modules'
   - 'mvn verify                               # full test suite'
   notes:
-  - '**Versions:** Quarkus `3.39.3`, casehub `0.4-SNAPSHOT`. Bump together across all repos.'
   - '**GitHub Packages:** `server-id: github` at `https://maven.pkg.github.com/casehubio/*`'
   - '**Use `mvn` not `./mvnw`** — wrapper not configured.'
 repo_sections:
@@ -46,8 +69,7 @@ repo_sections:
 
     Apps consume `agency-core` (types only, no CDI) unless they need full CDI producers from `agency`.
 
-
-    ---'
+    '
 critical_gotchas:
 - '**`agency-core` vs `agency`.** `agency-core` has types and logic only, no CDI producers. Apps that don''t inject cognitive
   orchestrators should use `agency-core`. Using `agency` pulls in `AgencyBeans` which may conflict with app-level producers.'
