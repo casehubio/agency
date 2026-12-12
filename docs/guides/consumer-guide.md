@@ -924,6 +924,14 @@ Consumers that only use agency's pure types (records, sealed interfaces, plain c
 - Does NOT own policy configuration SPIs -- `TrustRoutingPolicyProvider` is in engine-api
 - Does NOT own oversight gate lifecycle or risk classification -- those are in engine-api and openclaw
 
+## Recent Additions
+
+**PatternProjectionProvider SPI** (engine#1436) — implemented in `engine-adapter-core`. Provides pattern-aware view projections for case plan items without cross-level dependency from engine to agency. The SPI lives in engine-api; the agency implementation in engine-adapter-core.
+
+**IntentNormaliser integration** (agency#610, in-progress) — namespace bindings and TurnExecutor hook for platform's IntentNormaliser. Will enable natural language command interpretation within agentic orchestration patterns.
+
+**DriveConfigSpec** — YAML-configurable drive parameters (`smoothingAlpha`) for social cognition drive modulation.
+
 ## Dependencies
 
 **Compile:** `casehub-qhorus-api`, `casehub-work-api`, `casehub-engine-api`, `casehub-eidos-api`, `casehub-worker-api`, `org.jspecify:jspecify`
