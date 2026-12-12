@@ -195,11 +195,12 @@ class RepositoryHygieneTest {
     }
 
     @Test
-    void claudeMdNamesEveryModule() throws IOException {
-        String claudeMd = Files.readString(root.resolve("CLAUDE.md"));
-        assertThat(modules.stream().filter(module -> !claudeMd.contains("`" + module + "`")
-                        && !claudeMd.contains("`" + module + "/")))
-                .as("modules in the root pom that CLAUDE.md never mentions")
+    void readmeNamesEveryModule() throws IOException {
+        // CLAUDE.md is generated from claude-md.yaml and kept short; README.md carries the module map.
+        String readme = Files.readString(root.resolve("README.md"));
+        assertThat(modules.stream().filter(module -> !readme.contains("`" + module + "`")
+                        && !readme.contains("`" + module + "/")))
+                .as("modules in the root pom that README.md never mentions")
                 .isEmpty();
     }
 
