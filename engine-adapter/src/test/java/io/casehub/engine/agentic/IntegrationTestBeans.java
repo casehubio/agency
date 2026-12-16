@@ -24,7 +24,7 @@ import io.casehub.engine.common.spi.CrossTenantEventLogRepository;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.common.spi.GoalDecomposer;
 import io.casehub.engine.common.spi.PlanAdaptationEvaluator;
-import io.casehub.engine.common.spi.PlanItemStore;
+import io.casehub.engine.common.spi.PlanModelStore;
 import io.casehub.engine.common.spi.scheduler.WorkerExecutionRoutingStrategy;
 import io.casehub.engine.runtime.routing.NoOpWorkloadDataProvider;
 import io.casehub.engine.runtime.worker.DefaultErrorClassifier;
@@ -36,7 +36,7 @@ import io.casehub.engine.runtime.worker.NoOpCaseChannelProvider;
 import io.casehub.engine.runtime.worker.NoOpDispatchBudget;
 import io.casehub.engine.runtime.worker.NoOpGoalDecomposer;
 import io.casehub.engine.runtime.worker.NoOpPlanAdaptationEvaluator;
-import io.casehub.engine.runtime.worker.NoOpPlanItemStore;
+import io.casehub.engine.runtime.worker.NoOpPlanModelStore;
 import io.casehub.engine.runtime.worker.NoOpVocabularyRegistry;
 import io.casehub.api.spi.ProvisionResult;
 import io.casehub.engine.runtime.worker.NoOpWorkerStatusListener;
@@ -92,8 +92,8 @@ public class IntegrationTestBeans {
 
   @Produces
   @Singleton
-  PlanItemStore planItemStore() {
-    return new NoOpPlanItemStore();
+  PlanModelStore planItemStore() {
+    return new NoOpPlanModelStore();
   }
 
   @Produces
