@@ -36,7 +36,6 @@
         <dependency>
             <groupId>io.casehub</groupId>
             <artifactId>casehub-coordination-api</artifactId>
-            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>io.casehub</groupId>
