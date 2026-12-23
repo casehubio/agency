@@ -67,3 +67,4 @@
 | [2026-12-09-mdp01-the-turn-that-blocked-the-socket.md](2026-12-09-mdp01-the-turn-that-blocked-the-socket.md) | 2026-12-09 | Per-turn state objects, ordered segment delivery, and cooperative cancellation fix 17 of 21 audit findings in the avatar speech pipeline |
 | [2026-12-09-MP01-the-supplier-that-talked-to-nobody.md](2026-12-09-MP01-the-supplier-that-talked-to-nobody.md) | 2026-12-09 | Three stacked bugs made cognition's speaker identity supplier always return anonymous |
 | [2026-12-13-mdp01-teaching-the-matcher-to-hear.md](2026-12-13-mdp01-teaching-the-matcher-to-hear.md) | 2026-12-13 | Embedding-based SimilarityFunction and LLM variation generator for the intent normaliser |
+| [2026-12-23-mdp01-the-layer-that-wasnt-earning-its-keep.md](2026-12-23-mdp01-the-layer-that-wasnt-earning-its-keep.md) | 2026-12-23 | Migrating agency from AgentProvider to ChatModel — the callers, the test tail, and the streaming tradeoff |
