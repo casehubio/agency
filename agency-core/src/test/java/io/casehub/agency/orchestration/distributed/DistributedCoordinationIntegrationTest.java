@@ -6,12 +6,15 @@ import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Test;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.Map;
@@ -23,13 +26,13 @@ class DistributedCoordinationIntegrationTest {
 
     @Test
     void builderCreatesWorkingTopologyEndToEnd() {
-        var agentProvider = returning("""
+        var chatModel = returning("""
             {"signals": [{"name": "need-capacity:analysis", "strength": 0.7}],
              "synthesis": "Initial observation", "reasoning": "Starting work"}
             """);
 
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(agentProvider)
+                .chatModel(chatModel)
                 .agentRoles(Map.of(
                         "agent-1", AgentRole.of("analysis", StructuralRole.PEER),
                         "agent-2", AgentRole.of("research", StructuralRole.PEER)))
@@ -47,7 +50,7 @@ class DistributedCoordinationIntegrationTest {
                 "a1", AgentRole.of("role-a", StructuralRole.PEER),
                 "a2", AgentRole.of("role-b", StructuralRole.PEER));
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(returning("{}"))
+                .chatModel(returning("{}"))
                 .agentRoles(roles)
                 .buildTopology();
 
@@ -101,31 +104,16 @@ class DistributedCoordinationIntegrationTest {
         assertThat(wb.signals()).isEmpty();
     }
 
-    private static AgentProvider returning(String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    private static ChatModel returning(String response) {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenReturn(
+                ChatResponse.builder().aiMessage(new AiMessage(response)).build());
+        return model;
     }
 
-    private static AgentProvider failing() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().failure(new RuntimeException("LLM unavailable"));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    private static ChatModel failing() {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("LLM unavailable"));
+        return model;
     }
 }

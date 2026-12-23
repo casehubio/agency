@@ -1,7 +1,7 @@
 package io.casehub.agency.orchestration.swarm;
 
 import io.casehub.agency.core.RoutingCandidate;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,7 +15,7 @@ class SwarmCoordinatorBuilderTest {
     @Test
     void buildTopology_without_candidateSupplier_throws() {
         var builder = new SwarmCoordinatorBuilder()
-                               .agentProvider(mock(AgentProvider.class));
+                               .chatModel(mock(ChatModel.class));
         org.assertj.core.api.Assertions.assertThatNullPointerException()
                 .isThrownBy(builder::buildTopology)
                 .withMessageContaining("candidateSupplier");
@@ -24,7 +24,7 @@ class SwarmCoordinatorBuilderTest {
     @Test
     void buildTopology_does_not_inject_budgetPool_on_strategies() {
         var topology = new SwarmCoordinatorBuilder()
-                               .agentProvider(mock(AgentProvider.class))
+                               .chatModel(mock(ChatModel.class))
                                .candidateSupplier(List::of)
                                .buildTopology();
 
@@ -42,7 +42,7 @@ class SwarmCoordinatorBuilderTest {
         Supplier<List<RoutingCandidate>> supplier = () -> List.of(candidate);
 
         var topology = new SwarmCoordinatorBuilder()
-                               .agentProvider(mock(AgentProvider.class))
+                               .chatModel(mock(ChatModel.class))
                                .candidateSupplier(supplier)
                                .buildTopology();
 
@@ -53,7 +53,7 @@ class SwarmCoordinatorBuilderTest {
     void loopEventSink_propagated_to_topology() {
         var captured = new java.util.ArrayList<io.casehub.agency.orchestration.loop.DecisionLoopEvent>();
         var topology = new SwarmCoordinatorBuilder()
-                               .agentProvider(mock(AgentProvider.class))
+                               .chatModel(mock(ChatModel.class))
                                .candidateSupplier(List::of)
                                .loopEventSink(captured::add)
                                .buildTopology();
@@ -62,7 +62,7 @@ class SwarmCoordinatorBuilderTest {
                 java.util.UUID.randomUUID(),
                 new io.casehub.api.model.coordination.TopologyDescriptor(
                         io.casehub.api.model.coordination.TopologyType.CENTRALISED, java.util.Map.of()),
-                mock(AgentProvider.class),
+                mock(ChatModel.class),
                 new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
                         name -> c -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
                 io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),

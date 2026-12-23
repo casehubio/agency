@@ -25,17 +25,11 @@ class CentralisedTopologyCascadeTest {
 
     @BeforeEach
     void setUp() {
-        io.casehub.platform.agent.AgentProvider agentProvider = new io.casehub.platform.agent.AgentProvider() {
-            @Override
-            public io.smallrye.mutiny.Multi<io.casehub.platform.agent.AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {return io.smallrye.mutiny.Multi.createFrom().empty();}
-
-            @Override
-            public io.casehub.platform.agent.AgentSession openSession(io.casehub.platform.agent.AgentSessionInit init)                        {throw new UnsupportedOperationException("no-op");}
-        };
+        dev.langchain4j.model.chat.ChatModel chatModel = org.mockito.Mockito.mock(dev.langchain4j.model.chat.ChatModel.class);
         var swarmContext      = new SwarmContext();
         var experienceSection = new io.casehub.agency.orchestration.swarm.SwarmExperienceSection(io.casehub.agency.orchestration.swarm.ExperienceReplayConfig.defaults());
-        var routingStrategy   = new io.casehub.agency.orchestration.swarm.SwarmRoutingStrategy(agentProvider, experienceSection, 12);
-        var aggregation       = new io.casehub.agency.orchestration.swarm.CollectiveReasoningAggregation(agentProvider, null);
+        var routingStrategy   = new io.casehub.agency.orchestration.swarm.SwarmRoutingStrategy(chatModel, experienceSection, 12);
+        var aggregation       = new io.casehub.agency.orchestration.swarm.CollectiveReasoningAggregation(chatModel, null);
         io.casehub.api.spi.stigmergy.SwarmProvisioningAdvisor advisor = ctx ->
                                                                                 new io.casehub.api.spi.stigmergy.SwarmProvisioningAdvisor.ProvisioningAdvice(false, null, null, "no-op");
 
@@ -54,7 +48,7 @@ class CentralisedTopologyCascadeTest {
         topologyContext = new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
-                agentProvider,
+                chatModel,
                 new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
                 AutonomyBudgetPolicy.defaults(),
                 degradationPolicy);

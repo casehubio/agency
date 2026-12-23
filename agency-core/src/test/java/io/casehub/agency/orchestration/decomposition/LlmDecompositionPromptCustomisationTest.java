@@ -6,9 +6,10 @@ import io.casehub.agency.optimisation.prompt.SystemPromptCustomiser;
 import io.casehub.agency.optimisation.prompt.VariantSelector;
 import io.casehub.agency.optimisation.prompt.runtime.InMemoryPromptVariantStore;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,11 +28,11 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class LlmDecompositionPromptCustomisationTest {
 
-    @Mock AgentProvider agentProvider;
+    @Mock ChatModel agentProvider;
 
     private void mockLlmResponse(String response) {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(response)));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(response)).build());
     }
 
     @Test
@@ -52,9 +53,9 @@ class LlmDecompositionPromptCustomisationTest {
             decomposition.decompose(goal, ctx);
         } catch (Exception ignored) {}
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().systemPrompt())
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text()).findFirst().orElse(""))
                 .contains("Prefer granular task decomposition.");
     }
 
@@ -83,9 +84,9 @@ class LlmDecompositionPromptCustomisationTest {
             decomposition.decompose(goal, ctx);
         } catch (Exception ignored) {}
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().userPrompt())
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText()).findFirst().orElse(""))
                 .contains("Goal: triage patient")
                 .contains("SUCCESS");
     }
@@ -103,8 +104,8 @@ class LlmDecompositionPromptCustomisationTest {
             decomposition.decompose(goal, ctx);
         } catch (Exception ignored) {}
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().systemPrompt()).doesNotContain("examples");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text()).findFirst().orElse("")).doesNotContain("examples");
     }
 }

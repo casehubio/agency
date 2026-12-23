@@ -14,10 +14,10 @@ import io.casehub.eidos.api.AgentDescriptor;
 import io.casehub.eidos.api.MatchDegree;
 import io.casehub.ledger.api.spi.TrustScoreSource;
 import io.casehub.ledger.routing.TrustCandidateClassifier;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class LlmAgentRoutingStrategyTest {
 
-    @Mock AgentProvider agentProvider;
+    @Mock ChatModel chatModel;
     @Mock TrustCandidateClassifier classifier;
     @Mock TrustScoreSource scoreSource;
     @Mock TrustRoutingPolicyProvider policyProvider;
@@ -67,8 +67,8 @@ class LlmAgentRoutingStrategyTest {
     }
 
     private void agentReturns(String text) {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
     }
 
 
@@ -76,7 +76,7 @@ class LlmAgentRoutingStrategyTest {
     @Test
     void idIsLlm() {
         var strategy = new LlmAgentRoutingStrategy(
-                agentProvider, null, null, null,
+                chatModel, null, null, null,
                 new RoutingPromptAssembler(List.of()), null);
         assertThat(strategy.id()).isEqualTo("llm");
     }
@@ -88,7 +88,7 @@ class LlmAgentRoutingStrategyTest {
         @BeforeEach
         void setUp() {
             strategy = new LlmAgentRoutingStrategy(
-                    agentProvider, null, null, null,
+                    chatModel, null, null, null,
                     new RoutingPromptAssembler(List.of()), null);
         }
 
@@ -125,8 +125,8 @@ class LlmAgentRoutingStrategyTest {
 
         @Test
         void providerFailureReturnsUnresolvable() {
-            when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM down")));
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenThrow(new RuntimeException("LLM down"));
             var result = strategy.select(context("analysis"),
                     List.of(candidate("agent-a")));
             assertThat(result).isInstanceOf(RoutingResult.Unresolvable.class);
@@ -152,8 +152,8 @@ class LlmAgentRoutingStrategyTest {
 
         @Test
         void emptyTextDeltaStreamReturnsUnresolvable() {
-            when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().empty());
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("")).build());
             var result = strategy.select(context("analysis"),
                     List.of(candidate("agent-a")));
             assertThat(result).isInstanceOf(RoutingResult.Unresolvable.class);
@@ -170,7 +170,7 @@ class LlmAgentRoutingStrategyTest {
             policy = new TrustRoutingPolicy(0.7, 5, 0.1, 0.5, Map.of(), false, null, Set.of(), 0.0);
             lenient().when(policyProvider.forCapability(anyString())).thenReturn(policy);
             strategy = new LlmAgentRoutingStrategy(
-                    agentProvider, classifier,
+                    chatModel, classifier,
                     scoreSource, policyProvider,
                     new RoutingPromptAssembler(List.of()), null);
         }
@@ -306,8 +306,8 @@ class LlmAgentRoutingStrategyTest {
                             OptionalDouble.of(0.9), 1.0));
             when(classifier.classify(any(), eq("analysis"), eq(policy), eq(scoreSource)))
                     .thenReturn(classified);
-            when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM down")));
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenThrow(new RuntimeException("LLM down"));
             when(classifier.decide(any(), any(), eq("analysis")))
                     .thenReturn(RoutingResult.assigned("qual-agent", "classifier fallback"));
 
@@ -359,18 +359,21 @@ class LlmAgentRoutingStrategyTest {
             agentReturns("{\"agent\": \"agent-a\", \"reason\": \"best\"}");
 
             var strategy = new LlmAgentRoutingStrategy(
-                    agentProvider, null,
+                    chatModel, null,
                     null, null, assembler, null);
 
             var result = strategy.select(context("analysis"),
                     List.of(candidate("agent-a")));
 
             assertThat(result).isInstanceOf(RoutingResult.Selected.class);
-            // Verify the prompt passed to agentProvider includes the enrichment
-            var configCaptor = org.mockito.ArgumentCaptor.forClass(AgentSessionConfig.class);
-            verify(agentProvider).invoke(configCaptor.capture());
-            assertThat(configCaptor.getValue().userPrompt())
-                    .contains("Historical context: 3 cases");
+            // Verify the prompt passed to chatModel includes the enrichment
+            var captor = org.mockito.ArgumentCaptor.forClass(ChatRequest.class);
+            verify(chatModel).chat(captor.capture());
+            var userText = captor.getValue().messages().stream()
+                    .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                    .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                    .findFirst().orElse("");
+            assertThat(userText).contains("Historical context: 3 cases");
         }
 
         @Test
@@ -380,17 +383,20 @@ class LlmAgentRoutingStrategyTest {
             agentReturns("{\"agent\": \"agent-a\", \"reason\": \"best\"}");
 
             var strategy = new LlmAgentRoutingStrategy(
-                    agentProvider, null,
+                    chatModel, null,
                     null, null, assembler, null);
 
             var result = strategy.select(context("analysis"),
                     List.of(candidate("agent-a")));
 
             assertThat(result).isInstanceOf(RoutingResult.Selected.class);
-            var configCaptor = org.mockito.ArgumentCaptor.forClass(AgentSessionConfig.class);
-            verify(agentProvider).invoke(configCaptor.capture());
-            assertThat(configCaptor.getValue().userPrompt())
-                    .doesNotContain("Historical context");
+            var captor = org.mockito.ArgumentCaptor.forClass(ChatRequest.class);
+            verify(chatModel).chat(captor.capture());
+            var userText = captor.getValue().messages().stream()
+                    .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                    .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                    .findFirst().orElse("");
+            assertThat(userText).doesNotContain("Historical context");
         }
     }
 }

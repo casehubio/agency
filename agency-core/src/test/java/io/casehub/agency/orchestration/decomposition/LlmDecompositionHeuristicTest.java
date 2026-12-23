@@ -4,9 +4,10 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.engine.plan.DecompositionMethod;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -34,17 +35,17 @@ class LlmDecompositionHeuristicTest {
         return new AgenticDecompositionContext<>(state, List.of(), 0);
     }
 
-    private static AgentProvider providerReturning(String text) {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+    private static ChatModel providerReturning(String text) {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
         return provider;
     }
 
-    private static AgentProvider failingProvider() {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
+    private static ChatModel failingProvider() {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
         return provider;
     }
 
@@ -102,12 +103,16 @@ class LlmDecompositionHeuristicTest {
     @Test
     void stateRendererIntegration() {
         var promptCapture = new AtomicReference<String>();
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
-            var config = invocation.getArgument(0, AgentSessionConfig.class);
-            promptCapture.set(config.userPrompt());
-            return Multi.createFrom().item(new AgentEvent.TextDelta(
-                    "[{\"method\": 1, \"score\": 0.5}]"));
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
+            var request = invocation.getArgument(0, ChatRequest.class);
+            var userText = request.messages().stream()
+                    .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                    .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                    .findFirst().orElse("");
+            promptCapture.set(userText);
+            return ChatResponse.builder().aiMessage(new AiMessage(
+                    "[{\"method\": 1, \"score\": 0.5}]")).build();
         });
 
         var method = new DecompositionMethod<String>(s -> true, new SequenceStrategy<>(List.of(leaf("a"))), null);

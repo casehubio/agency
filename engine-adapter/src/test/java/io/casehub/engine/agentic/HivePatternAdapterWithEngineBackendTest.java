@@ -14,13 +14,11 @@ import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
-import io.smallrye.mutiny.Multi;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 /**
  * This module registers {@link EngineHostedBackend} as a ServiceLoader provider, and that backend
  * refuses programmatic execution. Library code that runs a pattern itself must therefore choose its
@@ -36,25 +38,14 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class HivePatternAdapterWithEngineBackendTest {
 
-  private static AgentProvider replying(String text) {
-    return new AgentProvider() {
-      @Override
-      public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-        return Multi.createFrom()
-            .items(
-                new AgentEvent.TextDelta(text),
-                new AgentEvent.InvocationComplete(
-                    10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-      }
-
-      @Override
-      public AgentSession openSession(AgentSessionInit init) {
-        throw new UnsupportedOperationException("test stub");
-      }
-    };
+  private static ChatModel replying(String text) {
+    ChatModel model = mock(ChatModel.class);
+    when(model.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(text)).build());
+    return model;
   }
 
-  private static TopologyContext context(AgentProvider provider) {
+  private static TopologyContext context(ChatModel chatModel) {
     var roles = new LinkedHashMap<String, AgentRole>();
     roles.put("coordinator", AgentRole.COORDINATOR);
     roles.put("worker-1", AgentRole.of("worker-1", StructuralRole.CONTRACTOR));
@@ -62,7 +53,7 @@ class HivePatternAdapterWithEngineBackendTest {
     return new TopologyContext(
         UUID.randomUUID(),
         new TopologyDescriptor(TopologyType.CENTRALISED, roles),
-        provider,
+        chatModel,
         new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
         AutonomyBudgetPolicy.defaults(),
         DegradationPolicy.defaults());
@@ -72,13 +63,13 @@ class HivePatternAdapterWithEngineBackendTest {
   @EnumSource(OrchestrationPatternType.class)
   void reviewPatternRunsWithEngineBackendOnClasspath(OrchestrationPatternType pattern)
       throws Exception {
-    var provider = replying("APPROVE");
-    var adapter = new HivePatternAdapter(provider);
+    var model = replying("APPROVE");
+    var adapter = new HivePatternAdapter(model);
     var outcome = new DecisionOutcome.WriteBack(List.of(), List.of(), List.of());
 
     var feedback =
         adapter
-            .execute(pattern, "worker-1", outcome, context(provider))
+            .execute(pattern, "worker-1", outcome, context(model))
             .toCompletableFuture()
             .get(10, TimeUnit.SECONDS);
 

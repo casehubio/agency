@@ -2,8 +2,10 @@ package io.casehub.agency.stigmergy.llm;
 
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.perception.observation.ObservationResult;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -24,12 +26,12 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_producesObservationSummariser() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var json = """
             {"observations":[{"patternId":"p1","confidence":0.9,"evidence":[],"derivedFrom":[],"details":{},"reasoning":"r"}]}
             """;
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().item(new AgentEvent.TextDelta(json)));
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(json)).build());
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(
@@ -52,7 +54,7 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_acceptsModel() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var builder = InterpretationBuilder.<String>builder(agentProvider)
             .model("claude-sonnet-4-20250514");
         assertThat(builder).isNotNull();
@@ -60,7 +62,7 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_acceptsWatchedKeys() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var builder = InterpretationBuilder.<String>builder(agentProvider)
             .watchedKeys(Set.of("risk.*", "transaction.*"));
         assertThat(builder).isNotNull();
@@ -68,7 +70,7 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_requiresSystemPrompt() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(ObservationResult.empty(0));
 
@@ -83,7 +85,7 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_requiresPromptRenderer() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         assertThatThrownBy(() ->
             InterpretationBuilder.<String>builder(agentProvider)
                 .systemPrompt("prompt")
@@ -95,7 +97,7 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_requiresLlmExecutor() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(ObservationResult.empty(0));
 
@@ -110,12 +112,12 @@ class InterpretationBuilderTest {
 
     @Test
     void builder_defaultsInvocationPolicy() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var json = """
             {"observations":[{"patternId":"p1","confidence":0.9,"evidence":[],"derivedFrom":[],"details":{},"reasoning":"r"}]}
             """;
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().item(new AgentEvent.TextDelta(json)));
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(json)).build());
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(
@@ -135,7 +137,7 @@ class InterpretationBuilderTest {
 
     @Test
     void model_and_watchedKeys_are_accessible() {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         ObservationRenderer<String> renderer = (events, obsCtx) ->
                                                        CompletableFuture.completedFuture(ObservationResult.empty(0));
 

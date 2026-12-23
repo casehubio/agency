@@ -4,8 +4,10 @@ import io.casehub.agency.communication.channel.summary.ChannelSummariser;
 import io.casehub.agency.communication.channel.summary.HeuristicMessageSummariser;
 import io.casehub.agency.summarisation.*;
 import io.casehub.agency.perception.llm.LlmContentSummariser;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.casehub.qhorus.api.message.Message;
 import io.casehub.qhorus.api.spi.SummaryResult;
 import io.casehub.qhorus.api.message.MessageType;
@@ -37,7 +39,7 @@ class TieredChannelSummaryExampleTest {
     // -- Tier 2: heuristic for 4–15 messages --------------------------------
     // -- Tier 3: LLM for 16+ messages ----------------------------------------
 
-    private final AgentProvider agentProvider = mock(AgentProvider.class);
+    private final ChatModel agentProvider = mock(ChatModel.class);
 
     private ContentSummariser<Message, SummaryResult> buildTieredSummariser() {
         ContentSummariser<Message, SummaryResult> verbatim = (items, prev) -> {
@@ -88,10 +90,10 @@ class TieredChannelSummaryExampleTest {
 
     @Test
     void largeBatch_llmSynthesis() {
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(
-                        new AgentEvent.TextDelta("The team discussed Redis vs Memcached, " +
-                                "converging on Redis for its persistence guarantees.")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(
+                        new AiMessage("The team discussed Redis vs Memcached, " +
+                                "converging on Redis for its persistence guarantees.")).build());
 
         var tiered = buildTieredSummariser();
         var msgs = generateMessages(20);

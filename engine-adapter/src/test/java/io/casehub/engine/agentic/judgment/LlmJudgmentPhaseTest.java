@@ -7,10 +7,10 @@ import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.api.spi.judgment.VerificationContext;
 import io.casehub.api.spi.judgment.VerificationResult;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,11 +24,11 @@ import static org.mockito.Mockito.when;
 
 class LlmJudgmentPhaseTest {
 
-  private AgentProvider provider;
+  private ChatModel chatModel;
 
   @BeforeEach
   void setUp() {
-    provider = mock(AgentProvider.class);
+    chatModel = mock(ChatModel.class);
   }
 
   @Test
@@ -38,7 +38,7 @@ class LlmJudgmentPhaseTest {
         "Review the output",
         new CallerConfig.Llm(null, "test-model", null),
         null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -54,7 +54,7 @@ class LlmJudgmentPhaseTest {
         "Review the output",
         new CallerConfig.Llm(null, "test-model", null),
         null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -72,7 +72,7 @@ class LlmJudgmentPhaseTest {
         "Review the output",
         new CallerConfig.Llm(null, "test-model", null),
         null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 1,
@@ -80,9 +80,13 @@ class LlmJudgmentPhaseTest {
     var decision = phase.evaluate(ctx);
 
     assertThat(decision).isInstanceOf(JudgmentDecision.Approved.class);
-    var captured = org.mockito.ArgumentCaptor.forClass(AgentSessionConfig.class);
-    verify(provider).invoke(captured.capture());
-    assertThat(captured.getValue().userPrompt()).contains("needs more detail");
+    var captured = org.mockito.ArgumentCaptor.forClass(ChatRequest.class);
+    verify(chatModel).chat(captured.capture());
+    var userMessages = captured.getValue().messages().stream()
+            .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+            .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+            .toList();
+    assertThat(userMessages).anyMatch(msg -> msg.contains("needs more detail"));
   }
 
   @Test
@@ -96,7 +100,7 @@ class LlmJudgmentPhaseTest {
         "Review",
         new CallerConfig.Llm(null, "test-model", null),
         "schema-validation", List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, verifier);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, verifier);
 
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -108,12 +112,12 @@ class LlmJudgmentPhaseTest {
 
   @Test
   void chatModelFailure_returnsEscalated() {
-    when(provider.invoke(any())).thenReturn(Multi.createFrom().failure(new RuntimeException("API error")));
+    when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("API error"));
     var config = new PatternJudgmentConfig(
         "Review",
         new CallerConfig.Llm(null, "test-model", null),
         null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -123,15 +127,13 @@ class LlmJudgmentPhaseTest {
   }
 
   @Test
-  void errorCompletion_returnsEscalated() {
-    var completion = new AgentEvent.InvocationComplete(
-        0, 0, 0, 0, 0, null, 0, 0, null, 0, true, null, null);
-    when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
-        new AgentEvent.TextDelta("APPROVE"), completion));
+  void emptyResponse_returnsRejected() {
+    when(chatModel.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage("")).build());
     var config = new PatternJudgmentConfig(
         "Review", new CallerConfig.Llm(null, "test-model", null),
         null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
     var ctx = new JudgmentContext<>(
         (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
 
@@ -145,7 +147,7 @@ class LlmJudgmentPhaseTest {
                 "Review the output",
                 new CallerConfig.Llm(null, "test-model", null),
                 null, List.of(), null, false);
-        var phase = new LlmJudgmentPhase<>(provider, config, null);
+        var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
         var ctx = new JudgmentContext<>(
                 (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -163,7 +165,7 @@ class LlmJudgmentPhaseTest {
             "Review",
             new CallerConfig.Llm(null, "test-model", null),
             null, List.of(), null, false);
-    var phase = new LlmJudgmentPhase<>(provider, config, null);
+    var phase = new LlmJudgmentPhase<>(chatModel, config, null);
 
     var ctx = new JudgmentContext<>(
             (Object) "state", List.of(), new AggregationResult.Resolved("result"), 0, null);
@@ -177,9 +179,7 @@ class LlmJudgmentPhaseTest {
 
 
   private void mockLlmResponse(String text) {
-    int midpoint = text.length() / 2;
-    when(provider.invoke(any())).thenReturn(Multi.createFrom().items(
-        new AgentEvent.TextDelta(text.substring(0, midpoint)),
-        new AgentEvent.TextDelta(text.substring(midpoint))));
+    when(chatModel.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(text)).build());
   }
 }

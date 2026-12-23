@@ -7,11 +7,13 @@ import io.casehub.agency.orchestration.routing.RoutingContext;
 import io.casehub.agency.orchestration.routing.RoutingDecision;
 import io.casehub.eidos.api.AgentCapability;
 import io.casehub.eidos.api.AgentDescriptor;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.casehub.worker.api.Worker;
-import io.smallrye.mutiny.Multi;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +34,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class LlmSelectedRoutingTest {
 
-    @Mock AgentProvider agentProvider;
+    @Mock ChatModel chatModel;
 
     private RoutingCandidate candidate(String name, String briefing) {
         var descriptor = AgentDescriptor.builder()
@@ -49,8 +51,8 @@ class LlmSelectedRoutingTest {
     }
 
     private void agentReturns(String text) {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
     }
 
     @Nested
@@ -61,7 +63,7 @@ class LlmSelectedRoutingTest {
             var implementor = candidate("implementor", "Writes code");
             agentReturns("{\"agent\": \"reviewer\", \"reason\": \"Code review task\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("Review this code", List.of(reviewer, implementor), "state");
             var decision = routing.route(ctx);
 
@@ -77,7 +79,7 @@ class LlmSelectedRoutingTest {
             var implementor = candidate("implementor", "Writes code");
             agentReturns("{\"agent\": \"implementor\", \"reason\": \"Implementation task\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("Implement feature X", List.of(reviewer, implementor), "state");
             var decision = routing.route(ctx);
 
@@ -94,7 +96,7 @@ class LlmSelectedRoutingTest {
             var reviewer = candidate("reviewer", "Reviews code");
             agentReturns("{\"agent\": \"unknown-agent\", \"reason\": \"Not sure\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             var decision = routing.route(ctx);
 
@@ -108,7 +110,7 @@ class LlmSelectedRoutingTest {
             var reviewer = candidate("reviewer", "Reviews code");
             agentReturns("{\"agent\": \"done\", \"reason\": \"Task complete\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             var decision = routing.route(ctx);
 
@@ -118,11 +120,11 @@ class LlmSelectedRoutingTest {
 
         @Test
         void returnsUnresolvableWhenAgentProviderThrows() {
-            when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenThrow(new RuntimeException("LLM unavailable"));
 
             var reviewer = candidate("reviewer", "Reviews code");
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             var decision = routing.route(ctx);
 
@@ -136,7 +138,7 @@ class LlmSelectedRoutingTest {
             agentReturns("this is not json at all");
 
             var reviewer = candidate("reviewer", "Reviews code");
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             var decision = routing.route(ctx);
 
@@ -153,7 +155,7 @@ class LlmSelectedRoutingTest {
             var withDescriptor = candidate("reviewer", "Reviews code");
             agentReturns("{\"agent\": \"reviewer\", \"reason\": \"Has capabilities\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(noDescriptor, withDescriptor), "state");
             var decision = routing.route(ctx);
 
@@ -168,7 +170,7 @@ class LlmSelectedRoutingTest {
             var noDescriptor = new RoutingCandidate(AgentRef.worker(worker), null);
             agentReturns("{\"agent\": \"plain-worker\", \"reason\": \"Only option\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(noDescriptor), "state");
             var decision = routing.route(ctx);
 
@@ -183,14 +185,17 @@ class LlmSelectedRoutingTest {
             var reviewer = candidate("reviewer", "Reviews code for bugs");
             agentReturns("{\"agent\": \"reviewer\", \"reason\": \"match\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("Review the authentication module",
                     List.of(reviewer), "state");
             routing.route(ctx);
 
-            var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-            verify(agentProvider).invoke(captor.capture());
-            assertThat(captor.getValue().userPrompt())
+            var captor = ArgumentCaptor.forClass(ChatRequest.class);
+            verify(chatModel).chat(captor.capture());
+            var userMsg = captor.getValue().messages().stream()
+                    .filter(m -> m instanceof UserMessage).map(m -> ((UserMessage) m).singleText())
+                    .findFirst().orElseThrow();
+            assertThat(userMsg)
                     .contains("Review the authentication module");
         }
 
@@ -199,13 +204,16 @@ class LlmSelectedRoutingTest {
             var reviewer = candidate("reviewer", "Reviews code for bugs and style issues");
             agentReturns("{\"agent\": \"reviewer\", \"reason\": \"match\"}");
 
-            var routing = new LlmSelectedRouting<String>(agentProvider);
+            var routing = new LlmSelectedRouting<String>(chatModel);
             var ctx = new RoutingContext<>("task", List.of(reviewer), "state");
             routing.route(ctx);
 
-            var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-            verify(agentProvider).invoke(captor.capture());
-            assertThat(captor.getValue().userPrompt())
+            var captor = ArgumentCaptor.forClass(ChatRequest.class);
+            verify(chatModel).chat(captor.capture());
+            var userMsg = captor.getValue().messages().stream()
+                    .filter(m -> m instanceof UserMessage).map(m -> ((UserMessage) m).singleText())
+                    .findFirst().orElseThrow();
+            assertThat(userMsg)
                     .contains("reviewer")
                     .contains("Reviews code for bugs and style issues");
         }
@@ -273,21 +281,23 @@ class LlmSelectedRoutingTest {
 
     // --- Helpers ---
 
-    private AgentProvider createCapturingProvider(AtomicReference<String> promptCapture) {
-        var mock = org.mockito.Mockito.mock(AgentProvider.class);
-        when(mock.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
-            var config = invocation.getArgument(0, AgentSessionConfig.class);
-            promptCapture.set(config.userPrompt());
-            return Multi.createFrom().item(
-                    new AgentEvent.TextDelta("{\"agent\": \"dummy\", \"reason\": \"test\"}"));
+    private ChatModel createCapturingProvider(AtomicReference<String> promptCapture) {
+        var mock = org.mockito.Mockito.mock(ChatModel.class);
+        when(mock.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
+            var request = invocation.getArgument(0, ChatRequest.class);
+            var userText = request.messages().stream()
+                    .filter(m -> m instanceof UserMessage).map(m -> ((UserMessage) m).singleText())
+                    .findFirst().orElse("");
+            promptCapture.set(userText);
+            return ChatResponse.builder().aiMessage(new AiMessage("{\"agent\": \"dummy\", \"reason\": \"test\"}")).build();
         });
         return mock;
     }
 
-    private AgentProvider createProviderReturning(String text) {
-        var mock = org.mockito.Mockito.mock(AgentProvider.class);
-        when(mock.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+    private ChatModel createProviderReturning(String text) {
+        var mock = org.mockito.Mockito.mock(ChatModel.class);
+        when(mock.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
         return mock;
     }
 }

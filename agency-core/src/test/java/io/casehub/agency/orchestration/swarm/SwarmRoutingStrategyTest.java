@@ -5,8 +5,10 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.orchestration.routing.RoutingContext;
 import io.casehub.agency.orchestration.routing.RoutingDecision;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,12 +26,12 @@ class SwarmRoutingStrategyTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private AgentProvider agentProvider;
+    private ChatModel chatModel;
     private SwarmExperienceSection experienceSection;
 
     @BeforeEach
     void setUp() {
-        agentProvider = mock(AgentProvider.class);
+        chatModel = mock(ChatModel.class);
         experienceSection = new SwarmExperienceSection(ExperienceReplayConfig.defaults());
     }
 
@@ -39,7 +41,7 @@ class SwarmRoutingStrategyTest {
                 {"agents": ["analyst", "responder"], "teams": {"analysis": ["analyst"]}, "strategy": "divide"}
                 """);
 
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12);
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12);
         var context = routingContext(List.of(
                 candidate("analyst"), candidate("responder")));
         var decision = strategy.route(context);
@@ -53,9 +55,9 @@ class SwarmRoutingStrategyTest {
 
     @Test
     void route_fallsBackWhenLlmFails() {
-        when(agentProvider.invoke(any())).thenThrow(new RuntimeException("LLM unavailable"));
+        when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("LLM unavailable"));
 
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12);
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12);
         var context = routingContext(List.of(candidate("analyst")));
         var decision = strategy.route(context);
 
@@ -70,7 +72,7 @@ class SwarmRoutingStrategyTest {
                 new io.casehub.platform.agent.budget.AutonomyBudgetPolicy(1, 500_000, 0.0, 1, 500_000), "test");
         pool.tryAcquire(io.casehub.platform.agent.budget.BudgetPriority.RESERVED);
 
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12);
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12);
         strategy.setBudgetPool(pool);
 
         var context  = routingContext(List.of(candidate("analyst"), candidate("responder")));
@@ -80,13 +82,13 @@ class SwarmRoutingStrategyTest {
         var assignment = (RoutingDecision.SwarmAssignment) decision;
         assertThat(assignment.strategy()).isEqualTo("heuristic-all");
         assertThat(assignment.agents()).hasSize(2);
-        org.mockito.Mockito.verifyNoInteractions(agentProvider);
+        org.mockito.Mockito.verifyNoInteractions(chatModel);
     }
 
 
     @Test
     void route_unresolvableWhenNoCandidates() {
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12);
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12);
         var context = routingContext(List.of());
         var decision = strategy.route(context);
 
@@ -103,7 +105,7 @@ class SwarmRoutingStrategyTest {
                 {"agents": ["agent-1", "agent-2"], "teams": {}, "strategy": "filtered"}
                 """);
 
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 5);
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 5);
         var context = routingContext(candidates);
         var decision = strategy.route(context);
 
@@ -116,46 +118,50 @@ class SwarmRoutingStrategyTest {
         when(customiser.customise(any(), eq(io.casehub.agency.orchestration.swarm.prompt.SwarmPromptSignatures.TEAM_FORMATION.id()), eq("control")))
                 .thenAnswer(inv -> inv.getArgument(0) + "\n## Optimised Instructions\nUse diversity.");
 
-        var strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12, customiser, List.<SwarmPromptSection>of());
+        var strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12, customiser, List.<SwarmPromptSection>of());
         strategy.setVariantSlot("control");
 
         mockLlmResponse("""
                         {"agents": ["analyst"], "teams": {"t1": ["analyst"]}, "strategy": "solo"}
                         """);
 
-        var configCaptor = org.mockito.ArgumentCaptor.forClass(io.casehub.platform.agent.AgentSessionConfig.class);
+        var captor = org.mockito.ArgumentCaptor.forClass(ChatRequest.class);
         var context      = routingContext(List.of(candidate("analyst")));
         strategy.route(context);
 
-        org.mockito.Mockito.verify(agentProvider).invoke(configCaptor.capture());
-        assertThat(configCaptor.getValue().systemPrompt()).contains("Optimised Instructions");
+        org.mockito.Mockito.verify(chatModel).chat(captor.capture());
+        var sysText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage)
+                .map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text())
+                .findFirst().orElse("");
+        assertThat(sysText).contains("Optimised Instructions");
     }
 
     @Test
     void route_includesAdditionalSections() {
         SwarmPromptSection section  = ctx -> "## Few-Shot Examples\n1. Previous team: [a, b]";
-        var                strategy = new SwarmRoutingStrategy(agentProvider, experienceSection, 12, null, List.of(section));
+        var                strategy = new SwarmRoutingStrategy(chatModel, experienceSection, 12, null, List.of(section));
 
         mockLlmResponse("""
                         {"agents": ["analyst"], "teams": {"t1": ["analyst"]}, "strategy": "solo"}
                         """);
 
-        var configCaptor = org.mockito.ArgumentCaptor.forClass(io.casehub.platform.agent.AgentSessionConfig.class);
+        var captor = org.mockito.ArgumentCaptor.forClass(ChatRequest.class);
         var context      = routingContext(List.of(candidate("analyst")));
         strategy.route(context);
 
-        org.mockito.Mockito.verify(agentProvider).invoke(configCaptor.capture());
-        assertThat(configCaptor.getValue().systemPrompt()).contains("Few-Shot Examples");
+        org.mockito.Mockito.verify(chatModel).chat(captor.capture());
+        var sysText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage)
+                .map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text())
+                .findFirst().orElse("");
+        assertThat(sysText).contains("Few-Shot Examples");
     }
 
 
     private void mockLlmResponse(String json) {
-        when(agentProvider.invoke(any())).thenAnswer(inv -> {
-            var events = new java.util.ArrayList<AgentEvent>();
-            events.add(new AgentEvent.TextDelta(json));
-            events.add(new AgentEvent.InvocationComplete(10, 20, 0, 0, 0, 0.01, 100L, 80L, "s1", 1, false, null, null));
-            return io.smallrye.mutiny.Multi.createFrom().iterable(events);
-        });
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(json)).build());
     }
 
     private RoutingCandidate candidate(String name) {

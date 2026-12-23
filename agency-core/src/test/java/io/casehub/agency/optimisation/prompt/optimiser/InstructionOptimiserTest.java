@@ -4,10 +4,10 @@ import io.casehub.agency.optimisation.prompt.OptimisationDataset;
 import io.casehub.agency.optimisation.prompt.OptimiserConfig;
 import io.casehub.agency.optimisation.prompt.PromptSignature;
 import io.casehub.agency.optimisation.prompt.VariantOutcome;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class InstructionOptimiserTest {
 
-    @Mock AgentProvider agentProvider;
+    @Mock ChatModel chatModel;
 
     private VariantOutcome outcome(String result) {
         return new VariantOutcome("v1", "sig", result, 0.8, null, Instant.now());
@@ -40,19 +40,19 @@ class InstructionOptimiserTest {
     }
 
     private void mockLlmResponse(String response) {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(response)));
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(response)).build());
     }
 
     @Test
     void idIsInstruction() {
-        assertThat(new InstructionOptimiser(agentProvider).id()).isEqualTo("instruction");
+        assertThat(new InstructionOptimiser(chatModel).id()).isEqualTo("instruction");
     }
 
     @Test
     void producesInstructionDeltaFromLlmResponse() {
         mockLlmResponse("When routing triage tasks, prefer agents with medical domain expertise.");
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         var outcomes = List.of(outcome("SUCCESS"), outcome("FAILURE"), outcome("SUCCESS"));
         var result = optimiser.optimise(signature(), null, dataset(outcomes),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
@@ -64,30 +64,38 @@ class InstructionOptimiserTest {
     @Test
     void sendsOutcomePatternsInPrompt() {
         mockLlmResponse("Refined instructions.");
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         var outcomes = List.of(outcome("SUCCESS"), outcome("FAILURE"));
         optimiser.optimise(signature(), null, dataset(outcomes),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().userPrompt()).contains("SUCCESS");
-        assertThat(captor.getValue().userPrompt()).contains("FAILURE");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatModel).chat(captor.capture());
+        var userText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                .findFirst().orElse("");
+        assertThat(userText).contains("SUCCESS");
+        assertThat(userText).contains("FAILURE");
     }
 
     @Test
     void includesBaseSystemPromptInMetaPrompt() {
         mockLlmResponse("delta");
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         optimiser.optimise(signature(), null, dataset(List.of(outcome("SUCCESS"))),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().userPrompt()).contains("You are a router.");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatModel).chat(captor.capture());
+        var userText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                .findFirst().orElse("");
+        assertThat(userText).contains("You are a router.");
     }
 
     @Test
     void returnsNullDeltaOnEmptyOutcomes() {
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         var result = optimiser.optimise(signature(), null, dataset(List.of()),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
         assertThat(result.instructionDelta()).isNull();
@@ -95,9 +103,9 @@ class InstructionOptimiserTest {
 
     @Test
     void returnsNullDeltaOnLlmFailure() {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
-        var optimiser = new InstructionOptimiser(agentProvider);
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
+        var optimiser = new InstructionOptimiser(chatModel);
         var result = optimiser.optimise(signature(), null, dataset(List.of(outcome("SUCCESS"))),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
         assertThat(result.instructionDelta()).isNull();
@@ -106,7 +114,7 @@ class InstructionOptimiserTest {
     @Test
     void treatsBlankResponseAsNullDelta() {
         mockLlmResponse("   ");
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         var result = optimiser.optimise(signature(), null, dataset(List.of(outcome("SUCCESS"))),
                 OptimiserConfig.defaults()).toCompletableFuture().join();
         assertThat(result.instructionDelta()).isNull();
@@ -114,15 +122,12 @@ class InstructionOptimiserTest {
 
     @Test
     void blankResponsePreservesParentDelta() {
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().items(
-                        new AgentEvent.TextDelta("   "),
-                        new AgentEvent.InvocationComplete(
-                                10, 5, 0, 0, 0, 0.001, 200L, 150L, "s1", 1, false, null, null)));
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("   ")).build());
         var parent = new io.casehub.agency.optimisation.prompt.PromptVariant(
                 "sig", "v-parent", List.of(), "Be concise and precise",
                 0.8, Instant.now(), null, 0);
-        var optimiser = new InstructionOptimiser(agentProvider);
+        var optimiser = new InstructionOptimiser(chatModel);
         var result = optimiser.optimise(signature(), parent, dataset(List.of(outcome("SUCCESS"))),
                                         OptimiserConfig.defaults()).toCompletableFuture().join();
         assertThat(result.instructionDelta()).isEqualTo("Be concise and precise");

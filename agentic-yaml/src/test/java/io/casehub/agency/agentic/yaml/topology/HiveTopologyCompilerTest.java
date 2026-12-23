@@ -5,7 +5,7 @@ import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.agency.agentic.yaml.spec.TopologySpec.RolePolicySpec;
 import io.casehub.eidos.org.api.PolicyKind;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 
 class HiveTopologyCompilerTest {
 
-    private final AgentProvider agentProvider = mock(AgentProvider.class);
+    private final ChatModel chatModel = mock(ChatModel.class);
     private final HiveTopologyCompiler compiler = new HiveTopologyCompiler();
 
     @Test
@@ -32,7 +32,7 @@ class HiveTopologyCompilerTest {
                         "planner", new RolePolicySpec(
                                 List.of("create-plan"), null, 1, 2, "team-roles")));
 
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         assertThat(result.topology()).isNotNull();
         assertThat(result.roleSpecs()).hasSize(2);
@@ -45,21 +45,21 @@ class HiveTopologyCompilerTest {
     @Test
     void compile_defaultOrchestration_isSupervisor() {
         var spec = new TopologySpec.Hive(null, List.of("coordinator"), null, null);
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
         assertThat(result.patternType()).isEqualTo(OrchestrationPatternType.SUPERVISOR);
     }
 
     @Test
     void compile_debateOrchestration() {
         var spec = new TopologySpec.Hive(null, List.of("coordinator"), "debate", null);
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
         assertThat(result.patternType()).isEqualTo(OrchestrationPatternType.DEBATE);
     }
 
     @Test
     void compile_votingOrchestration() {
         var spec = new TopologySpec.Hive(null, List.of("coordinator"), "voting", null);
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
         assertThat(result.patternType()).isEqualTo(OrchestrationPatternType.VOTING);
     }
 
@@ -67,7 +67,7 @@ class HiveTopologyCompilerTest {
     void compile_firstRoleIsInitiator_restAreContractors() {
         var spec = new TopologySpec.Hive(
                 null, List.of("lead", "worker-1", "worker-2"), "supervisor", null);
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         assertThat(result.agentRoles().get("lead").structuralRole())
                 .isEqualTo(StructuralRole.INITIATOR);
@@ -80,7 +80,7 @@ class HiveTopologyCompilerTest {
     @Test
     void compile_emptyRoles_throws() {
         var spec = new TopologySpec.Hive(null, List.of(), "supervisor", null);
-        assertThatThrownBy(() -> compiler.compile(spec, agentProvider))
+        assertThatThrownBy(() -> compiler.compile(spec, chatModel))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one role");
     }
@@ -88,7 +88,7 @@ class HiveTopologyCompilerTest {
     @Test
     void compile_nullRoles_throws() {
         var spec = new TopologySpec.Hive(null, null, "supervisor", null);
-        assertThatThrownBy(() -> compiler.compile(spec, agentProvider))
+        assertThatThrownBy(() -> compiler.compile(spec, chatModel))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one role");
     }
@@ -96,7 +96,7 @@ class HiveTopologyCompilerTest {
     @Test
     void compile_unknownOrchestration_throws() {
         var spec = new TopologySpec.Hive(null, List.of("coordinator"), "unknown", null);
-        assertThatThrownBy(() -> compiler.compile(spec, agentProvider))
+        assertThatThrownBy(() -> compiler.compile(spec, chatModel))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("unknown");
     }
@@ -104,7 +104,7 @@ class HiveTopologyCompilerTest {
     @Test
     void compile_nullPolicy_emptyRoleSpecs() {
         var spec = new TopologySpec.Hive(null, List.of("coordinator"), null, null);
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
         assertThat(result.roleSpecs()).isEmpty();
     }
 
@@ -115,7 +115,7 @@ class HiveTopologyCompilerTest {
                 "supervisor",
                 Map.of("doctor", new RolePolicySpec(
                         List.of("diagnose"), null, 1, 3, "medical")));
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         assertThat(result.roleSpecs()).hasSize(1);
         var roleSpec = result.roleSpecs().getFirst();
@@ -130,7 +130,7 @@ class HiveTopologyCompilerTest {
                 null, List.of("worker"),
                 "supervisor",
                 Map.of("worker", new RolePolicySpec(List.of("execute"), null)));
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         var roleSpec = result.roleSpecs().getFirst();
         assertThat(roleSpec.roleVocabulary()).isEqualTo("worker");

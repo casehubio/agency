@@ -4,11 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.agency.agentic.yaml.spec.TopologySpec;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,10 +12,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class DistributedTopologyCompilerTest {
 
-    private final AgentProvider agentProvider = noOp();
+    private final ChatModel chatModel = mock(ChatModel.class);
     private final DistributedTopologyCompiler compiler = new DistributedTopologyCompiler();
 
     @Test
@@ -30,7 +27,7 @@ class DistributedTopologyCompilerTest {
                        "researcher", new TopologySpec.Distributed.AgentSpec("research", List.of("web-search"), null)),
                 0.8, null);
 
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         assertThat(result.topology()).isNotNull();
         assertThat(result.agentRoles()).hasSize(2);
@@ -45,7 +42,7 @@ class DistributedTopologyCompilerTest {
                 Map.of("fast-agent", new TopologySpec.Distributed.AgentSpec("fast", null, "claude-haiku")),
                 null, null);
 
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
 
         assertThat(result.topology().modelOverrides()).containsEntry("fast-agent", "claude-haiku");
     }
@@ -57,14 +54,14 @@ class DistributedTopologyCompilerTest {
                 Map.of("a", new TopologySpec.Distributed.AgentSpec("r", null, null)),
                 0.6, null);
 
-        var result = compiler.compile(spec, agentProvider);
+        var result = compiler.compile(spec, chatModel);
         assertThat(result.topology().convergenceThreshold()).isEqualTo(0.6);
     }
 
     @Test
     void rejectsEmptyAgents() {
         var spec = new TopologySpec.Distributed(null, Map.of(), null, null);
-        assertThatThrownBy(() -> compiler.compile(spec, agentProvider))
+        assertThatThrownBy(() -> compiler.compile(spec, chatModel))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one agent");
     }
@@ -72,7 +69,7 @@ class DistributedTopologyCompilerTest {
     @Test
     void rejectsNullAgents() {
         var spec = new TopologySpec.Distributed(null, null, null, null);
-        assertThatThrownBy(() -> compiler.compile(spec, agentProvider))
+        assertThatThrownBy(() -> compiler.compile(spec, chatModel))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -100,16 +97,5 @@ class DistributedTopologyCompilerTest {
         assertThat(dist.agents().get("researcher").model()).isEqualTo("claude-haiku");
     }
 
-    private static AgentProvider noOp() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().empty();
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("no-op");
-            }
-        };
-    }
+
 }

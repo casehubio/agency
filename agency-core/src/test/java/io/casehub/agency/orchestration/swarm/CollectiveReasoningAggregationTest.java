@@ -4,8 +4,10 @@ import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.aggregation.AggregationContext;
 import io.casehub.agency.orchestration.aggregation.AggregationResult;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,11 +20,11 @@ import static org.mockito.Mockito.when;
 
 class CollectiveReasoningAggregationTest {
 
-    private AgentProvider agentProvider;
+    private ChatModel chatModel;
 
     @BeforeEach
     void setUp() {
-        agentProvider = mock(AgentProvider.class);
+        chatModel = mock(ChatModel.class);
     }
 
     @Test
@@ -33,7 +35,7 @@ class CollectiveReasoningAggregationTest {
                  "minorityViewpoints":["alternative view"]}
                 """);
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider);
+        var aggregation = new CollectiveReasoningAggregation(chatModel);
         var results = List.of(
                 agentResult("analyst", "Analysis: trend A detected"),
                 agentResult("responder", "Remediation: trend B observed"));
@@ -50,9 +52,9 @@ class CollectiveReasoningAggregationTest {
 
     @Test
     void aggregate_fallsBackOnLlmFailure() {
-        when(agentProvider.invoke(any())).thenThrow(new RuntimeException("LLM unavailable"));
+        when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("LLM unavailable"));
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider);
+        var aggregation = new CollectiveReasoningAggregation(chatModel);
         var results = List.of(agentResult("analyst", "some output"));
 
         var result = aggregation.aggregate(results, new AggregationContext<>(new SwarmContext()));
@@ -68,7 +70,7 @@ class CollectiveReasoningAggregationTest {
                 new io.casehub.platform.agent.budget.AutonomyBudgetPolicy(1, 500_000, 0.0, 1, 500_000), "test");
         pool.tryAcquire(io.casehub.platform.agent.budget.BudgetPriority.RESERVED);
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider);
+        var aggregation = new CollectiveReasoningAggregation(chatModel);
         aggregation.setBudgetPool(pool);
 
         var results = List.of(
@@ -80,13 +82,13 @@ class CollectiveReasoningAggregationTest {
         var state = (SwarmAggregationState) ((AggregationResult.Resolved) result).value();
         assertThat(state.confidence()).isEqualTo(0.0);
         assertThat(state.agreements()).hasSize(2);
-        org.mockito.Mockito.verifyNoInteractions(agentProvider);
+        org.mockito.Mockito.verifyNoInteractions(chatModel);
     }
 
 
     @Test
     void aggregate_emptyResultsReturnsEmpty() {
-        var aggregation = new CollectiveReasoningAggregation(agentProvider);
+        var aggregation = new CollectiveReasoningAggregation(chatModel);
         var result = aggregation.aggregate(List.of(), new AggregationContext<>(new SwarmContext()));
         assertThat(result).isInstanceOf(AggregationResult.Resolved.class);
         var state = (SwarmAggregationState) ((AggregationResult.Resolved) result).value();
@@ -95,12 +97,8 @@ class CollectiveReasoningAggregationTest {
     }
 
     private void mockLlmResponse(String json) {
-        when(agentProvider.invoke(any())).thenAnswer(inv -> {
-            var events = new java.util.ArrayList<AgentEvent>();
-            events.add(new AgentEvent.TextDelta(json));
-            events.add(new AgentEvent.InvocationComplete(10, 20, 0, 0, 0, 0.01, 100L, 80L, "s1", 1, false, null, null));
-            return io.smallrye.mutiny.Multi.createFrom().iterable(events);
-        });
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(json)).build());
     }
 
     private AgentResult agentResult(String name, String output) {

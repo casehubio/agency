@@ -1,10 +1,8 @@
 package io.casehub.agency.orchestration.swarm;
 
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,14 +22,7 @@ class CollectiveReasoningAggregationTokenRecorderTest {
         aggregation.setTokenRecorder(recorded::addAndGet);
     }
 
-    private static AgentProvider noOpProvider() {
-        return new AgentProvider() {
-            @Override public Multi<io.casehub.platform.agent.AgentEvent> invoke(AgentSessionConfig c) {
-                return Multi.createFrom().empty();
-            }
-            @Override public AgentSession openSession(AgentSessionInit i) {
-                throw new UnsupportedOperationException();
-            }
-        };
+    private static ChatModel noOpProvider() {
+        return org.mockito.Mockito.mock(ChatModel.class);
     }
 }

@@ -5,13 +5,15 @@ import io.casehub.agency.deliberation.belief.BeliefSet;
 import io.casehub.api.model.coordination.SwarmDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Test;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
@@ -48,48 +50,26 @@ class LlmConflictMediatorTest {
                                 Set.of("remediation"), Set.of("agent-2"), null)));
     }
 
-    static AgentProvider returning(String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel returning(String response) {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenReturn(
+                ChatResponse.builder().aiMessage(new AiMessage(response)).build());
+        return model;
     }
 
-    static AgentProvider capturingAndReturning(AtomicReference<AgentSessionConfig> captured, String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                captured.set(config);
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel capturingAndReturning(AtomicReference<ChatRequest> captured, String response) {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenAnswer(inv -> {
+            captured.set(inv.getArgument(0));
+            return ChatResponse.builder().aiMessage(new AiMessage(response)).build();
+        });
+        return model;
     }
 
-    static AgentProvider failing() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().failure(new RuntimeException("connection refused"));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel failing() {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("connection refused"));
+        return model;
     }
 
     @Test
@@ -110,7 +90,7 @@ class LlmConflictMediatorTest {
 
     @Test
     void includes_conflict_type_in_system_prompt() {
-        var captured = new AtomicReference<AgentSessionConfig>();
+        var captured = new AtomicReference<ChatRequest>();
         var mediator = new LlmConflictMediator(capturingAndReturning(captured, """
                 {"resolution": "resolved", "updatedConclusion": "node-7:healthy",
                  "confidence": 0.9, "justification": "test"}
@@ -118,12 +98,16 @@ class LlmConflictMediatorTest {
 
         mediator.mediate(conflictContext());
 
-        assertThat(captured.get().systemPrompt()).contains("contradicting conclusions");
+        var sysMsg = captured.get().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage)
+                .map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text())
+                .findFirst().orElseThrow();
+        assertThat(sysMsg).contains("contradicting conclusions");
     }
 
     @Test
     void user_prompt_includes_belief_context() {
-        var captured = new AtomicReference<AgentSessionConfig>();
+        var captured = new AtomicReference<ChatRequest>();
         var mediator = new LlmConflictMediator(capturingAndReturning(captured, """
                 {"resolution": "resolved", "updatedConclusion": "node-7:healthy",
                  "confidence": 0.9, "justification": "test"}
@@ -131,9 +115,13 @@ class LlmConflictMediatorTest {
 
         mediator.mediate(conflictContext());
 
-        assertThat(captured.get().userPrompt()).contains("node-7:healthy");
-        assertThat(captured.get().userPrompt()).contains("node-7:degraded");
-        assertThat(captured.get().userPrompt()).contains("Beliefs Removed by AGM Revision");
+        var userMsg = captured.get().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                .findFirst().orElseThrow();
+        assertThat(userMsg).contains("node-7:healthy");
+        assertThat(userMsg).contains("node-7:degraded");
+        assertThat(userMsg).contains("Beliefs Removed by AGM Revision");
     }
 
     @Test

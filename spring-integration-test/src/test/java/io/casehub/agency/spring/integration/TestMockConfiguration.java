@@ -96,6 +96,11 @@ class TestMockConfiguration {
     }
 
     @Bean
+    dev.langchain4j.model.chat.ChatModel chatModel() {
+        return mock(dev.langchain4j.model.chat.ChatModel.class);
+    }
+
+    @Bean
     CrossTenantMessageStore crossTenantMessageStore() {
         return mock(CrossTenantMessageStore.class);
     }

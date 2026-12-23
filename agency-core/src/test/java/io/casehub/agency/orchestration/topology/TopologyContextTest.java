@@ -7,7 +7,7 @@ import io.casehub.agency.orchestration.loop.DecisionLoopFactory;
 import io.casehub.agency.summarisation.EventStreamBus;
 import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -20,7 +20,7 @@ class TopologyContextTest {
 
     static final TopologyDescriptor   DESCRIPTOR     =
             new TopologyDescriptor(TopologyType.CENTRALISED, Map.of());
-    static final AgentProvider        AGENT_PROVIDER =
+    static final ChatModel        AGENT_PROVIDER =
             TestAgentProviders.noOp();
     static final DecisionLoopFactory  LOOP_FACTORY   =
             new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>());
@@ -33,7 +33,7 @@ class TopologyContextTest {
                 UUID.randomUUID(), DESCRIPTOR, AGENT_PROVIDER, LOOP_FACTORY, POLICY, DEG_POLICY);
         assertThat(ctx.caseId()).isNotNull();
         assertThat(ctx.descriptor()).isEqualTo(DESCRIPTOR);
-        assertThat(ctx.agentProvider()).isEqualTo(AGENT_PROVIDER);
+        assertThat(ctx.chatModel()).isEqualTo(AGENT_PROVIDER);
         assertThat(ctx.loopFactory()).isEqualTo(LOOP_FACTORY);
         assertThat(ctx.budgetPolicy()).isEqualTo(POLICY);
         assertThat(ctx.degradationPolicy()).isEqualTo(DEG_POLICY);

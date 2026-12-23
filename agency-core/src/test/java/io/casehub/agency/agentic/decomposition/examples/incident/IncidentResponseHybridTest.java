@@ -13,9 +13,10 @@ import io.casehub.engine.plan.TaskNode;
 import io.casehub.engine.plan.DagPlan;
 import io.casehub.eidos.api.AgentCapability;
 import io.casehub.eidos.api.AgentDescriptor;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -114,9 +115,9 @@ class IncidentResponseHybridTest {
                 [{"agent": "diagnose-network", "task": "check latency and throughput metrics", "rationale": "performance issues often start at network layer"},
                  {"agent": "notify-stakeholders", "task": "alert ops team", "rationale": "escalation needed"}]
                 """;
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(llmJson)));
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(llmJson)).build());
 
         var agents = List.of(
                 candidate("diagnose-network", "network diagnostics"),

@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HivePatternAdapterTest {
 
     private static TopologyContext contextWithRoles(
-            io.casehub.platform.agent.AgentProvider agentProvider) {
+            dev.langchain4j.model.chat.ChatModel chatModel) {
         var roles = new LinkedHashMap<String, AgentRole>();
         roles.put("coordinator", AgentRole.COORDINATOR);
         roles.put("worker-1", AgentRole.of("worker-1", StructuralRole.CONTRACTOR));
@@ -29,7 +29,7 @@ class HivePatternAdapterTest {
         return new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, roles),
-                agentProvider,
+                chatModel,
                 new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
                 AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());

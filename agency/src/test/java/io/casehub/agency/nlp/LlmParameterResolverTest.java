@@ -1,12 +1,10 @@
 package io.casehub.agency.nlp;
 
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.casehub.platform.api.nlp.ResolutionTrace;
-import io.smallrye.mutiny.Multi;
 import jakarta.enterprise.inject.Instance;
 import org.junit.jupiter.api.Test;
 
@@ -215,46 +213,26 @@ class LlmParameterResolverTest {
         return new ResolutionTrace(action, namespace, fields, outcome);
     }
 
-    static Instance<AgentProvider> unsatisfiedInstance() {
+    static Instance<ChatModel> unsatisfiedInstance() {
         return new StubInstance<>(null, true);
     }
 
-    static Instance<AgentProvider> satisfiedInstance(AgentProvider provider) {
-        return new StubInstance<>(provider, false);
+    static Instance<ChatModel> satisfiedInstance(ChatModel chatModel) {
+        return new StubInstance<>(chatModel, false);
     }
 
-    static AgentProvider scriptedProvider(String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(
-                                0, 0, 0, 0, 0, 0.0, 0, 0, null, 1, false, "mock", "default"));
-            }
-
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("not used in tests");
-            }
-        };
+    static ChatModel scriptedProvider(String response) {
+        ChatModel model = org.mockito.Mockito.mock(ChatModel.class);
+        org.mockito.Mockito.when(model.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(response)).build());
+        return model;
     }
 
-    static AgentProvider errorProvider(String message) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(message),
-                        new AgentEvent.InvocationComplete(
-                                0, 0, 0, 0, 0, 0.0, 0, 0, null, 1, true, "mock", "default"));
-            }
-
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("not used in tests");
-            }
-        };
+    static ChatModel errorProvider(String message) {
+        ChatModel model = org.mockito.Mockito.mock(ChatModel.class);
+        org.mockito.Mockito.when(model.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class)))
+                .thenThrow(new RuntimeException(message));
+        return model;
     }
 
     private record StubInstance<T>(T value, boolean unsatisfied)

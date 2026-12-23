@@ -19,7 +19,7 @@ import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
 import io.casehub.api.model.stigmergy.SwarmProgress;
 import io.casehub.api.spi.stigmergy.SwarmProvisioningAdvisor;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
 import io.casehub.platform.agent.budget.BudgetPriority;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,12 +39,12 @@ class CentralisedTopologyTest {
 
     @BeforeEach
     void setUp() {
-        AgentProvider agentProvider = TestAgentProviders.noOp();
+        ChatModel chatModel = TestAgentProviders.noOp();
         swarmContext = new SwarmContext();
         var experienceSection = new SwarmExperienceSection(ExperienceReplayConfig.defaults());
         var routingStrategy = new SwarmRoutingStrategy(
-                agentProvider, experienceSection, 12);
-        var aggregation = new CollectiveReasoningAggregation(agentProvider, null);
+                chatModel, experienceSection, 12);
+        var aggregation = new CollectiveReasoningAggregation(chatModel, null);
         SwarmProvisioningAdvisor advisor = ctx ->
                                                    new SwarmProvisioningAdvisor.ProvisioningAdvice(false, null, null, "no-op");
 
@@ -74,7 +74,7 @@ class CentralisedTopologyTest {
         topologyContext = new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
-                agentProvider,
+                chatModel,
                 new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
                 AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
@@ -264,7 +264,7 @@ class CentralisedTopologyTest {
 
         var ctxWithSink = new TopologyContext(
                 topologyContext.caseId(), topologyContext.descriptor(),
-                topologyContext.agentProvider(), topologyContext.loopFactory(),
+                topologyContext.chatModel(), topologyContext.loopFactory(),
                 topologyContext.budgetPolicy(), topologyContext.degradationPolicy(),
                 null, null, null, contextSinkEvents::add);
         topology.configure(ctxWithSink);
@@ -279,14 +279,14 @@ class CentralisedTopologyTest {
         var ctx1 = new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
-                topologyContext.agentProvider(),
+                topologyContext.chatModel(),
                 topologyContext.loopFactory(),
                 AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());
         var ctx2 = new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, Map.of()),
-                topologyContext.agentProvider(),
+                topologyContext.chatModel(),
                 topologyContext.loopFactory(),
                 AutonomyBudgetPolicy.defaults(),
                 io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults());

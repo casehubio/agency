@@ -15,12 +15,13 @@
  */
 package io.casehub.agency.governance.triage;
 
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.casehub.platform.api.governance.TriageContext;
 import io.casehub.platform.api.governance.TriageDecision;
-import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -33,8 +34,8 @@ import static org.mockito.Mockito.when;
 
 class LlmTriageHandlerTest {
 
-    private final AgentProvider agentProvider = mock(AgentProvider.class);
-    private final LlmTriageHandler handler = new LlmTriageHandler(agentProvider);
+    private final ChatModel chatModel = mock(ChatModel.class);
+    private final LlmTriageHandler handler = new LlmTriageHandler(chatModel);
 
     private TriageContext context() {
         return new TriageContext(
@@ -46,11 +47,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void returnsRetryWhenLlmSuggestsModifications() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                        {"decision": "retry", "modifications": {"playbook.skipStep": "validate-input"}, "reason": "skip failing validation step"}"""),
-                completionEvent()
-        ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                        {"decision": "retry", "modifications": {"playbook.skipStep": "validate-input"}, "reason": "skip failing validation step"}""")).build());
 
         var result = handler.evaluate(context());
 
@@ -61,11 +59,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void returnsAbandonWhenLlmRecommendsAbandoning() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                        {"decision": "abandon", "modifications": {}, "reason": "fundamental data issue, retry would not help"}"""),
-                completionEvent()
-        ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                        {"decision": "abandon", "modifications": {}, "reason": "fundamental data issue, retry would not help"}""")).build());
 
         var result = handler.evaluate(context());
 
@@ -76,8 +71,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void fallsBackToAbandonOnLlmError() {
-        when(agentProvider.invoke(any())).thenReturn(
-                Multi.createFrom().failure(new RuntimeException("connection refused")));
+        when(chatModel.chat(any(ChatRequest.class))).thenThrow(
+                new RuntimeException("connection refused"));
 
         var result = handler.evaluate(context());
 
@@ -88,10 +83,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void fallsBackToAbandonOnParseError() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("I'm not sure what to do here"),
-                completionEvent()
-        ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(
+                new AiMessage("I'm not sure what to do here")).build());
 
         var result = handler.evaluate(context());
 
@@ -100,47 +93,42 @@ class LlmTriageHandlerTest {
 
     @Test
     void promptIncludesContextFields() {
-        var configCaptor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        when(agentProvider.invoke(configCaptor.capture())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                        {"decision": "abandon", "modifications": {}, "reason": "not recoverable"}"""),
-                completionEvent()
-        ));
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        when(chatModel.chat(captor.capture())).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                        {"decision": "abandon", "modifications": {}, "reason": "not recoverable"}""")).build());
 
         handler.evaluate(context());
 
-        var config = configCaptor.getValue();
-        assertThat(config.userPrompt()).contains("playbook");
-        assertThat(config.userPrompt()).contains("validate-input");
-        assertThat(config.userPrompt()).contains("null pointer on field 'email'");
-        assertThat(config.userPrompt()).contains("NullPointerException");
+        var userText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof UserMessage).map(m -> ((UserMessage) m).singleText())
+                .findFirst().orElse("");
+        assertThat(userText).contains("playbook");
+        assertThat(userText).contains("validate-input");
+        assertThat(userText).contains("null pointer on field 'email'");
+        assertThat(userText).contains("NullPointerException");
     }
 
     @Test
     void promptIncludesAttemptInfo() {
-        var configCaptor = ArgumentCaptor.forClass(AgentSessionConfig.class);
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
         var ctx = new TriageContext("op-1", "playbook", 2, 3,
                 "timeout", Map.of(), Map.of());
-        when(agentProvider.invoke(configCaptor.capture())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                        {"decision": "abandon", "modifications": {}, "reason": "repeated timeout"}"""),
-                completionEvent()
-        ));
+        when(chatModel.chat(captor.capture())).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                        {"decision": "abandon", "modifications": {}, "reason": "repeated timeout"}""")).build());
 
         handler.evaluate(ctx);
 
-        var config = configCaptor.getValue();
-        assertThat(config.userPrompt()).contains("2");
-        assertThat(config.userPrompt()).contains("3");
+        var userText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof UserMessage).map(m -> ((UserMessage) m).singleText())
+                .findFirst().orElse("");
+        assertThat(userText).contains("2");
+        assertThat(userText).contains("3");
     }
 
     @Test
     void retryWithEmptyModificationsIsValid() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                        {"decision": "retry", "modifications": {}, "reason": "transient issue, simple retry should work"}"""),
-                completionEvent()
-        ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                        {"decision": "retry", "modifications": {}, "reason": "transient issue, simple retry should work"}""")).build());
 
         var result = handler.evaluate(context());
 
@@ -150,11 +138,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void structuredModificationsPreserved() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                                         {"decision": "retry", "modifications": {"config": {"timeout": 30, "retries": 3}}, "reason": "adjust config"}"""),
-                completionEvent()
-                                                                             ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                                         {"decision": "retry", "modifications": {"config": {"timeout": 30, "retries": 3}}, "reason": "adjust config"}""")).build());
 
         var result = handler.evaluate(context());
 
@@ -166,11 +151,8 @@ class LlmTriageHandlerTest {
 
     @Test
     void returnsAbandonWhenAtMaxAttempts() {
-        when(agentProvider.invoke(any())).thenReturn(Multi.createFrom().items(
-                new AgentEvent.TextDelta("""
-                                         {"decision": "retry", "modifications": {}, "reason": "try again"}"""),
-                completionEvent()
-                                                                             ));
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(new AiMessage("""
+                                         {"decision": "retry", "modifications": {}, "reason": "try again"}""")).build());
 
         var ctx = new TriageContext("op-1", "playbook", 3, 3,
                                     "timeout", Map.of(), Map.of());
@@ -180,9 +162,4 @@ class LlmTriageHandlerTest {
         assertThat(((TriageDecision.Abandon) result).reason()).contains("max attempts");
     }
 
-
-    private static AgentEvent.InvocationComplete completionEvent() {
-        return new AgentEvent.InvocationComplete(
-                10, 5, 0, 0, 0, 0.001, 200L, 150L, "s1", 1, false, null, null);
-    }
 }

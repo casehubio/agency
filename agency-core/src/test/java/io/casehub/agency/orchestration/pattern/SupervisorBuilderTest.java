@@ -6,7 +6,7 @@ import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
 import io.casehub.agency.orchestration.routing.LlmSelectedRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(MockitoExtension.class)
 class SupervisorBuilderTest {
 
-    @Mock AgentProvider mockProvider;
+    @Mock ChatModel mockProvider;
 
     private final AgentRef agent = AgentRef.external((Object input) ->
             CompletableFuture.completedFuture(AgentResult.success(null, "done")));

@@ -1,9 +1,10 @@
 package io.casehub.agency.perception.llm;
 
 import io.casehub.agency.summarisation.SummaryMode;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.casehub.qhorus.api.spi.SummaryResult;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
@@ -21,15 +22,15 @@ import static org.mockito.Mockito.when;
 
 class LlmContentSummariserTest {
 
-    private final AgentProvider agentProvider = mock(AgentProvider.class);
+    private final ChatModel agentProvider = mock(ChatModel.class);
 
     @Test
     void editMode_sendsCurrentSummaryAndItems() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.EDIT);
 
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta("Updated.")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("Updated.")).build());
 
         var prev = new SummaryResult("Prior summary.", Map.of("tier", "grouped"));
         var result = summariser.summarise(List.of("item-1", "item-2"), prev)
@@ -40,62 +41,62 @@ class LlmContentSummariserTest {
                 .containsEntry("tier", "synthesised")
                 .containsEntry("itemCount", "2");
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().systemPrompt()).contains("rewrite");
-        assertThat(captor.getValue().userPrompt()).contains("Prior summary.");
-        assertThat(captor.getValue().userPrompt()).contains("item-1");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage)m).text()).findFirst().orElse("")).contains("rewrite");
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage)m).singleText()).findFirst().orElse("")).contains("Prior summary.");
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage)m).singleText()).findFirst().orElse("")).contains("item-1");
     }
 
     @Test
     void appendMode_doesNotInstructRewrite() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.APPEND);
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta("Appended.")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("Appended.")).build());
 
         summariser.summarise(List.of("x"), null).toCompletableFuture().join();
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().systemPrompt()).contains("Do not modify");
-        assertThat(captor.getValue().systemPrompt()).doesNotContain("rewrite");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage)m).text()).findFirst().orElse("")).contains("Do not modify");
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage)m).text()).findFirst().orElse("")).doesNotContain("rewrite");
     }
 
     @Test
     void preamble_includedInPrompt() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.EDIT, "Channel: design-review");
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta("Done.")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("Done.")).build());
 
         summariser.summarise(List.of("item"), null).toCompletableFuture().join();
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().userPrompt()).startsWith("Channel: design-review");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage)m).singleText()).findFirst().orElse("")).startsWith("Channel: design-review");
     }
 
     @Test
     void nullPrevious_omitsSummarySection() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.EDIT);
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta("Fresh.")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("Fresh.")).build());
 
         summariser.summarise(List.of("item"), null).toCompletableFuture().join();
 
-        var captor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(captor.capture());
-        assertThat(captor.getValue().userPrompt()).doesNotContain("Current summary:");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(agentProvider).chat(captor.capture());
+        assertThat(captor.getValue().messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage)m).singleText()).findFirst().orElse("")).doesNotContain("Current summary:");
     }
 
     @Test
     void propagatesPreviousAnnotations() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.EDIT);
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta("result")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("result")).build());
 
         var prev = new SummaryResult("text", Map.of("domain", "medical"));
         var result = summariser.summarise(List.of("item"), prev)
@@ -110,8 +111,8 @@ class LlmContentSummariserTest {
     void agentProviderFailure_propagates() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.EDIT);
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
 
         assertThatThrownBy(() -> summariser.summarise(List.of("item"), null)
                 .toCompletableFuture().join())
@@ -123,10 +124,8 @@ class LlmContentSummariserTest {
     void appendMode_llmResponseBecomesNewSummary() {
         var summariser = new LlmContentSummariser<>(
                 agentProvider, Object::toString, SummaryMode.APPEND);
-        when(agentProvider.invoke(any()))
-                .thenReturn(Multi.createFrom().items(
-                        new AgentEvent.TextDelta("Previous text. New addition."),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("Previous text. New addition.")).build());
 
         var prev = new SummaryResult("Previous text.", Map.of());
         var result = summariser.summarise(List.of("new item"), prev)

@@ -4,8 +4,8 @@ import io.casehub.api.model.JudgmentTarget;
 import io.casehub.engine.common.internal.event.JudgmentCompletedEvent;
 import io.casehub.engine.common.spi.JudgmentPayload;
 import io.casehub.engine.common.spi.JudgmentRequest;
-import io.casehub.platform.agent.AgentProvider;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -25,15 +25,15 @@ class LlmJudgmentSchedulerTest {
 
     @Test
     void publishesCompletionEventWhenLlmFails() throws InterruptedException {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any()))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("API unavailable")));
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("API unavailable"));
 
         var published = new ArrayList<JudgmentCompletedEvent>();
         var latch     = new CountDownLatch(1);
 
         var scheduler = new LlmJudgmentScheduler(
-                Optional.of(provider),
+                Optional.of(chatModel),
                 event -> {
                     published.add(event);
                     latch.countDown();

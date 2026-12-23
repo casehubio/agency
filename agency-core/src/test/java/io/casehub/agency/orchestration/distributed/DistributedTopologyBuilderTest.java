@@ -4,12 +4,10 @@ import io.casehub.agency.orchestration.topology.DistributedTopology;
 import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyType;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
+
+import static org.mockito.Mockito.mock;
 
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +20,7 @@ class DistributedTopologyBuilderTest {
     @Test
     void buildsTopologyWithCorrectDescriptor() {
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(noOp())
+                .chatModel(noOp())
                 .agentRoles(Map.of(
                         "analyst", AgentRole.of("analysis", StructuralRole.PEER),
                         "researcher", AgentRole.of("research", StructuralRole.PEER)))
@@ -40,13 +38,13 @@ class DistributedTopologyBuilderTest {
                 .agentRoles(Map.of("a", AgentRole.of("r", StructuralRole.PEER)))
                 .buildTopology())
                 .isInstanceOf(NullPointerException.class)
-                .hasMessageContaining("agentProvider");
+                .hasMessageContaining("chatModel");
     }
 
     @Test
     void requiresAtLeastOneRole() {
         assertThatThrownBy(() -> new DistributedTopologyBuilder()
-                .agentProvider(noOp())
+                .chatModel(noOp())
                 .buildTopology())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one");
@@ -55,7 +53,7 @@ class DistributedTopologyBuilderTest {
     @Test
     void defaultConvergenceThreshold() {
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(noOp())
+                .chatModel(noOp())
                 .agentRoles(Map.of("a", AgentRole.of("r", StructuralRole.PEER)))
                 .buildTopology();
 
@@ -65,7 +63,7 @@ class DistributedTopologyBuilderTest {
     @Test
     void customConvergenceThreshold() {
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(noOp())
+                .chatModel(noOp())
                 .agentRoles(Map.of("a", AgentRole.of("r", StructuralRole.PEER)))
                 .convergenceThreshold(0.6)
                 .buildTopology();
@@ -76,7 +74,7 @@ class DistributedTopologyBuilderTest {
     @Test
     void modelOverrides() {
         var topology = new DistributedTopologyBuilder()
-                .agentProvider(noOp())
+                .chatModel(noOp())
                 .agentRoles(Map.of("a", AgentRole.of("r", StructuralRole.PEER)))
                 .agentModelOverride("a", "claude-haiku")
                 .buildTopology();
@@ -84,16 +82,7 @@ class DistributedTopologyBuilderTest {
         assertThat(topology.modelOverrides()).containsEntry("a", "claude-haiku");
     }
 
-    private static AgentProvider noOp() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().empty();
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("no-op");
-            }
-        };
+    private static ChatModel noOp() {
+        return mock(ChatModel.class);
     }
 }

@@ -6,10 +6,10 @@ import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.eidos.api.AgentCapability;
 import io.casehub.eidos.api.AgentDescriptor;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -38,40 +38,44 @@ class LlmDecompositionTest {
         return new RoutingCandidate(dummyAgent(), descriptor);
     }
 
-    private static AgentProvider providerReturning(String text) {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+    private static ChatModel providerReturning(String text) {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
         return provider;
     }
 
-    private static AgentProvider failingProvider() {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
+    private static ChatModel failingProvider() {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
         return provider;
     }
 
-    private static AgentProvider capturingProvider(AtomicReference<String> capture, String agentName) {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
-            var config = invocation.getArgument(0, AgentSessionConfig.class);
-            capture.set(config.userPrompt());
-            return Multi.createFrom().item(new AgentEvent.TextDelta(
-                "[{\"agent\": \"" + agentName + "\", \"task\": \"captured\"}]"));
+    private static ChatModel capturingProvider(AtomicReference<String> capture, String agentName) {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
+            var request = invocation.getArgument(0, ChatRequest.class);
+            var userText = request.messages().stream()
+                    .filter(m -> m instanceof dev.langchain4j.data.message.UserMessage)
+                    .map(m -> ((dev.langchain4j.data.message.UserMessage) m).singleText())
+                    .findFirst().orElse("");
+            capture.set(userText);
+            return ChatResponse.builder().aiMessage(new AiMessage(
+                "[{\"agent\": \"" + agentName + "\", \"task\": \"captured\"}]")).build();
         });
         return provider;
     }
 
-    private static AgentProvider sequentialProvider(String... responses) {
-        var provider = mock(AgentProvider.class);
+    private static ChatModel sequentialProvider(String... responses) {
+        var provider = mock(ChatModel.class);
         var index    = new java.util.concurrent.atomic.AtomicInteger(0);
-        when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
+        when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
             int i = index.getAndIncrement();
             if (i >= responses.length) {
-                return Multi.createFrom().failure(new RuntimeException("No more responses"));
+                throw new RuntimeException("No more responses");
             }
-            return Multi.createFrom().item(new AgentEvent.TextDelta(responses[i]));
+            return ChatResponse.builder().aiMessage(new AiMessage(responses[i])).build();
         });
         return provider;
     }
@@ -431,18 +435,19 @@ class LlmDecompositionTest {
         @Test
         void maxDepthTwoRecursiveCallUsesFlatPrompt() {
             var promptCapture = new java.util.concurrent.atomic.AtomicReference<String>();
-            var provider      = mock(AgentProvider.class);
+            var provider      = mock(ChatModel.class);
             var callCount     = new java.util.concurrent.atomic.AtomicInteger(0);
-            when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
+            when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
                 int call   = callCount.getAndIncrement();
-                var config = invocation.getArgument(0, AgentSessionConfig.class);
+                var request = invocation.getArgument(0, ChatRequest.class);
                 if (call == 0) {
-                    return Multi.createFrom().item(new AgentEvent.TextDelta(
-                            "[{\"subtask\": \"sub\", \"description\": \"sub desc\"}]"));
+                    return ChatResponse.builder().aiMessage(new AiMessage(
+                            "[{\"subtask\": \"sub\", \"description\": \"sub desc\"}]")).build();
                 } else {
-                    promptCapture.set(config.systemPrompt());
-                    return Multi.createFrom().item(new AgentEvent.TextDelta(
-                            "[{\"agent\": \"analyst\", \"task\": \"leaf\"}]"));
+                    var sysText = request.messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage)m).text()).findFirst().orElse("");
+                    promptCapture.set(sysText);
+                    return ChatResponse.builder().aiMessage(new AiMessage(
+                            "[{\"agent\": \"analyst\", \"task\": \"leaf\"}]")).build();
                 }
             });
             var decomp = new LlmDecomposition<String>(provider, Object::toString, 2);
@@ -484,18 +489,19 @@ class LlmDecompositionTest {
         @Test
         void recursivePromptIncludesParentGoalAndSiblings() {
             var promptCapture = new java.util.concurrent.atomic.AtomicReference<String>();
-            var provider      = mock(AgentProvider.class);
+            var provider      = mock(ChatModel.class);
             var callCount     = new java.util.concurrent.atomic.AtomicInteger(0);
-            when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
-                int call   = callCount.getAndIncrement();
-                var config = invocation.getArgument(0, AgentSessionConfig.class);
+            when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
+                int call    = callCount.getAndIncrement();
+                var request = invocation.getArgument(0, ChatRequest.class);
                 if (call == 0) {
-                    return Multi.createFrom().item(new AgentEvent.TextDelta(
-                            "[{\"agent\": \"analyst\", \"task\": \"step-1\"}, {\"subtask\": \"sub-task\", \"description\": \"detailed work\"}]"));
+                    return ChatResponse.builder().aiMessage(new AiMessage(
+                            "[{\"agent\": \"analyst\", \"task\": \"step-1\"}, {\"subtask\": \"sub-task\", \"description\": \"detailed work\"}]")).build();
                 } else {
-                    promptCapture.set(config.userPrompt());
-                    return Multi.createFrom().item(new AgentEvent.TextDelta(
-                            "[{\"agent\": \"analyst\", \"task\": \"leaf\"}]"));
+                    var userText = request.messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.UserMessage).map(m -> ((dev.langchain4j.data.message.UserMessage)m).singleText()).findFirst().orElse("");
+                    promptCapture.set(userText);
+                    return ChatResponse.builder().aiMessage(new AiMessage(
+                            "[{\"agent\": \"analyst\", \"task\": \"leaf\"}]")).build();
                 }
             });
             var decomp = new LlmDecomposition<String>(provider, Object::toString, 2);
@@ -512,12 +518,13 @@ class LlmDecompositionTest {
         @Test
         void recursivePromptIncludesSubtaskFormat() {
             var promptCapture = new java.util.concurrent.atomic.AtomicReference<String>();
-            var provider      = mock(AgentProvider.class);
-            when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
-                var config = invocation.getArgument(0, AgentSessionConfig.class);
-                promptCapture.set(config.systemPrompt());
-                return Multi.createFrom().item(new AgentEvent.TextDelta(
-                        "[{\"agent\": \"analyst\", \"task\": \"work\"}]"));
+            var provider      = mock(ChatModel.class);
+            when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
+                var request = invocation.getArgument(0, ChatRequest.class);
+                var sysText = request.messages().stream().filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage).map(m -> ((dev.langchain4j.data.message.SystemMessage)m).text()).findFirst().orElse("");
+                promptCapture.set(sysText);
+                return ChatResponse.builder().aiMessage(new AiMessage(
+                        "[{\"agent\": \"analyst\", \"task\": \"work\"}]")).build();
             });
             var decomp = new LlmDecomposition<String>(provider, Object::toString, 2);
             var agents = List.of(candidate("analyst", "a"));
@@ -553,14 +560,14 @@ class LlmDecompositionTest {
             var topLevel = """
                            [{"subtask": "failing-sub", "description": "will fail"}]
                            """;
-            var provider  = mock(AgentProvider.class);
+            var provider  = mock(ChatModel.class);
             var callCount = new java.util.concurrent.atomic.AtomicInteger(0);
-            when(provider.invoke(any(AgentSessionConfig.class))).thenAnswer(invocation -> {
+            when(provider.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
                 int call = callCount.getAndIncrement();
                 if (call == 0) {
-                    return Multi.createFrom().item(new AgentEvent.TextDelta(topLevel));
+                    return ChatResponse.builder().aiMessage(new AiMessage(topLevel)).build();
                 }
-                return Multi.createFrom().failure(new RuntimeException("LLM crashed"));
+                throw new RuntimeException("LLM crashed");
             });
             var decomp = new LlmDecomposition<String>(provider, Object::toString, 2);
             var agents = List.of(candidate("analyst", "a"));

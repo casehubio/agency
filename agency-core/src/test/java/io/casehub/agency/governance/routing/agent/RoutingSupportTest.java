@@ -12,10 +12,10 @@ import io.casehub.eidos.api.AgentDescriptor;
 import io.casehub.eidos.api.MatchDegree;
 import io.casehub.ledger.api.spi.TrustScoreSource;
 import io.casehub.ledger.routing.TrustCandidateClassifier;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -155,21 +155,20 @@ class RoutingSupportTest {
     class InvokeAndCollect {
         @Test
         void collectsTextDeltaEvents() {
-            var provider = mock(AgentProvider.class);
-            when(provider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().items(
-                            new AgentEvent.TextDelta("{\"agent\""),
-                            new AgentEvent.TextDelta(": \"reviewer\", \"reason\": \"ok\"}")));
-            var result = RoutingSupport.invokeAndCollect(provider, "system", "user");
+            var chatModel = mock(ChatModel.class);
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenReturn(ChatResponse.builder().aiMessage(
+                            new AiMessage("{\"agent\": \"reviewer\", \"reason\": \"ok\"}")).build());
+            var result = RoutingSupport.invokeAndCollect(chatModel, "system", "user");
             assertThat(result).isEqualTo("{\"agent\": \"reviewer\", \"reason\": \"ok\"}");
         }
 
         @Test
         void returnsNullOnProviderFailure() {
-            var provider = mock(AgentProvider.class);
-            when(provider.invoke(any(AgentSessionConfig.class)))
-                    .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM down")));
-            var result = RoutingSupport.invokeAndCollect(provider, "system", "user");
+            var chatModel = mock(ChatModel.class);
+            when(chatModel.chat(any(ChatRequest.class)))
+                    .thenThrow(new RuntimeException("LLM down"));
+            var result = RoutingSupport.invokeAndCollect(chatModel, "system", "user");
             assertThat(result).isNull();
         }
     }

@@ -7,9 +7,10 @@ import io.casehub.agency.orchestration.aggregation.AggregationContext;
 import io.casehub.agency.orchestration.aggregation.AggregationResult;
 import io.casehub.agency.orchestration.swarm.CollectiveReasoningAggregation;
 import io.casehub.agency.orchestration.swarm.SwarmContext;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,11 +27,11 @@ import static org.mockito.Mockito.when;
 
 class SwarmPromptCustomiserIntegrationTest {
 
-    private AgentProvider agentProvider;
+    private ChatModel chatModel;
 
     @BeforeEach
     void setUp() {
-        agentProvider = mock(AgentProvider.class);
+        chatModel = mock(ChatModel.class);
     }
 
     @Test
@@ -42,14 +43,17 @@ class SwarmPromptCustomiserIntegrationTest {
         SystemPromptCustomiser customiser = (base, sigId, slot) ->
                 base + "\n\nADDITIONAL: focus on statistical patterns";
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider, customiser);
+        var aggregation = new CollectiveReasoningAggregation(chatModel, customiser);
         var results = List.of(agentResult("analyst", "findings"));
         aggregation.aggregate(results, new AggregationContext<>(new SwarmContext()));
 
-        var configCaptor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(configCaptor.capture());
-        var capturedConfig = configCaptor.getValue();
-        assertThat(capturedConfig.systemPrompt()).contains("ADDITIONAL: focus on statistical patterns");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatModel).chat(captor.capture());
+        var sysText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage)
+                .map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text())
+                .findFirst().orElse("");
+        assertThat(sysText).contains("ADDITIONAL: focus on statistical patterns");
     }
 
     @Test
@@ -58,7 +62,7 @@ class SwarmPromptCustomiserIntegrationTest {
                 {"agreements":["ok"],"disagreements":[],"complementaryObservations":[],"confidence":0.9,"minorityViewpoints":[]}
                 """);
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider);
+        var aggregation = new CollectiveReasoningAggregation(chatModel);
         var results = List.of(agentResult("analyst", "findings"));
         var result = aggregation.aggregate(results, new AggregationContext<>(new SwarmContext()));
 
@@ -74,7 +78,7 @@ class SwarmPromptCustomiserIntegrationTest {
         SystemPromptCustomiser customiser = mock(SystemPromptCustomiser.class);
         when(customiser.customise(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider, customiser);
+        var aggregation = new CollectiveReasoningAggregation(chatModel, customiser);
         aggregation.aggregate(List.of(agentResult("a", "x")), new AggregationContext<>(new SwarmContext()));
 
         verify(customiser).customise(any(), eq("swarm-collective-reasoning"), eq("control"));
@@ -89,7 +93,7 @@ class SwarmPromptCustomiserIntegrationTest {
         SystemPromptCustomiser customiser = mock(SystemPromptCustomiser.class);
         when(customiser.customise(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var aggregation = new CollectiveReasoningAggregation(agentProvider, customiser);
+        var aggregation = new CollectiveReasoningAggregation(chatModel, customiser);
         aggregation.setVariantSlot("experiment");
         aggregation.aggregate(List.of(agentResult("a", "x")), new AggregationContext<>(new SwarmContext()));
 
@@ -107,7 +111,7 @@ class SwarmPromptCustomiserIntegrationTest {
                                                                            inv.getArgument(0) + "\n\nBUILDER_WIRED");
 
         var topology = new io.casehub.agency.orchestration.swarm.SwarmCoordinatorBuilder()
-                               .agentProvider(agentProvider)
+                               .chatModel(chatModel)
                                .promptCustomiser(customiser)
                                .candidateSupplier(java.util.List::of)
                                .buildTopology();
@@ -115,18 +119,18 @@ class SwarmPromptCustomiserIntegrationTest {
         var results = List.of(agentResult("agent1", "output1"));
         topology.aggregationStrategy().aggregate(results, new AggregationContext<>(new SwarmContext()));
 
-        var configCaptor = ArgumentCaptor.forClass(AgentSessionConfig.class);
-        verify(agentProvider).invoke(configCaptor.capture());
-        assertThat(configCaptor.getValue().systemPrompt()).contains("BUILDER_WIRED");
+        var captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(chatModel).chat(captor.capture());
+        var sysText = captor.getValue().messages().stream()
+                .filter(m -> m instanceof dev.langchain4j.data.message.SystemMessage)
+                .map(m -> ((dev.langchain4j.data.message.SystemMessage) m).text())
+                .findFirst().orElse("");
+        assertThat(sysText).contains("BUILDER_WIRED");
     }
 
     private void mockLlmResponse(String json) {
-        when(agentProvider.invoke(any())).thenAnswer(inv -> {
-            var events = new java.util.ArrayList<AgentEvent>();
-            events.add(new AgentEvent.TextDelta(json));
-            events.add(new AgentEvent.InvocationComplete(10, 20, 0, 0, 0, 0.01, 100L, 80L, "s1", 1, false, null, null));
-            return io.smallrye.mutiny.Multi.createFrom().iterable(events);
-        });
+        when(chatModel.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(json)).build());
     }
 
     private AgentResult agentResult(String name, String output) {

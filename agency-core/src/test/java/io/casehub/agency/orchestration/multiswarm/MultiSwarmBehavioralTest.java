@@ -1171,22 +1171,11 @@ class MultiSwarmBehavioralTest {
 
         @Test
         void builder_auto_creates_mediator_from_agent_provider() {
-            var agentProvider = new io.casehub.platform.agent.AgentProvider() {
-                @Override
-                public io.smallrye.mutiny.Multi<io.casehub.platform.agent.AgentEvent> invoke(
-                        io.casehub.platform.agent.AgentSessionConfig config) {
-                    return io.smallrye.mutiny.Multi.createFrom().empty();
-                }
-                @Override
-                public io.casehub.platform.agent.AgentSession openSession(
-                        io.casehub.platform.agent.AgentSessionInit init) {
-                    throw new UnsupportedOperationException("test stub");
-                }
-            };
+            var chatModel = io.casehub.agency.orchestration.topology.TestAgentProviders.noOp();
             var topology = MultiSwarmTopology.builder()
                     .registry(registry)
                     .consistencyChecker(new DomainConsistencyChecker())
-                    .agentProvider(agentProvider)
+                    .chatModel(chatModel)
                     .build();
             var localRuntime = configureRuntime(topology);
 

@@ -2,8 +2,10 @@ package io.casehub.agency.stigmergy.llm;
 
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.perception.observation.ObservationResult;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -22,12 +24,12 @@ class LlmSummarisersTest {
 
     @Test
     void observation_producesLlmObservationResult() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var json = """
             {"observations":[{"patternId":"test","confidence":0.9,"evidence":[],"derivedFrom":[],"details":{},"reasoning":"found it"}]}
             """;
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().item(new AgentEvent.TextDelta(json)));
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(json)).build());
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(
@@ -53,9 +55,9 @@ class LlmSummarisersTest {
 
     @Test
     void observation_returnsEmptyOnParseError() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().item(new AgentEvent.TextDelta("not valid json at all")));
+        var agentProvider = mock(ChatModel.class);
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage("not valid json at all")).build());
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(
@@ -79,9 +81,8 @@ class LlmSummarisersTest {
 
     @Test
     void observation_returnsEmptyOnAgentError() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().failure(new RuntimeException("provider down")));
+        var agentProvider = mock(ChatModel.class);
+        when(agentProvider.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("provider down"));
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
             CompletableFuture.completedFuture(
@@ -104,13 +105,13 @@ class LlmSummarisersTest {
 
     @Test
     void combined_returnsObservationsAndActions() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var json = """
                            {"observations":[{"patternId":"pattern-1","confidence":0.9,"evidence":["e1"],"derivedFrom":[],"details":{},"reasoning":"found it"}],\
                    "actions":[{"actionType":"DepositSignal","parameters":{"name":"alert","strength":0.8},"justifyingPatternIds":["pattern-1"],"confidence":0.85,"reasoning":"alert needed"}]}
                    """;
-        when(agentProvider.invoke(any())).thenReturn(
-                Multi.createFrom().item(new AgentEvent.TextDelta(json)));
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+                ChatResponse.builder().aiMessage(new AiMessage(json)).build());
 
         ObservationRenderer<String> renderer = (events, obsCtx) ->
                                                        CompletableFuture.completedFuture(

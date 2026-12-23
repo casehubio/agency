@@ -12,7 +12,7 @@ import io.casehub.agency.optimisation.prompt.OptimiserConfig;
 import io.casehub.agency.optimisation.prompt.SafetyConfig;
 import io.casehub.agency.optimisation.prompt.optimiser.FewShotOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.InstructionOptimiser;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +35,7 @@ class PromptOptimisationCompilerTest {
         var scorerRegistry = new ConfidenceScorerRegistry();
         compiler = new PromptOptimisationCompiler(optimiserRegistry, scorerRegistry, null);
         compilerWithAgent = new PromptOptimisationCompiler(
-                optimiserRegistry, scorerRegistry, mock(AgentProvider.class));
+                optimiserRegistry, scorerRegistry, mock(ChatModel.class));
     }
 
     @Test

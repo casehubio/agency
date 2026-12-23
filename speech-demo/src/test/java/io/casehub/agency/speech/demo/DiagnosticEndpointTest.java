@@ -1,6 +1,6 @@
 package io.casehub.agency.speech.demo;
 
-import io.casehub.platform.agent.AgentProvider;
+
 import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.Path;
 import org.junit.jupiter.api.Test;
@@ -22,10 +22,10 @@ class DiagnosticEndpointTest {
     @Test
     @SuppressWarnings("unchecked")
     void reportsUnavailableWithoutCallingAnythingWhenNoProviderIsConfigured() {
-        Instance<AgentProvider> provider = mock(Instance.class);
+        Instance<dev.langchain4j.model.chat.ChatModel> provider = mock(Instance.class);
         when(provider.isResolvable()).thenReturn(false);
         var endpoint = new DiagnosticEndpoint();
-        endpoint.agentProvider = provider;
+        endpoint.chatModel = provider;
 
         assertThat(endpoint.test()).startsWith("UNAVAILABLE");
         verify(provider, never()).get();

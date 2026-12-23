@@ -10,7 +10,7 @@ import io.casehub.agency.optimisation.prompt.optimiser.FewShotOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.InstructionOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.OutcomeAwareDiversityStrategy;
 import io.casehub.agency.optimisation.prompt.optimiser.TopNDiversityStrategy;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +60,7 @@ class PromptOptimisationRegistryTest {
 
         @Test
         void instructionWithProvider() {
-            var provider = mock(AgentProvider.class);
+            var provider = mock(ChatModel.class);
             var result = registry.resolve(new PromptOptimiserSpec.Instruction(), provider);
             assertThat(result).isInstanceOf(InstructionOptimiser.class);
         }
@@ -70,7 +70,7 @@ class PromptOptimisationRegistryTest {
             assertThatThrownBy(() ->
                     registry.resolve(new PromptOptimiserSpec.Instruction(), null))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("AgentProvider");
+                    .hasMessageContaining("ChatModel");
         }
     }
 

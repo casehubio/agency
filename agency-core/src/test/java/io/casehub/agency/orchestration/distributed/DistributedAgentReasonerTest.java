@@ -3,11 +3,10 @@ package io.casehub.agency.orchestration.distributed;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
 import io.casehub.agency.orchestration.loop.ObservationEvent;
 import io.casehub.agency.optimisation.prompt.SystemPromptCustomiser;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -111,31 +110,17 @@ class DistributedAgentReasonerTest {
 
     // --- test helpers ---
 
-    private static AgentProvider returning(String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    private static ChatModel returning(String response) {
+        ChatModel model = org.mockito.Mockito.mock(ChatModel.class);
+        org.mockito.Mockito.when(model.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(response)).build());
+        return model;
     }
 
-    private static AgentProvider failing() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(io.casehub.platform.agent.AgentSessionConfig config) {
-                return Multi.createFrom().failure(new RuntimeException("LLM unavailable"));
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    private static ChatModel failing() {
+        ChatModel model = org.mockito.Mockito.mock(ChatModel.class);
+        org.mockito.Mockito.when(model.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
+        return model;
     }
 }

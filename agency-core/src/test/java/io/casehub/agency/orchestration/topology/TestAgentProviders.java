@@ -1,74 +1,40 @@
 package io.casehub.agency.orchestration.topology;
 
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public final class TestAgentProviders {
     private TestAgentProviders() {}
 
-    public static AgentProvider noOp() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().empty();
-            }
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("no-op");
-            }
-        };
+    public static ChatModel noOp() {
+        return mock(ChatModel.class);
     }
 
-    static AgentProvider returning(String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel returning(String response) {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenReturn(
+                ChatResponse.builder().aiMessage(new AiMessage(response)).build());
+        return model;
     }
 
-    static AgentProvider failing() {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                return Multi.createFrom().failure(new RuntimeException("LLM unavailable"));
-            }
-
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel failing() {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("LLM unavailable"));
+        return model;
     }
 
-    static AgentProvider counting(java.util.concurrent.atomic.AtomicInteger counter, String response) {
-        return new AgentProvider() {
-            @Override
-            public Multi<AgentEvent> invoke(AgentSessionConfig config) {
-                counter.incrementAndGet();
-                return Multi.createFrom().items(
-                        new AgentEvent.TextDelta(response),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 100L, 80L, null, 0, false, null, null));
-            }
-
-            @Override
-            public AgentSession openSession(AgentSessionInit init) {
-                throw new UnsupportedOperationException("test stub");
-            }
-        };
+    static ChatModel counting(java.util.concurrent.atomic.AtomicInteger counter, String response) {
+        ChatModel model = mock(ChatModel.class);
+        when(model.chat(any(ChatRequest.class))).thenAnswer(inv -> {
+            counter.incrementAndGet();
+            return ChatResponse.builder().aiMessage(new AiMessage(response)).build();
+        });
+        return model;
     }
-
-
 }

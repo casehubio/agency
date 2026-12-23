@@ -242,7 +242,7 @@ class PatternCompilerTest {
 
     @Test
     void compilesSwarm() throws IOException {
-        var agentProvider = org.mockito.Mockito.mock(io.casehub.platform.agent.AgentProvider.class);
+        var agentProvider = org.mockito.Mockito.mock(dev.langchain4j.model.chat.ChatModel.class);
         var swarmCompiler = new PatternCompiler(new MvelExpressionEngine(), agentProvider);
         var spec          = loadPattern("swarm");
         var model         = swarmCompiler.compile(spec);

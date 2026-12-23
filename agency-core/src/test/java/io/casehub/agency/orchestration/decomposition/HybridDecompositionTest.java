@@ -10,9 +10,10 @@ import io.casehub.engine.plan.DecompositionContext;
 import io.casehub.engine.plan.DecompositionMethod;
 import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,10 +44,10 @@ class HybridDecompositionTest {
         return new RoutingCandidate(dummyAgent(), descriptor);
     }
 
-    private static AgentProvider providerReturning(String text) {
-        var provider = mock(AgentProvider.class);
-        when(provider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(text)));
+    private static ChatModel providerReturning(String text) {
+        var provider = mock(ChatModel.class);
+        when(provider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(text)).build());
         return provider;
     }
 

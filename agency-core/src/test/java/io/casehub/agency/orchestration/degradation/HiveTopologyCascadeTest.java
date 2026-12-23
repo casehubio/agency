@@ -11,12 +11,7 @@ import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.api.model.coordination.TopologyDescriptor;
 import io.casehub.api.model.coordination.TopologyType;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.AgentSessionConfig;
-import io.casehub.platform.agent.AgentSessionInit;
-import io.smallrye.mutiny.Multi;
+import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 class HiveTopologyCascadeTest {
 
@@ -32,22 +28,19 @@ class HiveTopologyCascadeTest {
 
     @BeforeEach
     void setUp() {
-        AgentProvider agentProvider = new AgentProvider() {
-            @Override public Multi<AgentEvent> invoke(AgentSessionConfig config) { return Multi.createFrom().empty(); }
-            @Override public AgentSession openSession(AgentSessionInit init) { throw new UnsupportedOperationException(); }
-        };
+        ChatModel chatModel = mock(ChatModel.class);
 
         var roles = Map.of(
                 "coordinator", AgentRole.of("coordinator", StructuralRole.INITIATOR),
                 "worker-1", AgentRole.of("worker-1", StructuralRole.CONTRACTOR),
                 "worker-2", AgentRole.of("worker-2", StructuralRole.CONTRACTOR));
 
-        topology = new HiveTopology(roles, new HivePatternAdapter(agentProvider), OrchestrationPatternType.DEBATE);
+        topology = new HiveTopology(roles, new HivePatternAdapter(chatModel), OrchestrationPatternType.DEBATE);
 
         topologyContext = new TopologyContext(
                 UUID.randomUUID(),
                 new TopologyDescriptor(TopologyType.CENTRALISED, roles),
-                agentProvider,
+                chatModel,
                 new DecisionLoopFactory(name -> ctx -> "", new EventStreamBus<>()),
                 AutonomyBudgetPolicy.defaults(),
                 DegradationPolicy.defaults());

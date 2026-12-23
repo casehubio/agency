@@ -9,8 +9,10 @@ import io.casehub.agency.summarisation.EventStreamBus;
 import io.casehub.agency.summarisation.LevelEvent;
 import io.casehub.agency.summarisation.SummarisationRunner;
 import io.casehub.agency.summarisation.WindowPolicy;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -42,16 +44,16 @@ class LlmInterpretationIntegrationTest {
     void fullPipeline_eventsAccumulate_tickTriggersLlm_handlersReceiveObservations()
             throws Exception {
 
-        // --- Mock AgentProvider ---
-        var agentProvider = mock(AgentProvider.class);
+        // --- Mock ChatModel ---
+        var agentProvider = mock(ChatModel.class);
         var llmJson = """
             {"observations":[
                 {"patternId":"risk-spike","confidence":0.92,"evidence":["risk.score"],"derivedFrom":[],"details":{"delta":0.37},"reasoning":"Risk jumped significantly"},
                 {"patternId":"compound-alert","confidence":0.85,"evidence":["tx.amount"],"derivedFrom":["risk-spike"],"details":{},"reasoning":"Compound pattern detected"}
             ]}
             """;
-        when(agentProvider.invoke(any())).thenReturn(
-            Multi.createFrom().item(new AgentEvent.TextDelta(llmJson)));
+        when(agentProvider.chat(any(ChatRequest.class))).thenReturn(
+            ChatResponse.builder().aiMessage(new AiMessage(llmJson)).build());
 
         // --- Mock EnvironmentWriter ---
         var writer = mock(EnvironmentWriter.class);
@@ -150,7 +152,7 @@ class LlmInterpretationIntegrationTest {
 
     @Test
     void changeGating_suppressesWhenNoWatchedKeysChanged() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var outputBus = new EventStreamBus<LlmObservationResult>();
         var received = new ArrayList<LlmObservationResult>();
         outputBus.subscribe(e -> true, event -> received.add(event.payload()));
@@ -186,7 +188,7 @@ class LlmInterpretationIntegrationTest {
 
         runner.tick(2000L).toCompletableFuture().get(5, TimeUnit.SECONDS);
 
-        // AgentProvider should NOT have been called
+        // ChatModel should NOT have been called
         assertThat(received).isEmpty();
     }
 

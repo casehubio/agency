@@ -1,8 +1,9 @@
 package io.casehub.agency.perception.narrative;
 
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
 
@@ -21,11 +22,11 @@ class DecisionNarrativeSummariserTest {
 
     @Test
     void summarise_withLlmResponse_producesNarrative() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var jsonResponse = """
                 {"explanation":"Agent analyst-3 was selected because CBR found 5 similar cases.","evidenceSources":["RoutingDecision","CbrRetrieval"],"confidence":0.85}""";
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(jsonResponse)));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(jsonResponse)).build());
 
         var summariser = new DecisionNarrativeSummariser(agentProvider);
         var step = new StepDecisionSummary("case1", "route-analyst",
@@ -42,11 +43,11 @@ class DecisionNarrativeSummariserTest {
 
     @Test
     void summarise_withPreviousNarrative_passedToPrompt() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
+        var agentProvider = mock(ChatModel.class);
         var jsonResponse = """
                 {"explanation":"Extended narrative.","evidenceSources":["StepOutcome"],"confidence":0.9}""";
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().item(new AgentEvent.TextDelta(jsonResponse)));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(jsonResponse)).build());
 
         var summariser = new DecisionNarrativeSummariser(agentProvider);
         var previous = new DecisionNarrative("case1", List.of("step1"), "Previous explanation.", List.of("RoutingDecision"), 0.8, T1);
@@ -61,9 +62,9 @@ class DecisionNarrativeSummariserTest {
 
     @Test
     void summarise_llmFailure_fallsBackToTemplate() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().failure(new RuntimeException("LLM unavailable")));
+        var agentProvider = mock(ChatModel.class);
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenThrow(new RuntimeException("LLM unavailable"));
 
         var summariser = new DecisionNarrativeSummariser(agentProvider);
         var step = new StepDecisionSummary("case1", "route-analyst",
@@ -79,9 +80,9 @@ class DecisionNarrativeSummariserTest {
 
     @Test
     void summarise_emptyLlmResponse_fallsBackToTemplate() throws Exception {
-        var agentProvider = mock(AgentProvider.class);
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().empty());
+        var agentProvider = mock(ChatModel.class);
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage("")).build());
 
         var summariser = new DecisionNarrativeSummariser(agentProvider);
         var step = new StepDecisionSummary("case1", "step1",
@@ -95,12 +96,10 @@ class DecisionNarrativeSummariserTest {
 
     @Test
     void summarise_fencedJsonResponse_parsedCorrectly() throws Exception {
-        var agentProvider  = mock(AgentProvider.class);
+        var agentProvider  = mock(ChatModel.class);
         var fencedResponse = "```json\n{\"explanation\":\"fenced explanation\",\"evidenceSources\":[\"RoutingDecision\"],\"confidence\":0.9}\n```";
-        when(agentProvider.invoke(any(AgentSessionConfig.class)))
-                .thenReturn(Multi.createFrom().items(
-                        new AgentEvent.TextDelta(fencedResponse),
-                        new AgentEvent.InvocationComplete(10, 5, 0, 0, 0, null, 200L, 150L, "s1", 1, false, null, null)));
+        when(agentProvider.chat(any(ChatRequest.class)))
+                .thenReturn(ChatResponse.builder().aiMessage(new AiMessage(fencedResponse)).build());
 
         var summariser = new DecisionNarrativeSummariser(agentProvider);
         var step = new StepDecisionSummary("case1", "step1",
