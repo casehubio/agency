@@ -26,7 +26,7 @@ import io.casehub.api.spi.routing.TrustRoutingPolicyProvider;
 import io.casehub.ledger.api.spi.TrustScoreSource;
 import io.casehub.ledger.routing.TrustCandidateClassifier;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ScoredCandidate;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -36,7 +36,7 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
     private static final System.Logger LOG =
             System.getLogger(LlmAgentRoutingStrategy.class.getName());
 
-    private final @Nullable AgentProvider              agentProvider;
+    private final @Nullable ChatModel              chatModel;
     private final @Nullable TrustCandidateClassifier   classifier;
     private final @Nullable TrustScoreSource           scoreSource;
     private final @Nullable TrustRoutingPolicyProvider policyProvider;
@@ -47,14 +47,14 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
 
 
     public LlmAgentRoutingStrategy(
-            final @Nullable AgentProvider agentProvider,
+            final @Nullable ChatModel chatModel,
             final @Nullable TrustCandidateClassifier classifier,
             final @Nullable TrustScoreSource scoreSource,
             final @Nullable TrustRoutingPolicyProvider policyProvider,
             final RoutingPromptAssembler promptAssembler,
             final @Nullable SystemPromptCustomiser systemPromptCustomiser,
             final int promptBudgetChars) {
-        this.agentProvider          = agentProvider;
+        this.chatModel          = chatModel;
         this.classifier             = classifier;
         this.scoreSource            = scoreSource;
         this.policyProvider         = policyProvider;
@@ -65,18 +65,18 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
     }
 
     public LlmAgentRoutingStrategy(
-            final @Nullable AgentProvider agentProvider,
+            final @Nullable ChatModel chatModel,
             final @Nullable TrustCandidateClassifier classifier,
             final @Nullable TrustScoreSource scoreSource,
             final @Nullable TrustRoutingPolicyProvider policyProvider,
             final RoutingPromptAssembler promptAssembler,
             final @Nullable SystemPromptCustomiser systemPromptCustomiser) {
-        this(agentProvider, classifier, scoreSource, policyProvider,
+        this(chatModel, classifier, scoreSource, policyProvider,
              promptAssembler, systemPromptCustomiser, Integer.MAX_VALUE);
     }
 
     public LlmAgentRoutingStrategy(
-            final @Nullable AgentProvider agentProvider,
+            final @Nullable ChatModel chatModel,
             final @Nullable TrustCandidateClassifier classifier,
             final @Nullable TrustScoreSource scoreSource,
             final @Nullable TrustRoutingPolicyProvider policyProvider,
@@ -84,7 +84,7 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
             final @Nullable SystemPromptCustomiser systemPromptCustomiser,
             final int promptBudgetChars,
             final @Nullable VariantSelector variantSelector) {
-        this.agentProvider          = agentProvider;
+        this.chatModel          = chatModel;
         this.classifier             = classifier;
         this.scoreSource            = scoreSource;
         this.policyProvider         = policyProvider;
@@ -106,8 +106,8 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
         if (candidates.isEmpty()) {
             return RoutingResult.unresolvable("no candidates available");
         }
-        if (agentProvider == null) {
-            return RoutingResult.unresolvable("AgentProvider not available");
+        if (chatModel == null) {
+            return RoutingResult.unresolvable("ChatModel not available");
         }
 
         return doSelect(context, candidates);
@@ -144,7 +144,7 @@ public class LlmAgentRoutingStrategy implements AgentRoutingStrategy {
                                     ? systemPromptCustomiser.customise(RoutingSupport.SYSTEM_PROMPT, "llm-routing", selectedSlot)
                                     : RoutingSupport.SYSTEM_PROMPT;
         final String response =
-                RoutingSupport.invokeAndCollect(agentProvider, systemPrompt, prompt);
+                RoutingSupport.invokeAndCollect(chatModel, systemPrompt, prompt);
 
         if (response == null) {
             if (proceed.classified() != null) {

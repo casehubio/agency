@@ -1,5 +1,6 @@
 package io.casehub.agency;
 
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.agency.communication.channel.summary.ChannelSummariser;
 import io.casehub.agency.communication.channel.summary.HeuristicMessageSummariser;
 import io.casehub.agency.communication.channel.summary.NoOpThreadSummaryStore;
@@ -73,7 +74,6 @@ import io.casehub.neocortex.memory.cbr.CbrRecordStore;
 import io.casehub.neocortex.memory.reflection.ReflectionOrchestrator;
 import io.casehub.neocortex.mindmap.intelligence.CuriosityChannelComputer;
 import io.casehub.neocortex.mindmap.intelligence.InformationGapDetector;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.session.SessionPipeline;
 import io.casehub.qhorus.api.channel.ThreadSummaryUpdatedEvent;
 import io.casehub.qhorus.api.message.Message;
@@ -103,7 +103,7 @@ public class AgencyBeans {
     @Inject Instance<GoalEscalationPolicy> goalEscalationPolicyInstance;
     @Inject Instance<CrossAxisGoalEnricher> crossAxisGoalEnricherInstance;
     @Inject Instance<GoalSignalStore> goalSignalStoreInstance;
-    @Inject Instance<AgentProvider> agentProviderInstance;
+    @Inject Instance<ChatModel> chatModelInstance;
     @Inject Instance<TrustCandidateClassifier> classifierInstance;
     @Inject Instance<TrustScoreSource> scoreSourceInstance;
     @Inject Instance<TrustRoutingPolicyProvider> policyProviderInstance;
@@ -430,7 +430,7 @@ public class AgencyBeans {
     public LlmAgentRoutingStrategy llmAgentRoutingStrategy(
             RoutingPromptAssembler promptAssembler) {
         return new LlmAgentRoutingStrategy(
-                nullableFrom(agentProviderInstance),
+                nullableFrom(chatModelInstance),
                 nullableFrom(classifierInstance),
                 nullableFrom(scoreSourceInstance),
                 nullableFrom(policyProviderInstance),
@@ -455,14 +455,14 @@ public class AgencyBeans {
 
     @Produces @ApplicationScoped
     public DecisionNarrativePipeline decisionNarrativePipeline(
-            AgentProvider agentProvider) {
-        return new DecisionNarrativePipeline(agentProvider);
+            ChatModel chatModel) {
+        return new DecisionNarrativePipeline(chatModel);
     }
 
     @Produces @ApplicationScoped
     public DecisionNarrativeSummariser decisionNarrativeSummariser(
-            AgentProvider agentProvider) {
-        return new DecisionNarrativeSummariser(agentProvider);
+            ChatModel chatModel) {
+        return new DecisionNarrativeSummariser(chatModel);
     }
 
     // ── Helpers ──

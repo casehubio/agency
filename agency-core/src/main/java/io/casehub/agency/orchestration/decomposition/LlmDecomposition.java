@@ -14,8 +14,7 @@ import io.casehub.engine.plan.DagPlan;
 import io.casehub.engine.plan.DecompositionContext;
 import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -52,7 +51,7 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
                                                           Use agent assignments for concrete actions an agent can execute directly. \
                                                           Order matters — steps execute sequentially.""";
 
-    private final AgentProvider       agentProvider;
+    private final ChatModel       chatModel;
     private final Function<T, String> stateRenderer;
     private final int                 maxDepth;
     private final @Nullable SystemPromptCustomiser systemPromptCustomiser;
@@ -60,14 +59,14 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
     private final @Nullable PromptVariantStore variantStore;
 
 
-    public LlmDecomposition(AgentProvider agentProvider, Function<T, String> stateRenderer,
+    public LlmDecomposition(ChatModel chatModel, Function<T, String> stateRenderer,
                             int maxDepth, @Nullable SystemPromptCustomiser systemPromptCustomiser,
                             @Nullable VariantSelector variantSelector,
                             @Nullable PromptVariantStore variantStore) {
         if (maxDepth < 1) {
             throw new IllegalArgumentException("maxDepth must be >= 1, got " + maxDepth);
         }
-        this.agentProvider          = agentProvider;
+        this.chatModel          = chatModel;
         this.stateRenderer          = stateRenderer;
         this.maxDepth               = maxDepth;
         this.systemPromptCustomiser = systemPromptCustomiser;
@@ -75,21 +74,21 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
         this.variantStore           = variantStore;
     }
 
-    public LlmDecomposition(AgentProvider agentProvider, Function<T, String> stateRenderer,
+    public LlmDecomposition(ChatModel chatModel, Function<T, String> stateRenderer,
                             int maxDepth) {
-        this(agentProvider, stateRenderer, maxDepth, null, null, null);
+        this(chatModel, stateRenderer, maxDepth, null, null, null);
     }
 
-    public LlmDecomposition(AgentProvider agentProvider, Function<T, String> stateRenderer) {
-        this(agentProvider, stateRenderer, 1);
+    public LlmDecomposition(ChatModel chatModel, Function<T, String> stateRenderer) {
+        this(chatModel, stateRenderer, 1);
     }
 
-    public LlmDecomposition(AgentProvider agentProvider, int maxDepth) {
-        this(agentProvider, Object::toString, maxDepth);
+    public LlmDecomposition(ChatModel chatModel, int maxDepth) {
+        this(chatModel, Object::toString, maxDepth);
     }
 
-    public LlmDecomposition(AgentProvider agentProvider) {
-        this(agentProvider, Object::toString, 1);
+    public LlmDecomposition(ChatModel chatModel) {
+        this(chatModel, Object::toString, 1);
     }
 
     private static @Nullable AgentRef resolveAgent(String name,
@@ -127,9 +126,7 @@ public class LlmDecomposition<T> implements DecompositionStrategy<T> {
         try {
             var systemPrompt = selectSystemPrompt(agenticCtx.depth());
             var userPrompt   = buildUserPrompt(goal, agenticCtx);
-            var config       = AgentSessionConfig.of(systemPrompt, userPrompt);
-
-            var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+            var result = StructuredAgentInvoker.invokeRaw(chatModel, systemPrompt, userPrompt);
             if (result instanceof InvocationResult.AgentError<?> err) {
                 throw new RuntimeException("LLM decomposition failed: " + err.reason());
             }

@@ -6,7 +6,7 @@ import io.casehub.agency.orchestration.multiswarm.MultiSwarmTopology;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;
 import io.casehub.api.spi.stigmergy.ConvergenceSignal;
 import io.casehub.api.spi.stigmergy.ConvergenceState;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 public class MultiSwarmTopologyCompiler {
@@ -14,7 +14,7 @@ public class MultiSwarmTopologyCompiler {
     public record CompiledMultiSwarm(MultiSwarmTopology topology) {}
 
     public CompiledMultiSwarm compile(TopologySpec.MultiSwarm spec,
-                                      @Nullable AgentProvider agentProvider,
+                                      @Nullable ChatModel chatModel,
                                       MultiSwarmRegistry registry) {
         if (spec.swarms() == null || spec.swarms().isEmpty()) {
             throw new IllegalArgumentException("Multi-swarm topology requires at least one child swarm");
@@ -47,8 +47,8 @@ public class MultiSwarmTopologyCompiler {
             });
         }
 
-        if (agentProvider != null) {
-            builder.agentProvider(agentProvider);
+        if (chatModel != null) {
+            builder.chatModel(chatModel);
         }
         return new CompiledMultiSwarm(builder.build());
     }

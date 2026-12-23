@@ -34,7 +34,7 @@ public class SpeechWebSocket {
     AvatarConfig avatarConfig;
 
     @Inject
-    jakarta.enterprise.inject.Instance<io.casehub.platform.agent.AgentProvider> agentProvider;
+    jakarta.enterprise.inject.Instance<dev.langchain4j.model.chat.ChatModel> chatModelInstance;
 
 
     @Inject
@@ -105,57 +105,46 @@ public class SpeechWebSocket {
 
         java.util.function.Function<AssembledPrompt, String> generator    = null;
         SpeechSession.StreamingResponseGenerator             streamingGen = null;
-        try { if (agentProvider.isResolvable()) {
-            var agent = agentProvider.get();
+        try { if (chatModelInstance.isResolvable()) {
+            var model = chatModelInstance.get();
             generator = prompt -> {
-                var config = prompt.model() != null
-                             ? io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage(), prompt.model())
-                             : io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage());
-                return agent.invoke(config)
-                            .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
-                            .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
-                            .collect().asList()
-                            .map(parts -> String.join("", parts))
-                            .await().atMost(java.time.Duration.ofSeconds(60));
+                var messages = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+                if (prompt.systemPrompt() != null && !prompt.systemPrompt().isBlank()) {
+                    messages.add(dev.langchain4j.data.message.SystemMessage.from(prompt.systemPrompt()));
+                }
+                messages.add(dev.langchain4j.data.message.UserMessage.from(prompt.userMessage()));
+                var response = model.chat(dev.langchain4j.model.chat.request.ChatRequest.builder()
+                        .messages(messages).build());
+                return response.aiMessage().text();
             };
 
             streamingGen = (prompt, onSentence) -> {
-                var config = prompt.model() != null
-                             ? io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage(), prompt.model())
-                             : io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage());
-                var buffer   = new StringBuilder();
-                var fullText = new StringBuilder();
+                var messages = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+                if (prompt.systemPrompt() != null && !prompt.systemPrompt().isBlank()) {
+                    messages.add(dev.langchain4j.data.message.SystemMessage.from(prompt.systemPrompt()));
+                }
+                messages.add(dev.langchain4j.data.message.UserMessage.from(prompt.userMessage()));
+                var response = model.chat(dev.langchain4j.model.chat.request.ChatRequest.builder()
+                        .messages(messages).build());
+                var fullText = response.aiMessage().text();
 
-                agent.invoke(config)
-                     .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
-                     .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
-                     .onItem().invoke(delta -> {
-                         fullText.append(delta);
-                         buffer.append(delta);
-                         int boundary = findSentenceBoundary(buffer);
-                         while (boundary > 0) {
-                             String sentence = buffer.substring(0, boundary).trim();
-                             buffer.delete(0, boundary);
-                             if (!sentence.isEmpty()) {
-                                 onSentence.accept(sentence);
-                             }
-                             boundary = findSentenceBoundary(buffer);
-                         }
-                     })
-                     .collect().last()
-                     .await().atMost(java.time.Duration.ofSeconds(120));
-
+                var buffer = new StringBuilder(fullText);
+                int boundary = findSentenceBoundary(buffer);
+                while (boundary > 0) {
+                    String sentence = buffer.substring(0, boundary).trim();
+                    buffer.delete(0, boundary);
+                    if (!sentence.isEmpty()) {
+                        onSentence.accept(sentence);
+                    }
+                    boundary = findSentenceBoundary(buffer);
+                }
                 if (!buffer.isEmpty()) {
                     String remaining = buffer.toString().trim();
                     if (!remaining.isEmpty()) {
                         onSentence.accept(remaining);
                     }
                 }
-                return fullText.toString();
+                return fullText;
             };
         } } catch (Exception e) {
             System.getLogger("speech-ws").log(System.Logger.Level.WARNING,

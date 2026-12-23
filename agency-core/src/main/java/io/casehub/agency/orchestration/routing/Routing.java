@@ -2,7 +2,7 @@ package io.casehub.agency.orchestration.routing;
 
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.orchestration.routing.FirstMatchRouting;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.function.Predicate;
 
@@ -21,7 +21,7 @@ public final class Routing {
         return new SequentialRouting<>();
     }
 
-    public static <T> LlmSelectedRouting<T> llmSelected(AgentProvider agentProvider) {
-        return new LlmSelectedRouting<>(agentProvider);
+    public static <T> LlmSelectedRouting<T> llmSelected(ChatModel chatModel) {
+        return new LlmSelectedRouting<>(chatModel);
     }
 }

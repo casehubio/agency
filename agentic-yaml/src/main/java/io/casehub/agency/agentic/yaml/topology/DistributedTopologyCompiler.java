@@ -5,7 +5,7 @@ import io.casehub.agency.orchestration.topology.DistributedTopology;
 import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,14 +17,14 @@ public class DistributedTopologyCompiler {
             Map<String, AgentRole> agentRoles
     ) {}
 
-    public CompiledDistributed compile(TopologySpec.Distributed spec, AgentProvider agentProvider) {
+    public CompiledDistributed compile(TopologySpec.Distributed spec, ChatModel chatModel) {
         if (spec.agents() == null || spec.agents().isEmpty()) {
             throw new IllegalArgumentException("Distributed topology requires at least one agent");
         }
 
         var agentRoles = buildAgentRoles(spec.agents());
         var builder = new DistributedTopologyBuilder()
-                .agentProvider(agentProvider)
+                .chatModel(chatModel)
                 .agentRoles(agentRoles);
 
         if (spec.convergenceThreshold() != null) {

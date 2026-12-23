@@ -4,7 +4,7 @@ import io.casehub.engine.plan.DagPlan;
 import io.casehub.engine.plan.DecompositionContext;
 import io.casehub.engine.plan.DecompositionStrategy;
 import io.casehub.engine.plan.TaskNode;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.Objects;
 import java.util.function.Function;
@@ -16,22 +16,22 @@ public class HybridDecomposition<T> implements DecompositionStrategy<T> {
     private final DecompositionStrategy<T> primaryStrategy;
     private final DecompositionStrategy<T> fallbackStrategy;
 
-    public HybridDecomposition(AgentProvider agentProvider) {
-        this(new StaticDecomposition<>(), new LlmDecomposition<>(agentProvider));
+    public HybridDecomposition(ChatModel chatModel) {
+        this(new StaticDecomposition<>(), new LlmDecomposition<>(chatModel));
     }
 
-    public HybridDecomposition(AgentProvider agentProvider, int maxDepth) {
-        this(new StaticDecomposition<>(), new LlmDecomposition<>(agentProvider, maxDepth));
+    public HybridDecomposition(ChatModel chatModel, int maxDepth) {
+        this(new StaticDecomposition<>(), new LlmDecomposition<>(chatModel, maxDepth));
     }
 
 
-    public HybridDecomposition(AgentProvider agentProvider, Function<T, String> stateRenderer) {
-        this(new StaticDecomposition<>(), new LlmDecomposition<>(agentProvider, stateRenderer));
+    public HybridDecomposition(ChatModel chatModel, Function<T, String> stateRenderer) {
+        this(new StaticDecomposition<>(), new LlmDecomposition<>(chatModel, stateRenderer));
     }
 
-    public HybridDecomposition(AgentProvider agentProvider, Function<T, String> stateRenderer,
+    public HybridDecomposition(ChatModel chatModel, Function<T, String> stateRenderer,
                                int maxDepth) {
-        this(new StaticDecomposition<>(), new LlmDecomposition<>(agentProvider, stateRenderer, maxDepth));
+        this(new StaticDecomposition<>(), new LlmDecomposition<>(chatModel, stateRenderer, maxDepth));
     }
 
 

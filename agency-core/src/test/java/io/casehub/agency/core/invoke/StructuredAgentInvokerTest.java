@@ -16,13 +16,14 @@
 package io.casehub.agency.core.invoke;
 
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationMetadata;
-import java.util.List;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSessionConfig;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -340,5 +341,36 @@ class StructuredAgentInvokerTest {
         var nested = "{\"outer\": {\"inner\": 1}}";
         assertThat(StructuredAgentInvoker.extractJson("before " + nested + " after"))
                 .isEqualTo(nested);
+    }
+
+    @Test
+    void chatModelInvokeTextReturnsAiMessageText() {
+        var chatModel = mock(dev.langchain4j.model.chat.ChatModel.class);
+        when(chatModel.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class))).thenReturn(
+                dev.langchain4j.model.chat.response.ChatResponse.builder()
+                                                                .aiMessage(dev.langchain4j.data.message.AiMessage.from("Hello from ChatModel"))
+                                                                .tokenUsage(new dev.langchain4j.model.output.TokenUsage(15, 8))
+                                                                .build());
+
+        var result = StructuredAgentInvoker.invokeText(chatModel, "system", "user");
+
+        assertThat(result).isInstanceOf(InvocationResult.Success.class);
+        var success = (InvocationResult.Success<String>) result;
+        assertThat(success.value()).isEqualTo("Hello from ChatModel");
+        assertThat(success.metadata().inputTokens()).isEqualTo(15);
+        assertThat(success.metadata().outputTokens()).isEqualTo(8);
+    }
+
+    @Test
+    void chatModelInvokeTextReturnsErrorOnEmptyResponse() {
+        var chatModel = mock(dev.langchain4j.model.chat.ChatModel.class);
+        when(chatModel.chat(any(dev.langchain4j.model.chat.request.ChatRequest.class))).thenReturn(
+                dev.langchain4j.model.chat.response.ChatResponse.builder()
+                                                                .aiMessage(dev.langchain4j.data.message.AiMessage.from(""))
+                                                                .tokenUsage(new dev.langchain4j.model.output.TokenUsage(5, 0))
+                                                                .build());
+
+        var result = StructuredAgentInvoker.invokeText(chatModel, "system", "user");
+        assertThat(result).isInstanceOf(InvocationResult.AgentError.class);
     }
 }

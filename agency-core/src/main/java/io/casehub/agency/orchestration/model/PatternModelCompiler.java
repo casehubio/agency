@@ -22,7 +22,7 @@ import io.casehub.agency.orchestration.routing.SequentialRouting;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
 import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.engine.plan.DecompositionStrategy;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -30,10 +30,10 @@ import java.util.List;
 
 public class PatternModelCompiler {
 
-    private final @Nullable AgentProvider agentProvider;
+    private final @Nullable ChatModel chatModel;
 
-    public PatternModelCompiler(@Nullable AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public PatternModelCompiler(@Nullable ChatModel chatModel) {
+        this.chatModel = chatModel;
     }
 
     @SuppressWarnings("unchecked")
@@ -99,9 +99,9 @@ public class PatternModelCompiler {
             case PatternModel.Voting ignored -> new SelectAllRouting<>();
             case PatternModel.Htn ignored -> new SequentialRouting<>();
             case PatternModel.Swarm ignored -> {
-                if (agentProvider == null) {
+                if (chatModel == null) {
                     throw new IllegalStateException(
-                        "Swarm pattern requires AgentProvider but none was supplied");
+                        "Swarm pattern requires ChatModel but none was supplied");
                 }
                 yield new FirstMatchRouting<>(candidate -> true);
             }
@@ -115,11 +115,11 @@ public class PatternModelCompiler {
             case RoutingModel.FirstMatch ignored -> new FirstMatchRouting<>(candidate -> true);
             case RoutingModel.SelectAll ignored -> new SelectAllRouting<>();
             case RoutingModel.LlmSelected ignored -> {
-                if (agentProvider == null) {
+                if (chatModel == null) {
                     throw new IllegalStateException(
-                        "LlmSelected routing requires AgentProvider but none was supplied");
+                        "LlmSelected routing requires ChatModel but none was supplied");
                 }
-                yield new LlmSelectedRouting<>(agentProvider);
+                yield new LlmSelectedRouting<>(chatModel);
             }
         };
     }

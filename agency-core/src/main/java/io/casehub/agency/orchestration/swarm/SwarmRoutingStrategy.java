@@ -10,8 +10,7 @@ import io.casehub.platform.agent.budget.BudgetPriority;
 import io.casehub.agency.orchestration.routing.RoutingContext;
 import io.casehub.agency.orchestration.routing.RoutingDecision;
 import io.casehub.agency.orchestration.routing.RoutingStrategy;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -29,7 +28,7 @@ public class SwarmRoutingStrategy implements RoutingStrategy<SwarmContext>, Toke
     private static final System.Logger LOG =
             System.getLogger(SwarmRoutingStrategy.class.getName());
 
-    private final              AgentProvider            agentProvider;
+    private final              ChatModel            chatModel;
     private final              SwarmExperienceSection   experienceSection;
     private final              int                      preFilterThreshold;
     private final @Nullable    SystemPromptCustomiser   promptCustomiser;
@@ -39,18 +38,18 @@ public class SwarmRoutingStrategy implements RoutingStrategy<SwarmContext>, Toke
     private @Nullable          LongConsumer tokenRecorder;
 
 
-    public SwarmRoutingStrategy(AgentProvider agentProvider,
+    public SwarmRoutingStrategy(ChatModel chatModel,
                                 SwarmExperienceSection experienceSection,
                                 int preFilterThreshold) {
-        this(agentProvider, experienceSection, preFilterThreshold, null, List.of());
+        this(chatModel, experienceSection, preFilterThreshold, null, List.of());
     }
 
-    public SwarmRoutingStrategy(AgentProvider agentProvider,
+    public SwarmRoutingStrategy(ChatModel chatModel,
                                 SwarmExperienceSection experienceSection,
                                 int preFilterThreshold,
                                 @Nullable SystemPromptCustomiser promptCustomiser,
                                 List<SwarmPromptSection> additionalSections) {
-        this.agentProvider      = agentProvider;
+        this.chatModel      = chatModel;
         this.experienceSection  = experienceSection;
         this.preFilterThreshold = preFilterThreshold;
         this.promptCustomiser   = promptCustomiser;
@@ -109,9 +108,7 @@ public class SwarmRoutingStrategy implements RoutingStrategy<SwarmContext>, Toke
         var userMessage = "Select agents for the swarm team and assign roles. " +
                           "Respond in JSON: {\"agents\": [names], \"teams\": {\"teamName\": [names]}, " +
                           "\"strategy\": \"description\"}";
-        var config = AgentSessionConfig.of(prompt, userMessage);
-
-        var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeRaw(chatModel, prompt, userMessage);
         if (result instanceof StructuredAgentInvoker.InvocationResult.Success<?> s) {
             long tokens = s.metadata().inputTokens() + s.metadata().outputTokens();
             if (tokenRecorder != null) {

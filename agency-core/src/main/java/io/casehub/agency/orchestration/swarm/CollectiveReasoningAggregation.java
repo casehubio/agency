@@ -9,8 +9,7 @@ import io.casehub.agency.orchestration.aggregation.AggregationStrategy;
 import io.casehub.platform.agent.budget.AutonomyBudgetPool;
 import io.casehub.platform.agent.budget.BudgetGrant;
 import io.casehub.platform.agent.budget.BudgetPriority;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -24,22 +23,22 @@ public class CollectiveReasoningAggregation implements AggregationStrategy<Swarm
     private static final System.Logger LOG =
             System.getLogger(CollectiveReasoningAggregation.class.getName());
 
-    private final           AgentProvider          agentProvider;
+    private final           ChatModel          chatModel;
     private final @Nullable SystemPromptCustomiser promptCustomiser;
     private @Nullable       String                 variantSlot;
     private @Nullable       AutonomyBudgetPool     budgetPool;
     private @Nullable       LongConsumer tokenRecorder;
 
 
-    public CollectiveReasoningAggregation(AgentProvider agentProvider,
+    public CollectiveReasoningAggregation(ChatModel chatModel,
                                           @Nullable SystemPromptCustomiser promptCustomiser) {
-        this.agentProvider    = agentProvider;
+        this.chatModel    = chatModel;
         this.promptCustomiser = promptCustomiser;
     }
 
 
-    public CollectiveReasoningAggregation(AgentProvider agentProvider) {
-        this(agentProvider, null);
+    public CollectiveReasoningAggregation(ChatModel chatModel) {
+        this(chatModel, null);
     }
 
     public void setBudgetPool(@Nullable AutonomyBudgetPool pool) {
@@ -83,9 +82,7 @@ public class CollectiveReasoningAggregation implements AggregationStrategy<Swarm
                           "{\"agreements\": [...], \"disagreements\": [...], " +
                           "\"complementaryObservations\": [...], \"confidence\": 0.0-1.0, " +
                           "\"minorityViewpoints\": [...]}";
-        var config = AgentSessionConfig.of(prompt, userMessage);
-
-        var invResult = StructuredAgentInvoker.invoke(agentProvider, config, SwarmAggregationState.class);
+        var invResult = StructuredAgentInvoker.invoke(chatModel, prompt, userMessage, SwarmAggregationState.class);
         if (invResult instanceof StructuredAgentInvoker.InvocationResult.Success<SwarmAggregationState> s) {
             long tokens = s.metadata().inputTokens() + s.metadata().outputTokens();
             if (tokenRecorder != null) {

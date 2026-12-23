@@ -7,8 +7,7 @@ import io.casehub.engine.plan.DecompositionMethod;
 import io.casehub.engine.plan.TaskNode;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,15 +27,15 @@ public class LlmDecompositionHeuristic<T> implements DecompositionHeuristic<T> {
 
             Respond with JSON only: [{"method": 1, "score": 0.8}, {"method": 2, "score": 0.4}]""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
     private final Function<T, String> stateRenderer;
 
-    public LlmDecompositionHeuristic(AgentProvider agentProvider) {
-        this(agentProvider, Object::toString);
+    public LlmDecompositionHeuristic(ChatModel chatModel) {
+        this(chatModel, Object::toString);
     }
 
-    public LlmDecompositionHeuristic(AgentProvider agentProvider, Function<T, String> stateRenderer) {
-        this.agentProvider = Objects.requireNonNull(agentProvider, "agentProvider");
+    public LlmDecompositionHeuristic(ChatModel chatModel, Function<T, String> stateRenderer) {
+        this.chatModel = Objects.requireNonNull(chatModel, "chatModel");
         this.stateRenderer = Objects.requireNonNull(stateRenderer, "stateRenderer");
     }
 
@@ -45,9 +44,7 @@ public class LlmDecompositionHeuristic<T> implements DecompositionHeuristic<T> {
                                           List<DecompositionMethod<T>> methods,
                                           DecompositionContext<T> context) {
         var prompt = buildPrompt(task, methods, context);
-        var config = AgentSessionConfig.of(SYSTEM_PROMPT, prompt);
-
-        var result = StructuredAgentInvoker.invokeText(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeText(chatModel, SYSTEM_PROMPT, prompt);
         if (result instanceof InvocationResult.Success<String> s) {
             return parseResponse(s.value(), methods);
         }

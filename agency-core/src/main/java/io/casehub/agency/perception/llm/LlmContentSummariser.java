@@ -4,8 +4,7 @@ import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.summarisation.ContentSummariser;
 import io.casehub.agency.summarisation.SummaryMode;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.qhorus.api.spi.SummaryResult;
 import org.jspecify.annotations.Nullable;
 
@@ -30,25 +29,25 @@ public class LlmContentSummariser<T> implements ContentSummariser<T, SummaryResu
             new items, append a brief update section summarising the new items. \
             Do not modify the existing summary. Be concise. Use plain text.""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
     private final Function<T, String> renderer;
     private final SummaryMode mode;
     private final @Nullable String preamble;
 
-    public LlmContentSummariser(AgentProvider agentProvider,
+    public LlmContentSummariser(ChatModel chatModel,
                                  Function<T, String> renderer,
                                  SummaryMode mode,
                                  @Nullable String preamble) {
-        this.agentProvider = agentProvider;
+        this.chatModel = chatModel;
         this.renderer = renderer;
         this.mode = mode;
         this.preamble = preamble;
     }
 
-    public LlmContentSummariser(AgentProvider agentProvider,
+    public LlmContentSummariser(ChatModel chatModel,
                                  Function<T, String> renderer,
                                  SummaryMode mode) {
-        this(agentProvider, renderer, mode, null);
+        this(chatModel, renderer, mode, null);
     }
 
     @Override
@@ -56,9 +55,7 @@ public class LlmContentSummariser<T> implements ContentSummariser<T, SummaryResu
             List<T> items, @Nullable SummaryResult previous) {
         String systemPrompt = mode == SummaryMode.EDIT ? EDIT_PROMPT : APPEND_PROMPT;
         String userPrompt = buildPrompt(items, previous);
-        var config = AgentSessionConfig.of(systemPrompt, userPrompt);
-
-        var result = StructuredAgentInvoker.invokeText(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeText(chatModel, systemPrompt, userPrompt);
         if (result instanceof InvocationResult.AgentError<String> err) {
             return CompletableFuture.failedFuture(
                     new RuntimeException("LLM summarisation failed: " + err.reason()));

@@ -23,27 +23,27 @@ import io.casehub.api.spi.judgment.CallerConfig;
 import io.casehub.api.spi.judgment.CallerIdentity;
 import io.casehub.api.spi.judgment.Evidence;
 import io.casehub.api.spi.judgment.EvidenceType;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.List;
 
 public class LlmJudgmentPhase<T> implements JudgmentPhase<T> {
 
-  private final AgentProvider agentProvider;
+  private final ChatModel chatModel;
   private final PatternJudgmentConfig config;
   private final io.casehub.api.spi.judgment.JudgmentVerifier verifier;
 
   public LlmJudgmentPhase(
-      AgentProvider agentProvider,
+      ChatModel chatModel,
       PatternJudgmentConfig config,
       io.casehub.api.spi.judgment.JudgmentVerifier verifier) {
-    this.agentProvider = agentProvider;
+    this.chatModel = chatModel;
     this.config = config;
     this.verifier = verifier;
   }
 
-  public LlmJudgmentPhase(AgentProvider agentProvider, PatternJudgmentConfig config) {
-    this(agentProvider, config, null);
+  public LlmJudgmentPhase(ChatModel chatModel, PatternJudgmentConfig config) {
+    this(chatModel, config, null);
   }
 
   @Override
@@ -64,7 +64,7 @@ public class LlmJudgmentPhase<T> implements JudgmentPhase<T> {
                 : "You are a judgment evaluator. Review the work output and respond with "
                   + "APPROVE if the output is satisfactory, or REJECT followed by specific "
                   + "feedback if it needs improvement. Only respond with one of these two formats.";
-        String llmOutput = AgentText.invoke(agentProvider, systemPrompt, prompt).trim();
+        String llmOutput = AgentText.invoke(chatModel, systemPrompt, prompt).trim();
 
         var evidence       = List.of(Evidence.of("llm-reasoning", EvidenceType.REASONING, llmOutput));
         var callerIdentity = buildCallerIdentity();

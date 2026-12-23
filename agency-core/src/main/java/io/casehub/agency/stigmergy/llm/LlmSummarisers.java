@@ -4,8 +4,7 @@ import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.perception.observation.ObservationContext;
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.summarisation.ContentSummariser;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -23,7 +22,7 @@ public final class LlmSummarisers {
     private LlmSummarisers() {}
 
     public static <E> ContentSummariser<E, LlmObservationResult> observation(
-            AgentProvider agentProvider,
+            ChatModel chatModel,
             String systemPrompt,
             LlmInvocationPolicy policy,
             ObservationRenderer<E> renderer,
@@ -39,11 +38,10 @@ public final class LlmSummarisers {
                         .toCompletableFuture().join();
 
                     var userPrompt = buildObservationPrompt(items, rendered.renderedText());
-                    var config = AgentSessionConfig.of(systemPrompt, userPrompt);
 
                     var invokeStart = Instant.now();
                     var invocationResult = StructuredAgentInvoker.invoke(
-                        agentProvider, config, LlmObservationResponse.class);
+                        chatModel, systemPrompt, userPrompt, LlmObservationResponse.class);
                     var batchEnd = Instant.now();
                     InvocationPolicyMonitor.check(policy,
                         java.time.Duration.between(invokeStart, batchEnd), "observation");
@@ -83,7 +81,7 @@ public final class LlmSummarisers {
     }
 
     public static <E> ContentSummariser<E, InterpretationResult> combined(
-            AgentProvider agentProvider,
+            ChatModel chatModel,
             String systemPrompt,
             LlmInvocationPolicy policy,
             ObservationRenderer<E> renderer,
@@ -98,11 +96,10 @@ public final class LlmSummarisers {
                                                       .toCompletableFuture().join();
 
                                var userPrompt = buildObservationPrompt(items, rendered.renderedText());
-                               var config     = AgentSessionConfig.of(systemPrompt, userPrompt);
 
                                var invokeStart = Instant.now();
                                var result = StructuredAgentInvoker.invoke(
-                                       agentProvider, config, LlmCombinedResponse.class);
+                                       chatModel, systemPrompt, userPrompt, LlmCombinedResponse.class);
                                InvocationPolicyMonitor.check(policy,
                                                              java.time.Duration.between(invokeStart, Instant.now()), "combined");
 
@@ -140,7 +137,7 @@ public final class LlmSummarisers {
     }
 
     public static ContentSummariser<LlmObservationResult, ActionResult> action(
-            AgentProvider agentProvider,
+            ChatModel chatModel,
             String systemPrompt,
             LlmInvocationPolicy policy,
             Supplier<String> contextSupplier,
@@ -159,11 +156,10 @@ public final class LlmSummarisers {
                     }
                     var userPrompt = "Context:\n" + context +
                         "\n\nObservations:\n" + obsText;
-                    var config = AgentSessionConfig.of(systemPrompt, userPrompt);
 
                     var invokeStart = Instant.now();
                     var result = StructuredAgentInvoker.invoke(
-                        agentProvider, config, LlmActionResponse.class);
+                        chatModel, systemPrompt, userPrompt, LlmActionResponse.class);
                     InvocationPolicyMonitor.check(policy,
                         java.time.Duration.between(invokeStart, Instant.now()), "action");
 

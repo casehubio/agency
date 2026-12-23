@@ -5,7 +5,7 @@ import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
 import io.casehub.agency.orchestration.loop.LoopPromptSection;
 import io.casehub.agency.orchestration.topology.DistributedTopology;
 import io.casehub.api.model.coordination.AgentRole;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -17,7 +17,7 @@ import java.util.Objects;
 
 public class DistributedTopologyBuilder {
 
-    private AgentProvider agentProvider;
+    private ChatModel chatModel;
     private final Map<String, AgentRole> agentRoles = new LinkedHashMap<>();
     private AutonomyBudgetPolicy budgetPolicy = AutonomyBudgetPolicy.defaults();
     private double convergenceThreshold = 0.8;
@@ -25,8 +25,8 @@ public class DistributedTopologyBuilder {
     private final List<LoopPromptSection> additionalSections = new ArrayList<>();
     private final Map<String, String> modelOverrides = new HashMap<>();
 
-    public DistributedTopologyBuilder agentProvider(AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public DistributedTopologyBuilder chatModel(ChatModel chatModel) {
+        this.chatModel = chatModel;
         return this;
     }
 
@@ -62,12 +62,12 @@ public class DistributedTopologyBuilder {
     }
 
     public DistributedTopology buildTopology() {
-        Objects.requireNonNull(agentProvider, "agentProvider is required");
+        Objects.requireNonNull(chatModel, "chatModel is required");
         if (agentRoles.isEmpty()) {
             throw new IllegalArgumentException("at least one agent role is required");
         }
 
-        var reasoner = new DistributedAgentReasoner(agentProvider, promptCustomiser);
+        var reasoner = new DistributedAgentReasoner(chatModel, promptCustomiser);
         return new DistributedTopology(
                 Map.copyOf(agentRoles), reasoner, budgetPolicy,
                 convergenceThreshold, List.copyOf(additionalSections),

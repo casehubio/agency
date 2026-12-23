@@ -12,8 +12,7 @@ import io.casehub.neocortex.memory.reflection.ReflectionSynthesizer;
 import io.casehub.neocortex.memory.reflection.runtime.Trajectory;
 import io.casehub.neocortex.memory.reflection.runtime.TrajectoryGrouper;
 import io.casehub.neocortex.memory.reflection.runtime.TrajectoryOutcome;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Alternative;
@@ -64,20 +63,20 @@ public class LlmReflectionSynthesizer implements ReflectionSynthesizer {
         - Do not repeat existing insights listed at the end of the input
         - Respond with valid JSON only""";
 
-    private final Instance<AgentProvider> agentProviderInstance;
+    private final Instance<ChatModel> chatModelInstance;
     private final Instance<CaseMemoryStore> storeInstance;
 
     @Inject
-    public LlmReflectionSynthesizer(Instance<AgentProvider> agentProviderInstance,
+    public LlmReflectionSynthesizer(Instance<ChatModel> chatModelInstance,
                                      Instance<CaseMemoryStore> storeInstance) {
-        this.agentProviderInstance = agentProviderInstance;
+        this.chatModelInstance = chatModelInstance;
         this.storeInstance = storeInstance;
     }
 
     @Override
     public List<ReflectionEvent> synthesize(String agentId, String tenantId,
                                              List<Memory> sources, int targetLevel) {
-        if (agentProviderInstance.isUnsatisfied()) return List.of();
+        if (chatModelInstance.isUnsatisfied()) return List.of();
         if (sources.isEmpty()) return List.of();
 
         var trajectories = TrajectoryGrouper.group(sources);
@@ -101,9 +100,8 @@ public class LlmReflectionSynthesizer implements ReflectionSynthesizer {
     }
 
     private String invokeLlm(String userPrompt) {
-        var provider = agentProviderInstance.get();
-        var result = io.casehub.agency.core.invoke.StructuredAgentInvoker.invokeText(provider,
-                                                                                     AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt));
+        var chatModel = chatModelInstance.get();
+        var result = io.casehub.agency.core.invoke.StructuredAgentInvoker.invokeText(chatModel, SYSTEM_PROMPT, userPrompt);
         if (result instanceof io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult.Success<String> s) {
             return s.value();
         }

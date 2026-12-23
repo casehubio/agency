@@ -4,8 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.api.nlp.ParameterResolver;
 import io.casehub.platform.api.nlp.ResolutionTrace;
 import jakarta.annotation.Priority;
@@ -42,18 +41,18 @@ public class LlmParameterResolver implements ParameterResolver {
 
             Respond with valid JSON only — no explanation, no markdown fences.""";
 
-    private final Instance<AgentProvider> agentProviderInstance;
+    private final Instance<ChatModel> chatModelInstance;
 
     @Inject
-    public LlmParameterResolver(Instance<AgentProvider> agentProviderInstance) {
-        this.agentProviderInstance = agentProviderInstance;
+    public LlmParameterResolver(Instance<ChatModel> chatModelInstance) {
+        this.chatModelInstance = chatModelInstance;
     }
 
     @Override
     public Map<String, String> resolve(Map<String, String> extractedFields,
                                        List<ResolutionTrace> context) {
         if (context.isEmpty()) return extractedFields;
-        if (agentProviderInstance.isUnsatisfied()) return extractedFields;
+        if (chatModelInstance.isUnsatisfied()) return extractedFields;
 
         try {
             String userPrompt = buildUserPrompt(extractedFields, context);
@@ -81,9 +80,8 @@ public class LlmParameterResolver implements ParameterResolver {
     }
 
     private String invokeLlm(String userPrompt) {
-        var provider = agentProviderInstance.get();
-        var result = StructuredAgentInvoker.invokeText(provider,
-                AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt));
+        var chatModel = chatModelInstance.get();
+        var result = StructuredAgentInvoker.invokeText(chatModel, SYSTEM_PROMPT, userPrompt);
         if (result instanceof StructuredAgentInvoker.InvocationResult.Success<String> s) {
             return s.value();
         }

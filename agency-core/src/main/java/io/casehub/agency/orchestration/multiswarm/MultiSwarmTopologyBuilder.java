@@ -3,7 +3,7 @@ package io.casehub.agency.orchestration.multiswarm;
 import io.casehub.agency.deliberation.belief.ConsistencyChecker;
 import io.casehub.api.spi.coordination.CrossSwarmConvergenceEvaluator;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
@@ -17,7 +17,7 @@ public class MultiSwarmTopologyBuilder {
     private @Nullable Supplier<EscalationGate> gateFactory;
     private @Nullable CrossSwarmConvergenceEvaluator convergenceEvaluator;
     private int replayBufferSize = 100;
-    private @Nullable AgentProvider agentProvider;
+    private @Nullable ChatModel chatModel;
     private           boolean       evictBeliefsOnCompletion = false;
     private @Nullable ConflictMediator conflictMediator;
 
@@ -68,8 +68,8 @@ public class MultiSwarmTopologyBuilder {
         return this;
     }
 
-    public MultiSwarmTopologyBuilder agentProvider(AgentProvider provider) {
-        this.agentProvider = provider;
+    public MultiSwarmTopologyBuilder chatModel(ChatModel provider) {
+        this.chatModel = provider;
         return this;
     }
 
@@ -93,14 +93,14 @@ public class MultiSwarmTopologyBuilder {
         Supplier<EscalationGate> gf = gateFactory != null ? gateFactory
                                                           : () -> new WeightedEscalationGate(0.6);
         ConflictMediator mediator = this.conflictMediator;
-        if (mediator == null && agentProvider != null) {
+        if (mediator == null && chatModel != null) {
             mediator = new BudgetGatedConflictMediator(
-                    new LlmConflictMediator(agentProvider),
+                    new LlmConflictMediator(chatModel),
                     new HeuristicConflictMediator());
         }
         var topology = new MultiSwarmTopology(registry,
                                               sf, gf, consistencyChecker,
-                                              convergenceEvaluator, replayBufferSize, agentProvider,
+                                              convergenceEvaluator, replayBufferSize, chatModel,
                                               evictBeliefsOnCompletion, mediator);
         registry.addListener(topology);
         return topology;

@@ -31,7 +31,7 @@ import io.casehub.engine.common.internal.executor.HandlerResult;
 import io.casehub.engine.common.internal.executor.WorkerFunctionHandler;
 import io.casehub.engine.plan.PlanningConstraints;
 import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.worker.api.Capability;
 import io.casehub.worker.api.Worker;
 import io.casehub.worker.api.WorkerFunction;
@@ -47,17 +47,17 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
 
   private final WorkerRuntimeFactory workerRuntimeFactory;
   private final PatternCheckpointStore checkpointStore;
-  private final Optional<AgentProvider> agentProvider;
+  private final Optional<ChatModel> chatModel;
   private final List<io.casehub.api.spi.judgment.JudgmentVerifier> judgmentVerifiers;
 
   public PatternWorkerFunctionHandler(
       WorkerRuntimeFactory workerRuntimeFactory,
       PatternCheckpointStore checkpointStore,
-      Optional<AgentProvider> agentProvider,
+      Optional<ChatModel> chatModel,
       List<io.casehub.api.spi.judgment.JudgmentVerifier> judgmentVerifiers) {
     this.workerRuntimeFactory = workerRuntimeFactory;
     this.checkpointStore = checkpointStore;
-    this.agentProvider = agentProvider;
+    this.chatModel = chatModel;
     this.judgmentVerifiers = judgmentVerifiers;
   }
 
@@ -264,13 +264,13 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
   @SuppressWarnings("unchecked")
   private <T> JudgmentPhase<T> resolveJudgmentPhase(PatternJudgmentConfig config) {
     if (config.callerConfig() instanceof CallerConfig.Llm) {
-      if (agentProvider.isEmpty()) {
-        LOG.log(System.Logger.Level.WARNING, "No AgentProvider — skipping pattern judgment phase");
+      if (chatModel.isEmpty()) {
+        LOG.log(System.Logger.Level.WARNING, "No ChatModel — skipping pattern judgment phase");
         return null;
       }
       var verifier = resolveVerifier(config.verifierStrategy());
       return (JudgmentPhase<T>)
-          new LlmJudgmentPhase<>(agentProvider.get(), config, verifier);
+          new LlmJudgmentPhase<>(chatModel.get(), config, verifier);
     }
     LOG.log(System.Logger.Level.WARNING,
         "Unsupported caller type for pattern judgment: " + config.callerConfig().getClass().getSimpleName());

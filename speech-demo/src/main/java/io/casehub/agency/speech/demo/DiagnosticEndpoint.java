@@ -1,8 +1,9 @@
 package io.casehub.agency.speech.demo;
 
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -10,8 +11,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 
-import java.time.Duration;
-import java.util.stream.Collectors;
+import java.util.List;
 
 /**
  * Demo-only check that the configured LLM provider answers. Every request makes a paid LLM call,
@@ -21,22 +21,21 @@ import java.util.stream.Collectors;
 public class DiagnosticEndpoint {
 
     @Inject
-    Instance<AgentProvider> agentProvider;
+    Instance<ChatModel> chatModel;
 
     @GET
     @Produces(MediaType.TEXT_PLAIN)
     public String test() {
-        if (!agentProvider.isResolvable()) {
-            return "UNAVAILABLE: No AgentProvider configured";
+        if (!chatModel.isResolvable()) {
+            return "UNAVAILABLE: No ChatModel configured";
         }
         try {
-            var config = AgentSessionConfig.of("Be brief.", "Say hello in one word", "claude-haiku-4-5@20251001");
-            String result = agentProvider.get().invoke(config)
-                    .filter(e -> e instanceof AgentEvent.TextDelta)
-                    .map(e -> ((AgentEvent.TextDelta) e).text())
-                    .collect().with(Collectors.joining())
-                    .await().atMost(Duration.ofSeconds(15));
-            return "OK: " + result;
+            var response = chatModel.get().chat(ChatRequest.builder()
+                    .messages(List.of(
+                            SystemMessage.from("Be brief."),
+                            UserMessage.from("Say hello in one word")))
+                    .build());
+            return "OK: " + response.aiMessage().text();
         } catch (Exception e) {
             return "ERROR: " + e.getClass().getName() + ": " + e.getMessage();
         }

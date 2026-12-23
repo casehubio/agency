@@ -5,7 +5,7 @@ import io.casehub.agency.optimisation.prompt.VariantSelector;
 import io.casehub.agency.orchestration.loop.DecisionLoopEvent;
 import io.casehub.agency.orchestration.swarm.prompt.SwarmPromptOutcomeProvider;
 import io.casehub.api.model.coordination.SwarmCoordinationEvent;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.agent.budget.AutonomyBudgetPolicy;
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 public class SwarmCoordinatorBuilder {
 
     private final     List<SwarmPromptSection>   additionalSections   = new ArrayList<>();
-    private           AgentProvider              agentProvider;
+    private           ChatModel              chatModel;
     private           ExperienceReplayConfig     experienceConfig     = ExperienceReplayConfig.defaults();
     private           AutonomyBudgetPolicy       budgetPolicy         = AutonomyBudgetPolicy.defaults();
     private           int                        preFilterThreshold   = 12;
@@ -29,8 +29,8 @@ public class SwarmCoordinatorBuilder {
     private java.util.function.@Nullable Supplier<java.util.List<io.casehub.agency.core.RoutingCandidate>> candidateSupplier;
 
 
-    public SwarmCoordinatorBuilder agentProvider(AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public SwarmCoordinatorBuilder chatModel(ChatModel chatModel) {
+        this.chatModel = chatModel;
         return this;
     }
 
@@ -94,12 +94,12 @@ public class SwarmCoordinatorBuilder {
 
 
     public io.casehub.agency.orchestration.topology.CentralisedTopology<SwarmContext> buildTopology() {
-        Objects.requireNonNull(agentProvider, "agentProvider is required");
+        Objects.requireNonNull(chatModel, "chatModel is required");
 
         var experienceSection = new SwarmExperienceSection(experienceConfig);
-        var routingStrategy = new SwarmRoutingStrategy(agentProvider, experienceSection,
+        var routingStrategy = new SwarmRoutingStrategy(chatModel, experienceSection,
                                                        preFilterThreshold, promptCustomiser, additionalSections);
-        var aggregation = new CollectiveReasoningAggregation(agentProvider, promptCustomiser);
+        var aggregation = new CollectiveReasoningAggregation(chatModel, promptCustomiser);
         io.casehub.agency.orchestration.termination.TerminationCondition<SwarmContext> termination = new SwarmConvergenceTermination(convergenceThreshold);
 
         String slot = variantSelector != null
@@ -126,7 +126,7 @@ public class SwarmCoordinatorBuilder {
                 fewShot.setVariantSlot(slot);
             }
         }
-        var provisioner  = new SwarmProvisioningAdvisorImpl(agentProvider, swarmContext, promptCustomiser);
+        var provisioner  = new SwarmProvisioningAdvisorImpl(chatModel, swarmContext, promptCustomiser);
         provisioner.setVariantSlot(slot);
 
         var fallback              = new SwarmFallbackStrategy();

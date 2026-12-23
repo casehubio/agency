@@ -2,7 +2,7 @@ package io.casehub.agency.stigmergy.llm;
 
 import io.casehub.agency.perception.observation.ObservationRenderer;
 import io.casehub.agency.summarisation.ContentSummariser;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.concurrent.ExecutorService;
 
@@ -11,7 +11,7 @@ public final class InterpretationBuilder<E> {
     private static final LlmInvocationPolicy DEFAULT_POLICY = LlmInvocationPolicy.of(
             java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(5), java.time.Duration.ofMinutes(30));
 
-    private final AgentProvider          agentProvider;
+    private final ChatModel              chatModel;
     private       String                 systemPrompt;
     private       LlmInvocationPolicy    invocationPolicy;
     private       ObservationRenderer<E> promptRenderer;
@@ -19,12 +19,12 @@ public final class InterpretationBuilder<E> {
     private       java.util.Set<String>  watchedKeys;
     private       ExecutorService        llmExecutor;
 
-    private InterpretationBuilder(AgentProvider agentProvider) {
-        this.agentProvider = java.util.Objects.requireNonNull(agentProvider, "agentProvider");
+    private InterpretationBuilder(ChatModel chatModel) {
+        this.chatModel = java.util.Objects.requireNonNull(chatModel, "chatModel");
     }
 
-    public static <E> InterpretationBuilder<E> builder(AgentProvider agentProvider) {
-        return new InterpretationBuilder<>(agentProvider);
+    public static <E> InterpretationBuilder<E> builder(ChatModel chatModel) {
+        return new InterpretationBuilder<>(chatModel);
     }
 
     public InterpretationBuilder<E> systemPrompt(String systemPrompt) {
@@ -59,13 +59,13 @@ public final class InterpretationBuilder<E> {
 
     public ContentSummariser<E, LlmObservationResult> buildObservation() {
         validate();
-        return LlmSummarisers.observation(agentProvider, systemPrompt,
+        return LlmSummarisers.observation(chatModel, systemPrompt,
                                           resolvePolicy(), promptRenderer, llmExecutor);
     }
 
     public ContentSummariser<E, InterpretationResult> buildCombined() {
         validate();
-        return LlmSummarisers.combined(agentProvider, systemPrompt,
+        return LlmSummarisers.combined(chatModel, systemPrompt,
                                        resolvePolicy(), promptRenderer, llmExecutor);
     }
 

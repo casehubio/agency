@@ -24,7 +24,7 @@ import io.casehub.api.model.stigmergy.SwarmProgress;
 import io.casehub.api.spi.coordination.CrossSwarmConvergenceEvaluator;
 import io.casehub.api.spi.coordination.MultiSwarmRegistry;
 import io.casehub.api.spi.coordination.RegistryListener;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.agent.budget.AutonomyBudgetPool;
 import io.casehub.platform.agent.budget.BudgetPriority;
 import org.jspecify.annotations.Nullable;
@@ -51,7 +51,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     private final           Supplier<EscalationGate>            gateFactory;
     private final           ConsistencyChecker<SwarmConclusion> consistencyChecker;
     private final @Nullable CrossSwarmConvergenceEvaluator      convergenceEvaluator;
-    private final @Nullable AgentProvider                       agentProvider;
+    private final @Nullable ChatModel                       chatModel;
     private final           boolean                             evictBeliefsOnCompletion;
     private final @Nullable ConflictMediator                    conflictMediator;
 
@@ -63,7 +63,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
                        ConsistencyChecker<SwarmConclusion> consistencyChecker,
                        @Nullable CrossSwarmConvergenceEvaluator convergenceEvaluator,
                        int replayBufferSize,
-                       @Nullable AgentProvider agentProvider,
+                       @Nullable ChatModel chatModel,
                        boolean evictBeliefsOnCompletion,
                        @Nullable ConflictMediator conflictMediator) {
         this.registry                 = registry;
@@ -72,7 +72,7 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
         this.gateFactory              = gateFactory;
         this.consistencyChecker       = consistencyChecker;
         this.convergenceEvaluator     = convergenceEvaluator;
-        this.agentProvider            = agentProvider;
+        this.chatModel            = chatModel;
         this.evictBeliefsOnCompletion = evictBeliefsOnCompletion;
         this.conflictMediator         = conflictMediator;
     }

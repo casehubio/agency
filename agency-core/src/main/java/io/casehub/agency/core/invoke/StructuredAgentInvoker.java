@@ -18,9 +18,12 @@ package io.casehub.agency.core.invoke;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import org.jspecify.annotations.Nullable;
 
 public final class StructuredAgentInvoker {
@@ -30,8 +33,41 @@ public final class StructuredAgentInvoker {
 
     private StructuredAgentInvoker() {}
 
-    public static InvocationResult<String> invokeText(AgentProvider provider,
-                                                      AgentSessionConfig config) {
+    public static InvocationResult<String> invokeText(ChatModel chatModel,
+                                                      String systemPrompt,
+                                                      String userPrompt) {
+        try {
+            var messages = new java.util.ArrayList<ChatMessage>();
+            if (systemPrompt != null && !systemPrompt.isBlank()) {
+                messages.add(SystemMessage.from(systemPrompt));
+            }
+            messages.add(UserMessage.from(userPrompt));
+
+            long start = System.nanoTime();
+            ChatResponse response = chatModel.chat(ChatRequest.builder()
+                                                              .messages(messages)
+                                                              .build());
+            long durationMs = (System.nanoTime() - start) / 1_000_000;
+
+            var tokenUsage   = response.tokenUsage();
+            int inputTokens  = tokenUsage != null && tokenUsage.inputTokenCount() != null ? tokenUsage.inputTokenCount() : 0;
+            int outputTokens = tokenUsage != null && tokenUsage.outputTokenCount() != null ? tokenUsage.outputTokenCount() : 0;
+            var meta         = new InvocationMetadata(inputTokens, outputTokens, 0, 0, 0, null, durationMs, durationMs);
+
+            String text = response.aiMessage().text();
+            if (text == null || text.isBlank()) {
+                return new InvocationResult.AgentError<>("Empty response", meta);
+            }
+
+            return new InvocationResult.Success<>(text, meta);
+        } catch (Exception e) {
+            return new InvocationResult.AgentError<>(e.getMessage());
+        }
+    }
+
+    @Deprecated(forRemoval = true)
+    public static InvocationResult<String> invokeText(io.casehub.platform.agent.AgentProvider provider,
+                                                      io.casehub.platform.agent.AgentSessionConfig config) {
         try {
             var textBuilder = new StringBuilder();
             var metadata    = new InvocationMetadata[1];
@@ -40,10 +76,13 @@ public final class StructuredAgentInvoker {
             provider.invoke(config)
                     .subscribe().asStream()
                     .forEach(event -> {
-                        if (event instanceof AgentEvent.TextDelta td) {
+                        if (event instanceof io.casehub.platform.agent.AgentEvent.TextDelta td) {
                             textBuilder.append(td.text());
-                        } else if (event instanceof AgentEvent.InvocationComplete ic) {
-                            metadata[0]  = toMetadata(ic);
+                        } else if (event instanceof io.casehub.platform.agent.AgentEvent.InvocationComplete ic) {
+                            metadata[0]  = new InvocationMetadata(
+                                    ic.inputTokens(), ic.outputTokens(), ic.thinkingTokens(),
+                                    ic.cacheReadTokens(), ic.cacheWriteTokens(),
+                                    ic.totalCostUsd(), ic.durationMs(), ic.apiDurationMs());
                             errorFlag[0] = ic.isError();
                         }
                     });
@@ -67,18 +106,20 @@ public final class StructuredAgentInvoker {
         }
     }
 
-    public static <T> InvocationResult<T> invoke(AgentProvider provider,
-                                                  AgentSessionConfig config,
-                                                  Class<T> responseType) {
-        var textResult = invokeText(provider, config);
+
+    public static <T> InvocationResult<T> invoke(ChatModel chatModel,
+                                                 String systemPrompt,
+                                                 String userPrompt,
+                                                 Class<T> responseType) {
+        var textResult = invokeText(chatModel, systemPrompt, userPrompt);
         if (textResult instanceof InvocationResult.AgentError<String> err) {
             return new InvocationResult.AgentError<>(err.reason(), err.metadata());
         }
 
         var success = (InvocationResult.Success<String>) textResult;
-        var raw = success.value();
+        var raw     = success.value();
         var cleaned = stripFences(raw);
-        var json = extractJson(cleaned);
+        var json    = extractJson(cleaned);
 
         try {
             T parsed = MAPPER.readValue(json, responseType);
@@ -88,17 +129,39 @@ public final class StructuredAgentInvoker {
         }
     }
 
-    public static InvocationResult<JsonNode> invokeRaw(AgentProvider provider,
-                                                        AgentSessionConfig config) {
+    @Deprecated(forRemoval = true)
+    public static <T> InvocationResult<T> invoke(io.casehub.platform.agent.AgentProvider provider,
+                                                 io.casehub.platform.agent.AgentSessionConfig config,
+                                                 Class<T> responseType) {
         var textResult = invokeText(provider, config);
+        if (textResult instanceof InvocationResult.AgentError<String> err) {
+            return new InvocationResult.AgentError<>(err.reason(), err.metadata());
+        }
+        var success = (InvocationResult.Success<String>) textResult;
+        var raw     = success.value();
+        var cleaned = stripFences(raw);
+        var json    = extractJson(cleaned);
+        try {
+            T parsed = MAPPER.readValue(json, responseType);
+            return new InvocationResult.Success<>(parsed, success.metadata());
+        } catch (Exception e) {
+            return new InvocationResult.ParseError<>(raw, e.getMessage(), success.metadata());
+        }
+    }
+
+
+    public static InvocationResult<JsonNode> invokeRaw(ChatModel chatModel,
+                                                       String systemPrompt,
+                                                       String userPrompt) {
+        var textResult = invokeText(chatModel, systemPrompt, userPrompt);
         if (textResult instanceof InvocationResult.AgentError<String> err) {
             return new InvocationResult.AgentError<>(err.reason(), err.metadata());
         }
 
         var success = (InvocationResult.Success<String>) textResult;
-        var raw = success.value();
+        var raw     = success.value();
         var cleaned = stripFences(raw);
-        var json = extractJson(cleaned);
+        var json    = extractJson(cleaned);
 
         try {
             JsonNode node = MAPPER.readTree(json);
@@ -108,13 +171,34 @@ public final class StructuredAgentInvoker {
         }
     }
 
+    @Deprecated(forRemoval = true)
+    public static InvocationResult<com.fasterxml.jackson.databind.JsonNode> invokeRaw(
+            io.casehub.platform.agent.AgentProvider provider,
+            io.casehub.platform.agent.AgentSessionConfig config) {
+        var textResult = invokeText(provider, config);
+        if (textResult instanceof InvocationResult.AgentError<String> err) {
+            return new InvocationResult.AgentError<>(err.reason(), err.metadata());
+        }
+        var success = (InvocationResult.Success<String>) textResult;
+        var raw     = success.value();
+        var cleaned = stripFences(raw);
+        var json    = extractJson(cleaned);
+        try {
+            com.fasterxml.jackson.databind.JsonNode node = MAPPER.readTree(json);
+            return new InvocationResult.Success<>(node, success.metadata());
+        } catch (Exception e) {
+            return new InvocationResult.ParseError<>(raw, e.getMessage(), success.metadata());
+        }
+    }
+
+
     public static @Nullable String stripFences(@Nullable String text) {
-        if (text == null || text.isBlank()) return text;
+        if (text == null || text.isBlank()) {return text;}
         var trimmed = text.trim();
-        if (!trimmed.startsWith("```")) return text;
+        if (!trimmed.startsWith("```")) {return text;}
 
         int firstNewline = trimmed.indexOf('\n');
-        int lastFence = trimmed.lastIndexOf("```");
+        int lastFence    = trimmed.lastIndexOf("```");
         if (firstNewline >= 0 && lastFence > firstNewline) {
             return trimmed.substring(firstNewline + 1, lastFence).trim();
         }
@@ -122,30 +206,30 @@ public final class StructuredAgentInvoker {
     }
 
     public static String extractJson(String text) {
-        if (text == null) return text;
+        if (text == null) {return text;}
         var trimmed = text.trim();
-        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {return trimmed;}
 
-        int objStart = text.indexOf('{');
-        int arrStart = text.indexOf('[');
-        int start;
+        int  objStart = text.indexOf('{');
+        int  arrStart = text.indexOf('[');
+        int  start;
         char open, close;
 
         if (objStart >= 0 && (arrStart < 0 || objStart < arrStart)) {
             start = objStart;
-            open = '{';
+            open  = '{';
             close = '}';
         } else if (arrStart >= 0) {
             start = arrStart;
-            open = '[';
+            open  = '[';
             close = ']';
         } else {
             return text;
         }
 
-        int depth = 0;
+        int     depth    = 0;
         boolean inString = false;
-        boolean escaped = false;
+        boolean escaped  = false;
         for (int i = start; i < text.length(); i++) {
             char c = text.charAt(i);
             if (escaped) {
@@ -160,10 +244,9 @@ public final class StructuredAgentInvoker {
                 inString = !inString;
                 continue;
             }
-            if (inString) continue;
+            if (inString) {continue;}
 
-            if (c == open) depth++;
-            else if (c == close) {
+            if (c == open) {depth++;} else if (c == close) {
                 depth--;
                 if (depth == 0) {
                     return text.substring(start, i + 1);
@@ -174,22 +257,30 @@ public final class StructuredAgentInvoker {
         return text;
     }
 
-    private static InvocationMetadata toMetadata(AgentEvent.InvocationComplete ic) {
-        return new InvocationMetadata(
-                ic.inputTokens(), ic.outputTokens(), ic.thinkingTokens(),
-                ic.cacheReadTokens(), ic.cacheWriteTokens(),
-                ic.totalCostUsd(), ic.durationMs(), ic.apiDurationMs());
-    }
+    public sealed
 
-    public sealed interface InvocationResult<T> {
-        record Success<T>(T value, InvocationMetadata metadata) implements InvocationResult<T> {}
-        record ParseError<T>(String rawResponse, String parseError,
-                             InvocationMetadata metadata) implements InvocationResult<T> {}
+    interface InvocationResult<T> {
+        record Success<T>(
+        T value, InvocationMetadata
+        metadata)implements InvocationResult<T>
 
-        record AgentError<T>(String reason, InvocationMetadata metadata) implements InvocationResult<T> {
+        {}
+
+        record ParseError<T>(
+        String rawResponse, String
+        parseError,
+        InvocationMetadata metadata)implements InvocationResult<T>
+
+        {}
+
+        record AgentError<T>(
+        String reason, InvocationMetadata
+        metadata)implements InvocationResult<T>
+
+        {
             public AgentError(String reason) {
-                this(reason, InvocationMetadata.EMPTY);
-            }
+            this(reason, InvocationMetadata.EMPTY);
+        }
         }
     }
 

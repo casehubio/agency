@@ -19,7 +19,7 @@ import io.casehub.api.spi.judgment.Evidence;
 import io.casehub.api.spi.judgment.JudgmentVerifier;
 import io.casehub.api.spi.judgment.VerificationContext;
 import io.casehub.api.spi.judgment.VerificationResult;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.Optional;
 
@@ -27,10 +27,10 @@ public class LlmEvaluationVerifier implements JudgmentVerifier {
 
   private static final System.Logger LOG = System.getLogger(LlmEvaluationVerifier.class.getName());
 
-  private final Optional<AgentProvider> agentProvider;
+  private final Optional<ChatModel> chatModel;
 
-  public LlmEvaluationVerifier(Optional<AgentProvider> agentProvider) {
-    this.agentProvider = agentProvider;
+  public LlmEvaluationVerifier(Optional<ChatModel> chatModel) {
+    this.chatModel = chatModel;
   }
 
   @Override
@@ -40,9 +40,9 @@ public class LlmEvaluationVerifier implements JudgmentVerifier {
 
   @Override
   public VerificationResult verify(VerificationContext context) {
-    if (agentProvider.isEmpty()) {
+    if (chatModel.isEmpty()) {
       LOG.log(System.Logger.Level.WARNING,
-          "No AgentProvider on classpath — accepting response without LLM evaluation");
+          "No ChatModel on classpath — accepting response without LLM evaluation");
       return new VerificationResult.Accepted();
     }
 
@@ -57,7 +57,7 @@ public class LlmEvaluationVerifier implements JudgmentVerifier {
     private VerificationResult evaluate(VerificationContext context) {
         String evaluationPrompt = buildEvaluationPrompt(context);
         String evaluation = AgentText.invoke(
-                agentProvider.get(),
+                chatModel.get(),
                 "You are a judgment quality evaluator. Assess whether the response adequately "
                 + "addresses the judgment prompt. Respond with ACCEPT if the response is adequate, "
                 + "or REJECT followed by a brief reason if it is not. "

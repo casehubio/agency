@@ -72,7 +72,7 @@ import io.casehub.neocortex.memory.reflection.ReflectionOrchestrator;
 import io.casehub.neocortex.mindmap.MindMapStore;
 import io.casehub.neocortex.mindmap.intelligence.CuriosityChannelComputer;
 import io.casehub.neocortex.mindmap.intelligence.InformationGapDetector;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.agent.session.SessionPipeline;
 import io.casehub.qhorus.api.message.Message;
 import io.casehub.qhorus.api.spi.SummaryResult;
@@ -482,14 +482,14 @@ public class AgencyAutoConfiguration {
 
     @Bean
     public LlmAgentRoutingStrategy llmAgentRoutingStrategy(
-            Optional<AgentProvider> agentProvider,
+            Optional<ChatModel> chatModel,
             Optional<TrustCandidateClassifier> classifier,
             Optional<TrustScoreSource> scoreSource,
             Optional<TrustRoutingPolicyProvider> policyProvider,
             RoutingPromptAssembler promptAssembler,
             Optional<SystemPromptCustomiser> systemPromptCustomiser) {
         return new LlmAgentRoutingStrategy(
-                agentProvider.orElse(null),
+                chatModel.orElse(null),
                 classifier.orElse(null),
                 scoreSource.orElse(null),
                 policyProvider.orElse(null),
@@ -519,14 +519,14 @@ public class AgencyAutoConfiguration {
 
     @Bean
     public DecisionNarrativePipeline decisionNarrativePipeline(
-            AgentProvider agentProvider) {
-        return new DecisionNarrativePipeline(agentProvider);
+            ChatModel chatModel) {
+        return new DecisionNarrativePipeline(chatModel);
     }
 
     @Bean
     public DecisionNarrativeSummariser decisionNarrativeSummariser(
-            AgentProvider agentProvider) {
-        return new DecisionNarrativeSummariser(agentProvider);
+            ChatModel chatModel) {
+        return new DecisionNarrativeSummariser(chatModel);
     }
 
     // ── Agency-core beans (CDI discovers via Jandex when consumer indexes agency-core; Spring needs explicit @Bean) ──
@@ -540,8 +540,8 @@ public class AgencyAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public io.casehub.agency.governance.triage.LlmTriageHandler llmTriageHandler(
-            AgentProvider agentProvider) {
-        return new io.casehub.agency.governance.triage.LlmTriageHandler(agentProvider);
+            ChatModel chatModel) {
+        return new io.casehub.agency.governance.triage.LlmTriageHandler(chatModel);
     }
 
     @Bean

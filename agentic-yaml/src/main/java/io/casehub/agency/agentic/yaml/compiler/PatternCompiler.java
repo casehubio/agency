@@ -38,7 +38,7 @@ import io.casehub.agency.orchestration.termination.TerminationCondition;
 import io.casehub.eidos.api.AgentCapability;
 import io.casehub.eidos.api.AgentDescriptor;
 import io.casehub.engine.plan.DecompositionStrategy;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.api.expression.ExpressionEngine;
 import org.jspecify.annotations.Nullable;
 
@@ -59,16 +59,16 @@ public class PatternCompiler {
 
 
     private final @Nullable ExpressionEngine expressionEngine;
-    private final @Nullable AgentProvider agentProvider;
+    private final @Nullable ChatModel chatModel;
 
     public PatternCompiler(@Nullable ExpressionEngine expressionEngine) {
         this(expressionEngine, null);
     }
 
     public PatternCompiler(@Nullable ExpressionEngine expressionEngine,
-                           @Nullable AgentProvider agentProvider) {
+                           @Nullable ChatModel chatModel) {
         this.expressionEngine = expressionEngine;
-        this.agentProvider = agentProvider;
+        this.chatModel = chatModel;
     }
 
     @SuppressWarnings("unchecked")
@@ -144,7 +144,7 @@ public class PatternCompiler {
             case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Loop l -> new RoundRobinRouting<>();
             case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Htn h -> new SequentialRouting<>();
             case io.casehub.agency.agentic.yaml.spec.PatternDefinition.Swarm s -> {
-                if (agentProvider == null) throw new UnsupportedOperationException("Swarm routing requires AgentProvider — use PatternCompiler(expressionEngine, agentProvider) or Patterns.swarm()");
+                if (chatModel == null) throw new UnsupportedOperationException("Swarm routing requires ChatModel — use PatternCompiler(expressionEngine, chatModel) or Patterns.swarm()");
                 var expConfig = s.experience() != null
                         ? new io.casehub.agency.orchestration.swarm.ExperienceReplayConfig(s.experience().maxTraces(), s.experience().minSimilarity())
                         : io.casehub.agency.orchestration.swarm.ExperienceReplayConfig.defaults();
@@ -153,7 +153,7 @@ public class PatternCompiler {
                         ? new io.casehub.platform.agent.budget.AutonomyBudgetPolicy(s.invocationPolicy().maxCalls(), s.invocationPolicy().maxTokens(), s.invocationPolicy().reserveFraction(), s.invocationPolicy().maxCallsPerAgent(), s.invocationPolicy().maxTokensPerAgent())
                         : io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults();
                 var pool = new io.casehub.platform.agent.budget.AutonomyBudgetPool(budgetPolicy, "swarm-yaml");
-                var routingStrategy = new io.casehub.agency.orchestration.swarm.SwarmRoutingStrategy(agentProvider, expSection, s.preFilterThreshold() > 0 ? s.preFilterThreshold() : 12);
+                var routingStrategy = new io.casehub.agency.orchestration.swarm.SwarmRoutingStrategy(chatModel, expSection, s.preFilterThreshold() > 0 ? s.preFilterThreshold() : 12);
                 routingStrategy.setBudgetPool(pool);
                 yield routingStrategy;
             }

@@ -3,8 +3,7 @@ package io.casehub.agency.perception.narrative;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.summarisation.ContentSummariser;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,10 +41,10 @@ public class DecisionNarrativeSummariser
 
             Respond with JSON only. No explanation outside the JSON.""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
 
-    public DecisionNarrativeSummariser(AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public DecisionNarrativeSummariser(ChatModel chatModel) {
+        this.chatModel = chatModel;
     }
 
     @Override
@@ -67,8 +66,7 @@ public class DecisionNarrativeSummariser
         var userPrompt = assembleUserPrompt(items, previous);
 
         try {
-            var result = StructuredAgentInvoker.invoke(agentProvider,
-                                                       AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt), NarrativeResponse.class);
+            var result = StructuredAgentInvoker.invoke(chatModel, SYSTEM_PROMPT, userPrompt, NarrativeResponse.class);
             if (result instanceof InvocationResult.Success<NarrativeResponse> s) {
                 var nr = s.value();
                 return CompletableFuture.completedFuture(

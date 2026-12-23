@@ -4,8 +4,7 @@ import io.casehub.agency.core.AgentCardSupport;
 import io.casehub.agency.core.RoutingCandidate;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.List;
 import java.util.function.Function;
@@ -35,36 +34,34 @@ public class LlmSelectedRouting<T> implements RoutingStrategy<T> {
             Select based on the agent's capabilities, briefing, and domain expertise. \
             Choose the agent whose skills most closely match the task requirements.""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
     private final Function<T, String> stateRenderer;
 
     /**
      * Creates an LLM-selected routing strategy.
      *
-     * @param agentProvider the LLM provider for agent selection
+     * @param chatModel the LLM provider for agent selection
      * @param stateRenderer converts typed state {@code T} to a String representation
      *                      for the LLM prompt — the only point where T is converted
      *                      to String
      */
-    public LlmSelectedRouting(AgentProvider agentProvider, Function<T, String> stateRenderer) {
-        this.agentProvider = agentProvider;
+    public LlmSelectedRouting(ChatModel chatModel, Function<T, String> stateRenderer) {
+        this.chatModel = chatModel;
         this.stateRenderer = stateRenderer;
     }
 
     /**
      * Convenience constructor — defaults stateRenderer to {@code Object::toString}.
      */
-    public LlmSelectedRouting(AgentProvider agentProvider) {
-        this(agentProvider, Object::toString);
+    public LlmSelectedRouting(ChatModel chatModel) {
+        this(chatModel, Object::toString);
     }
 
     @Override
     public RoutingDecision route(RoutingContext<T> context) {
         try {
             var userPrompt = buildUserPrompt(context);
-            var config     = AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt);
-
-            var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+            var result = StructuredAgentInvoker.invokeRaw(chatModel, SYSTEM_PROMPT, userPrompt);
             if (result instanceof InvocationResult.AgentError<?> err) {
                 return new RoutingDecision.Unresolvable("LLM routing failed: " + err.reason());
             }

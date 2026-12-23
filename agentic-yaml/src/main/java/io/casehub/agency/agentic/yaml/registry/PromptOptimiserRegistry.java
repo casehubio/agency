@@ -5,7 +5,7 @@ import io.casehub.agency.optimisation.prompt.PromptOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.FewShotOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.InstructionOptimiser;
 import io.casehub.agency.optimisation.prompt.optimiser.TopNDiversityStrategy;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 public class PromptOptimiserRegistry {
@@ -17,7 +17,7 @@ public class PromptOptimiserRegistry {
     }
 
     public PromptOptimiser resolve(PromptOptimiserSpec spec,
-                                    @Nullable AgentProvider agentProvider) {
+                                    @Nullable ChatModel chatModel) {
         return switch (spec) {
             case PromptOptimiserSpec.FewShot fs -> {
                 var diversity = fs.diversity() != null
@@ -26,10 +26,10 @@ public class PromptOptimiserRegistry {
                 yield new FewShotOptimiser(diversity);
             }
             case PromptOptimiserSpec.Instruction ignored -> {
-                if (agentProvider == null)
+                if (chatModel == null)
                     throw new IllegalStateException(
-                            "instruction optimiser requires AgentProvider");
-                yield new InstructionOptimiser(agentProvider);
+                            "instruction optimiser requires ChatModel");
+                yield new InstructionOptimiser(chatModel);
             }
         };
     }

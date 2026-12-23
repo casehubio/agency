@@ -27,24 +27,24 @@ public final class Decomposition {
     }
 
 
-    public static <T> HybridDecomposition<T> hybrid(io.casehub.platform.agent.AgentProvider agentProvider) {
-        return new HybridDecomposition<>(agentProvider);
+    public static <T> HybridDecomposition<T> hybrid(dev.langchain4j.model.chat.ChatModel chatModel) {
+        return new HybridDecomposition<>(chatModel);
     }
 
-    public static <T> HybridDecomposition<T> hybrid(io.casehub.platform.agent.AgentProvider agentProvider,
+    public static <T> HybridDecomposition<T> hybrid(dev.langchain4j.model.chat.ChatModel chatModel,
                                                     java.util.function.Function<T, String> stateRenderer) {
-        return new HybridDecomposition<>(agentProvider, stateRenderer);
+        return new HybridDecomposition<>(chatModel, stateRenderer);
     }
 
-    public static <T> HybridDecomposition<T> hybrid(io.casehub.platform.agent.AgentProvider agentProvider,
+    public static <T> HybridDecomposition<T> hybrid(dev.langchain4j.model.chat.ChatModel chatModel,
                                                     int maxDepth) {
-        return new HybridDecomposition<>(agentProvider, maxDepth);
+        return new HybridDecomposition<>(chatModel, maxDepth);
     }
 
-    public static <T> HybridDecomposition<T> hybrid(io.casehub.platform.agent.AgentProvider agentProvider,
+    public static <T> HybridDecomposition<T> hybrid(dev.langchain4j.model.chat.ChatModel chatModel,
                                                     java.util.function.Function<T, String> stateRenderer,
                                                     int maxDepth) {
-        return new HybridDecomposition<>(agentProvider, stateRenderer, maxDepth);
+        return new HybridDecomposition<>(chatModel, stateRenderer, maxDepth);
     }
 
     public static <T> HeuristicDecomposition<T> heuristic(DecompositionHeuristic<T> heuristic) {

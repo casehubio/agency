@@ -9,8 +9,7 @@ import io.casehub.agency.orchestration.loop.ObservationEvent;
 import io.casehub.agency.orchestration.loop.SignalDeposit;
 import io.casehub.agency.summarisation.ContentSummariser;
 import io.casehub.api.spi.observation.Observation;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -36,13 +35,13 @@ public class DistributedAgentReasoner implements ContentSummariser<ObservationEv
 
     static final String PROMPT_SIGNATURE = "distributed-agent-reasoning";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
     private final @Nullable SystemPromptCustomiser promptCustomiser;
     private volatile String variantSlot = "control";
 
-    public DistributedAgentReasoner(AgentProvider agentProvider,
+    public DistributedAgentReasoner(ChatModel chatModel,
                                     @Nullable SystemPromptCustomiser promptCustomiser) {
-        this.agentProvider = agentProvider;
+        this.chatModel = chatModel;
         this.promptCustomiser = promptCustomiser;
     }
 
@@ -58,9 +57,7 @@ public class DistributedAgentReasoner implements ContentSummariser<ObservationEv
                            : SYSTEM_PROMPT;
 
         var userPrompt = renderObservations(events);
-        var config     = AgentSessionConfig.of(systemPrompt, userPrompt);
-
-        var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeRaw(chatModel, systemPrompt, userPrompt);
         return CompletableFuture.completedFuture(switch (result) {
             case InvocationResult.Success<JsonNode> s -> parseWriteBack(s.value(), s.metadata().outputTokens());
             case InvocationResult.ParseError<JsonNode> pe -> noOp();

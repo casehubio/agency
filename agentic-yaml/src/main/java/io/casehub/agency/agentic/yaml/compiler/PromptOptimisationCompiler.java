@@ -10,7 +10,7 @@ import io.casehub.agency.optimisation.prompt.OptimiserConfig;
 import io.casehub.agency.optimisation.prompt.PromptSignature;
 import io.casehub.agency.optimisation.prompt.SafetyConfig;
 import io.casehub.agency.optimisation.prompt.optimiser.FewShotOptimiser;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashMap;
@@ -20,15 +20,15 @@ public class PromptOptimisationCompiler {
 
     private final PromptOptimiserRegistry optimiserRegistry;
     private final ConfidenceScorerRegistry confidenceScorerRegistry;
-    private final @Nullable AgentProvider agentProvider;
+    private final @Nullable ChatModel chatModel;
 
     public PromptOptimisationCompiler(
             PromptOptimiserRegistry optimiserRegistry,
             ConfidenceScorerRegistry confidenceScorerRegistry,
-            @Nullable AgentProvider agentProvider) {
+            @Nullable ChatModel chatModel) {
         this.optimiserRegistry = optimiserRegistry;
         this.confidenceScorerRegistry = confidenceScorerRegistry;
-        this.agentProvider = agentProvider;
+        this.chatModel = chatModel;
     }
 
     public CompiledPromptOptimisation compile(PromptOptimisationDefinition definition) {
@@ -43,7 +43,7 @@ public class PromptOptimisationCompiler {
             PromptOptimisationPipelineSpec spec) {
         var signature = compileSignature(spec.signature());
         var optimiser = spec.optimiser() != null
-                ? optimiserRegistry.resolve(spec.optimiser(), agentProvider)
+                ? optimiserRegistry.resolve(spec.optimiser(), chatModel)
                 : new FewShotOptimiser();
         var config = spec.config() != null ? spec.config() : OptimiserConfig.defaults();
         var safety = spec.safety() != null ? spec.safety() : SafetyConfig.defaults();

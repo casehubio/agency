@@ -6,8 +6,7 @@ import io.casehub.platform.agent.budget.AutonomyBudgetPool;
 import io.casehub.platform.agent.budget.BudgetGrant;
 import io.casehub.platform.agent.budget.BudgetPriority;
 import io.casehub.api.spi.stigmergy.SwarmProvisioningAdvisor;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.LongConsumer;
@@ -19,7 +18,7 @@ public class SwarmProvisioningAdvisorImpl implements SwarmProvisioningAdvisor, T
     private static final System.Logger LOG =
             System.getLogger(SwarmProvisioningAdvisorImpl.class.getName());
 
-    private final           AgentProvider          agentProvider;
+    private final           ChatModel          chatModel;
     private final           SwarmContext           context;
     private final @Nullable SystemPromptCustomiser promptCustomiser;
     private @Nullable       String                 variantSlot;
@@ -27,17 +26,17 @@ public class SwarmProvisioningAdvisorImpl implements SwarmProvisioningAdvisor, T
     private @Nullable       LongConsumer tokenRecorder;
 
 
-    public SwarmProvisioningAdvisorImpl(AgentProvider agentProvider,
+    public SwarmProvisioningAdvisorImpl(ChatModel chatModel,
                                         SwarmContext context,
                                         @Nullable SystemPromptCustomiser promptCustomiser) {
-        this.agentProvider    = agentProvider;
+        this.chatModel    = chatModel;
         this.context          = context;
         this.promptCustomiser = promptCustomiser;
     }
 
-    public SwarmProvisioningAdvisorImpl(AgentProvider agentProvider,
+    public SwarmProvisioningAdvisorImpl(ChatModel chatModel,
                                         SwarmContext context) {
-        this(agentProvider, context, null);
+        this(chatModel, context, null);
     }
 
     public void setBudgetPool(@Nullable AutonomyBudgetPool pool) {
@@ -72,11 +71,9 @@ public class SwarmProvisioningAdvisorImpl implements SwarmProvisioningAdvisor, T
                                                     io.casehub.agency.orchestration.swarm.prompt.SwarmPromptSignatures.PROVISIONING.id(),
                                                     variantSlot != null ? variantSlot : "control");
             }
-            var config = AgentSessionConfig.of(prompt,
+            var result = StructuredAgentInvoker.invokeRaw(chatModel, prompt,
                                                "Should we provision an additional agent? Respond in JSON: " +
                                                "{\"shouldProvision\": true/false, \"reasoning\": \"explanation\"}");
-
-            var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
             if (result instanceof StructuredAgentInvoker.InvocationResult.Success<?> s) {
                 long tokens = s.metadata().inputTokens() + s.metadata().outputTokens();
                 if (tokenRecorder != null) {

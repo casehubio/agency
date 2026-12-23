@@ -4,7 +4,7 @@ import io.casehub.agency.summarisation.EventLevel;
 import io.casehub.agency.summarisation.EventStreamBus;
 import io.casehub.agency.summarisation.KeyedSummarisationRunner;
 import io.casehub.agency.summarisation.Summariser;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 public class DecisionNarrativePipeline {
 
@@ -18,7 +18,7 @@ public class DecisionNarrativePipeline {
     private final KeyedSummarisationRunner<String, DecisionSignal, StepDecisionSummary> l1;
     private final KeyedSummarisationRunner<String, StepDecisionSummary, DecisionNarrative> l2;
 
-    public DecisionNarrativePipeline(AgentProvider agentProvider) {
+    public DecisionNarrativePipeline(ChatModel chatModel) {
         this.signalBus = new EventStreamBus<>();
         this.stepBus = new EventStreamBus<>();
         this.narrativeBus = new EventStreamBus<>();
@@ -34,7 +34,7 @@ public class DecisionNarrativePipeline {
                 e -> e.payload().caseId(),
                 group -> group.size() >= 1,
                 60_000L,
-                new DecisionNarrativeSummariser(agentProvider).asSummariser(),
+                new DecisionNarrativeSummariser(chatModel).asSummariser(),
                 narrativeBus, L2_NARRATIVES);
 
         signalBus.subscribe(e -> true, l1::collect);

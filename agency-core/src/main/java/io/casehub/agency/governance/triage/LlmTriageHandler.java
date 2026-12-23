@@ -18,8 +18,7 @@ package io.casehub.agency.governance.triage;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.api.governance.TriageContext;
 import io.casehub.platform.api.governance.TriageDecision;
 import io.casehub.platform.api.governance.TriageHandler;
@@ -48,11 +47,11 @@ public class LlmTriageHandler implements TriageHandler {
 
             Respond ONLY with the JSON object, no other text.""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
 
     @Inject
-    public LlmTriageHandler(AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public LlmTriageHandler(ChatModel chatModel) {
+        this.chatModel = chatModel;
     }
 
     @Override
@@ -63,9 +62,7 @@ public class LlmTriageHandler implements TriageHandler {
         }
 
         var userPrompt = buildUserPrompt(context);
-        var config     = AgentSessionConfig.of(SYSTEM_PROMPT, userPrompt);
-
-        var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeRaw(chatModel, SYSTEM_PROMPT, userPrompt);
 
         return toDecision(result);
     }

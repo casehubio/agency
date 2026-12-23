@@ -8,8 +8,7 @@ import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.loop.DecisionOutcome;
 import io.casehub.agency.orchestration.pattern.Patterns;
 import io.casehub.agency.orchestration.termination.MaxIterationsTermination;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -35,10 +34,10 @@ public class HivePatternAdapter {
             + "Cast your vote: APPROVE if the outcome is sound, REJECT if it has material flaws. "
             + "Provide a brief rationale for your vote.";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
 
-    public HivePatternAdapter(AgentProvider agentProvider) {
-        this.agentProvider = Objects.requireNonNull(agentProvider);
+    public HivePatternAdapter(ChatModel chatModel) {
+        this.chatModel = Objects.requireNonNull(chatModel);
     }
 
     public CompletionStage<CoordinationFeedback> execute(
@@ -161,8 +160,7 @@ public class HivePatternAdapter {
                                     java.util.@org.jspecify.annotations.Nullable List<String> responseCapture) {
         return AgentRef.external(agentId, (DecisionOutcome outcome) -> {
             var userPrompt = "## Decision Outcome\n\n" + renderOutcome(outcome, groupId, tenancyId);
-            var config = AgentSessionConfig.of(systemPrompt, userPrompt);
-            var result = StructuredAgentInvoker.invokeText(agentProvider, config);
+            var result = StructuredAgentInvoker.invokeText(chatModel, systemPrompt, userPrompt);
             return switch (result) {
                 case StructuredAgentInvoker.InvocationResult.Success<String> s -> {
                     if (responseCapture != null) responseCapture.add(s.value());
@@ -261,5 +259,5 @@ public class HivePatternAdapter {
         this.feedbackListener = listener;
     }
 
-    public AgentProvider agentProvider() { return agentProvider; }
+    public ChatModel chatModel() { return chatModel; }
 }

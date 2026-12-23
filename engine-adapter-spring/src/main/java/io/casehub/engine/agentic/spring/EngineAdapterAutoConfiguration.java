@@ -11,7 +11,7 @@ import io.casehub.engine.agentic.judgment.LlmJudgmentScheduler;
 import io.casehub.engine.agentic.judgment.SchemaValidationVerifier;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,11 +39,11 @@ public class EngineAdapterAutoConfiguration {
     public PatternWorkerFunctionHandler patternWorkerFunctionHandler(
             WorkerRuntimeFactory workerRuntimeFactory,
             PatternCheckpointStore checkpointStore,
-            Optional<AgentProvider> agentProvider,
+            Optional<ChatModel> chatModel,
             List<JudgmentVerifier> judgmentVerifiers) {
         return new PatternWorkerFunctionHandler(
                 workerRuntimeFactory, checkpointStore,
-                agentProvider, judgmentVerifiers);
+                chatModel, judgmentVerifiers);
     }
 
     @Bean
@@ -59,16 +59,16 @@ public class EngineAdapterAutoConfiguration {
 
     @Bean
     public LlmEvaluationVerifier llmEvaluationVerifier(
-            Optional<AgentProvider> agentProvider) {
-        return new LlmEvaluationVerifier(agentProvider);
+            Optional<ChatModel> chatModel) {
+        return new LlmEvaluationVerifier(chatModel);
     }
 
     @Bean
     public LlmJudgmentScheduler llmJudgmentScheduler(
-            Optional<AgentProvider> agentProvider,
+            Optional<ChatModel> chatModel,
             ApplicationEventPublisher publisher) {
         return new LlmJudgmentScheduler(
-                agentProvider,
+                chatModel,
                 event -> publisher.publishEvent(event));
     }
 }

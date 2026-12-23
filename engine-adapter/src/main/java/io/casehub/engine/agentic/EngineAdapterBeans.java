@@ -23,7 +23,7 @@ import io.casehub.engine.agentic.judgment.SchemaValidationVerifier;
 import io.casehub.engine.common.internal.event.EventBusAddresses;
 import io.casehub.engine.common.spi.EventLogRepository;
 import io.casehub.engine.runtime.executor.WorkerRuntimeFactory;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 import io.vertx.mutiny.core.eventbus.EventBus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -37,7 +37,7 @@ import java.util.stream.StreamSupport;
 @ApplicationScoped
 public class EngineAdapterBeans {
 
-  @Inject Instance<AgentProvider> agentProviderInstance;
+  @Inject Instance<ChatModel> chatModelInstance;
   @Inject Instance<JudgmentVerifier> judgmentVerifierInstance;
   @Inject EventBus eventBus;
 
@@ -61,7 +61,7 @@ public class EngineAdapterBeans {
     return new PatternWorkerFunctionHandler(
         workerRuntimeFactory,
         checkpointStore,
-        optionalFrom(agentProviderInstance),
+        optionalFrom(chatModelInstance),
         listFrom(judgmentVerifierInstance));
   }
 
@@ -81,14 +81,14 @@ public class EngineAdapterBeans {
   @Produces
   @ApplicationScoped
   public LlmEvaluationVerifier llmEvaluationVerifier() {
-    return new LlmEvaluationVerifier(optionalFrom(agentProviderInstance));
+    return new LlmEvaluationVerifier(optionalFrom(chatModelInstance));
   }
 
   @Produces
   @ApplicationScoped
   public LlmJudgmentScheduler llmJudgmentScheduler() {
     return new LlmJudgmentScheduler(
-        optionalFrom(agentProviderInstance),
+        optionalFrom(chatModelInstance),
         event -> eventBus.publish(EventBusAddresses.JUDGMENT_COMPLETED, event));
   }
 

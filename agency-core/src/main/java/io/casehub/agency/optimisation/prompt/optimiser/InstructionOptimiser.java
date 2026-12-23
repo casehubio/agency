@@ -9,8 +9,7 @@ import io.casehub.agency.optimisation.prompt.PromptVariant;
 import io.casehub.agency.optimisation.prompt.VariantOutcome;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -30,10 +29,10 @@ public class InstructionOptimiser implements PromptOptimiser {
             No explanations, no markdown, no preamble. If no improvements are needed, respond with \
             an empty string.""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
 
-    public InstructionOptimiser(AgentProvider agentProvider) {
-        this.agentProvider = agentProvider;
+    public InstructionOptimiser(ChatModel chatModel) {
+        this.chatModel = chatModel;
     }
 
     @Override
@@ -53,9 +52,8 @@ public class InstructionOptimiser implements PromptOptimiser {
         }
 
         var userPrompt = buildMetaPrompt(signature, dataset.outcomes());
-        var sessionConfig = AgentSessionConfig.of(META_SYSTEM_PROMPT, userPrompt);
 
-        var result = StructuredAgentInvoker.invokeText(agentProvider, sessionConfig);
+        var result = StructuredAgentInvoker.invokeText(chatModel, META_SYSTEM_PROMPT, userPrompt);
         if (result instanceof InvocationResult.Success<String> s) {
             var stripped = s.value().strip();
             var delta = stripped.isBlank() && currentVariant != null

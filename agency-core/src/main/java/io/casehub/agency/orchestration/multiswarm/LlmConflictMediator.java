@@ -4,8 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker;
 import io.casehub.agency.core.invoke.StructuredAgentInvoker.InvocationResult;
 import io.casehub.agency.deliberation.belief.Belief;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.List;
 import java.util.Objects;
@@ -46,18 +45,17 @@ public class LlmConflictMediator implements ConflictMediator {
             {"resolution": "<description>", "proceed": <true/false>, \
             "justification": "<reasoning>"}""";
 
-    private final AgentProvider agentProvider;
+    private final ChatModel chatModel;
 
-    public LlmConflictMediator(AgentProvider agentProvider) {
-        this.agentProvider = Objects.requireNonNull(agentProvider);
+    public LlmConflictMediator(ChatModel chatModel) {
+        this.chatModel = Objects.requireNonNull(chatModel);
     }
 
     @Override
     public MediationResult mediate(ConflictContext context) {
         var systemPrompt = selectSystemPrompt(context.notification().type());
         var userPrompt = buildUserPrompt(context);
-        var config = AgentSessionConfig.of(systemPrompt, userPrompt);
-        var result = StructuredAgentInvoker.invokeRaw(agentProvider, config);
+        var result = StructuredAgentInvoker.invokeRaw(chatModel, systemPrompt, userPrompt);
         return toMediationResult(result, context);
     }
 

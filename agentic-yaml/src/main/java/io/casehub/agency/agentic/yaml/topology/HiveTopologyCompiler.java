@@ -7,7 +7,7 @@ import io.casehub.agency.agentic.yaml.spec.TopologySpec;
 import io.casehub.api.model.coordination.AgentRole;
 import io.casehub.api.model.coordination.StructuralRole;
 import io.casehub.eidos.org.api.RoleSpec;
-import io.casehub.platform.agent.AgentProvider;
+import dev.langchain4j.model.chat.ChatModel;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,14 +22,14 @@ public class HiveTopologyCompiler {
             List<RoleSpec> roleSpecs
     ) {}
 
-    public CompiledHive compile(TopologySpec.Hive spec, AgentProvider agentProvider) {
+    public CompiledHive compile(TopologySpec.Hive spec, ChatModel chatModel) {
         if (spec.roles() == null || spec.roles().isEmpty()) {
             throw new IllegalArgumentException("Hive topology requires at least one role");
         }
 
         var patternType = resolvePatternType(spec.orchestration());
         var agentRoles = buildAgentRoles(spec.roles());
-        var adapter = new HivePatternAdapter(agentProvider);
+        var adapter = new HivePatternAdapter(chatModel);
         var topology = new HiveTopology(agentRoles, adapter, patternType);
         var roleSpecs = buildRoleSpecs(spec.policy());
 

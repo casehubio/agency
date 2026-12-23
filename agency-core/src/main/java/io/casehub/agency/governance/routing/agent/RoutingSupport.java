@@ -30,8 +30,7 @@ import io.casehub.ledger.routing.TrustCandidateClassifier;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ClassifiedCandidate;
 import io.casehub.ledger.routing.TrustCandidateClassifier.Phase;
 import io.casehub.ledger.routing.TrustCandidateClassifier.ScoredCandidate;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
+import dev.langchain4j.model.chat.ChatModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -175,10 +174,9 @@ final class RoutingSupport {
         }
     }
 
-    static @Nullable String invokeAndCollect(AgentProvider provider,
+    static @Nullable String invokeAndCollect(ChatModel chatModel,
                                              String systemPrompt, String userPrompt) {
-        var result = StructuredAgentInvoker.invokeText(provider,
-                AgentSessionConfig.of(systemPrompt, userPrompt));
+        var result = StructuredAgentInvoker.invokeText(chatModel, systemPrompt, userPrompt);
         return result instanceof InvocationResult.Success<String> s ? s.value() : null;
     }
 }
