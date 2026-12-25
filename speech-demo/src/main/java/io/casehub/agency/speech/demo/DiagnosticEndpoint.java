@@ -22,6 +22,9 @@ public class DiagnosticEndpoint {
 
     @Inject
     Instance<ChatModel> chatModel;
+    @Inject
+    Instance<dev.langchain4j.model.chat.StreamingChatModel> streamingChatModel;
+
 
     @GET
     @Produces(MediaType.TEXT_PLAIN)
@@ -29,15 +32,43 @@ public class DiagnosticEndpoint {
         if (!chatModel.isResolvable()) {
             return "UNAVAILABLE: No ChatModel configured";
         }
+        var sb = new StringBuilder();
         try {
             var response = chatModel.get().chat(ChatRequest.builder()
-                    .messages(List.of(
-                            SystemMessage.from("Be brief."),
-                            UserMessage.from("Say hello in one word")))
-                    .build());
-            return "OK: " + response.aiMessage().text();
+                                                           .messages(List.of(
+                                                                   SystemMessage.from("Be brief."),
+                                                                   UserMessage.from("Say hello in one word")))
+                                                           .build());
+            sb.append("SYNC OK: ").append(response.aiMessage().text());
         } catch (Exception e) {
-            return "ERROR: " + e.getClass().getName() + ": " + e.getMessage();
+            sb.append("SYNC ERROR: ").append(e.getClass().getName()).append(": ").append(e.getMessage());
         }
+        if (streamingChatModel.isResolvable()) {
+            try {
+                var result = new java.util.concurrent.CompletableFuture<String>();
+                streamingChatModel.get().chat(ChatRequest.builder()
+                                                         .messages(List.of(
+                                                                 SystemMessage.from("Be brief."),
+                                                                 UserMessage.from("Say hello in one word")))
+                                                         .build(),
+                                              new dev.langchain4j.model.chat.response.StreamingChatResponseHandler() {
+                                                  @Override
+                                                  public void onCompleteResponse(dev.langchain4j.model.chat.response.ChatResponse r) {
+                                                      result.complete(r.aiMessage() != null ? r.aiMessage().text() : "");
+                                                  }
+
+                                                  @Override
+                                                  public void onError(Throwable error) {
+                                                      result.completeExceptionally(error);
+                                                  }
+                                              });
+                sb.append(" | STREAM OK: ").append(result.get(30, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (Exception e) {
+                sb.append(" | STREAM ERROR: ").append(e.getMessage());
+            }
+        } else {
+            sb.append(" | STREAM: not configured");
+        }
+        return sb.toString();
     }
 }

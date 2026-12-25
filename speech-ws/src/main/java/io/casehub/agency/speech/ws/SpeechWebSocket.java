@@ -35,6 +35,8 @@ public class SpeechWebSocket {
 
     @Inject
     jakarta.enterprise.inject.Instance<dev.langchain4j.model.chat.ChatModel> chatModelInstance;
+    @Inject
+    jakarta.enterprise.inject.Instance<dev.langchain4j.model.chat.StreamingChatModel> streamingChatModelInstance;
 
 
     @Inject
@@ -118,34 +120,71 @@ public class SpeechWebSocket {
                 return response.aiMessage().text();
             };
 
-            streamingGen = (prompt, onSentence) -> {
-                var messages = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
-                if (prompt.systemPrompt() != null && !prompt.systemPrompt().isBlank()) {
-                    messages.add(dev.langchain4j.data.message.SystemMessage.from(prompt.systemPrompt()));
-                }
-                messages.add(dev.langchain4j.data.message.UserMessage.from(prompt.userMessage()));
-                var response = model.chat(dev.langchain4j.model.chat.request.ChatRequest.builder()
-                        .messages(messages).build());
-                var fullText = response.aiMessage().text();
-
-                var buffer = new StringBuilder(fullText);
-                int boundary = findSentenceBoundary(buffer);
-                while (boundary > 0) {
-                    String sentence = buffer.substring(0, boundary).trim();
-                    buffer.delete(0, boundary);
-                    if (!sentence.isEmpty()) {
-                        onSentence.accept(sentence);
+            if (streamingChatModelInstance.isResolvable()) {
+                var streamingModel = streamingChatModelInstance.get();
+                streamingGen = (prompt, onSentence) -> {
+                    var msgs = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+                    if (prompt.systemPrompt() != null && !prompt.systemPrompt().isBlank()) {
+                        msgs.add(dev.langchain4j.data.message.SystemMessage.from(prompt.systemPrompt()));
                     }
-                    boundary = findSentenceBoundary(buffer);
-                }
-                if (!buffer.isEmpty()) {
-                    String remaining = buffer.toString().trim();
-                    if (!remaining.isEmpty()) {
-                        onSentence.accept(remaining);
+                    msgs.add(dev.langchain4j.data.message.UserMessage.from(prompt.userMessage()));
+                    var request = dev.langchain4j.model.chat.request.ChatRequest.builder()
+                            .messages(msgs).build();
+                    var buffer = new StringBuilder();
+                    var result = new java.util.concurrent.CompletableFuture<String>();
+                    streamingModel.chat(request, new dev.langchain4j.model.chat.response.StreamingChatResponseHandler() {
+                        @Override public void onPartialResponse(String token) {
+                            buffer.append(token);
+                            int b = findSentenceBoundary(buffer);
+                            while (b > 0) {
+                                String sentence = buffer.substring(0, b).trim();
+                                buffer.delete(0, b);
+                                if (!sentence.isEmpty()) onSentence.accept(sentence);
+                                b = findSentenceBoundary(buffer);
+                            }
+                        }
+                        @Override public void onCompleteResponse(dev.langchain4j.model.chat.response.ChatResponse response) {
+                            if (!buffer.isEmpty()) {
+                                String remaining = buffer.toString().trim();
+                                if (!remaining.isEmpty()) onSentence.accept(remaining);
+                            }
+                            result.complete(response.aiMessage() != null ? response.aiMessage().text() : buffer.toString());
+                        }
+                        @Override public void onError(Throwable error) {
+                            result.completeExceptionally(error);
+                        }
+                    });
+                    try {
+                        return result.get(60, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new RuntimeException("Streaming response failed", e);
                     }
-                }
-                return fullText;
-            };
+                };
+            } else {
+                streamingGen = (prompt, onSentence) -> {
+                    var msgs = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+                    if (prompt.systemPrompt() != null && !prompt.systemPrompt().isBlank()) {
+                        msgs.add(dev.langchain4j.data.message.SystemMessage.from(prompt.systemPrompt()));
+                    }
+                    msgs.add(dev.langchain4j.data.message.UserMessage.from(prompt.userMessage()));
+                    var response = model.chat(dev.langchain4j.model.chat.request.ChatRequest.builder()
+                            .messages(msgs).build());
+                    var fullText = response.aiMessage().text();
+                    var buffer = new StringBuilder(fullText);
+                    int boundary = findSentenceBoundary(buffer);
+                    while (boundary > 0) {
+                        String sentence = buffer.substring(0, boundary).trim();
+                        buffer.delete(0, boundary);
+                        if (!sentence.isEmpty()) onSentence.accept(sentence);
+                        boundary = findSentenceBoundary(buffer);
+                    }
+                    if (!buffer.isEmpty()) {
+                        String remaining = buffer.toString().trim();
+                        if (!remaining.isEmpty()) onSentence.accept(remaining);
+                    }
+                    return fullText;
+                };
+            }
         } } catch (Exception e) {
             System.getLogger("speech-ws").log(System.Logger.Level.WARNING,
                     "LLM provider unavailable — text responses disabled: " + e.getMessage());
