@@ -272,6 +272,7 @@ public class SpeechSession {
     }
 
     public void deliverBriefing(BriefingContent content) {
+        if (content == null || content.spokenText() == null) return;
         if (content.priority() == BriefingPriority.INTERRUPT) {
             turnExecutor.cancelCurrentTurn();
         }

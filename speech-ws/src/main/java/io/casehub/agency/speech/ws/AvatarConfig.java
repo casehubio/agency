@@ -56,4 +56,6 @@ public interface AvatarConfig {
     /** Highest capture sample rate, in Hz, a client may start a voice session with. */
     @WithDefault("48000")
     int maxSampleRate();
+
+    Optional<java.util.List<String>> namespaces();
 }

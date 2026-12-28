@@ -274,6 +274,7 @@ public class SpeechWebSocket {
         if (interceptorChainInstance.isResolvable()) {
             session.withInterceptorChain(interceptorChainInstance.get());
         }
+        avatarConfig.namespaces().ifPresent(session::withNamespaces);
 
         sessions.put(connId, session);
         LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);

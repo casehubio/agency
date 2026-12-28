@@ -4,6 +4,6 @@ import io.casehub.qhorus.api.spi.DispatchAdvisory;
 import java.util.List;
 
 public record ChainResult(
-    InterceptResult terminal,
+    @org.jspecify.annotations.Nullable InterceptResult terminal,
     List<DispatchAdvisory> advisories
 ) {}
