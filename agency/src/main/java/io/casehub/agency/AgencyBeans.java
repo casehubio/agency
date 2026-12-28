@@ -1,6 +1,8 @@
 package io.casehub.agency;
 
 import dev.langchain4j.model.chat.ChatModel;
+import io.casehub.agency.interception.AgentInterceptor;
+import io.casehub.agency.interception.InterceptorChain;
 import io.casehub.agency.communication.channel.summary.ChannelSummariser;
 import io.casehub.agency.communication.channel.summary.HeuristicMessageSummariser;
 import io.casehub.agency.communication.channel.summary.NoOpThreadSummaryStore;
@@ -119,6 +121,17 @@ public class AgencyBeans {
     @Inject Event<ThreadSummaryUpdatedEvent> summaryUpdatedEvent;
 
     // ── NoOps ──
+
+
+    @Produces
+    @ApplicationScoped
+    @DefaultBean
+    static InterceptorChain interceptorChain(Instance<AgentInterceptor> interceptors) {
+        var list = StreamSupport.stream(interceptors.spliterator(), false)
+                                .map(i -> (AgentInterceptor) i)
+                                .toList();
+        return InterceptorChain.of(list);
+    }
 
     @Produces @DefaultBean
     public io.casehub.neocortex.memory.ReflectionQueryStore noOpReflectionQueryStore() {
