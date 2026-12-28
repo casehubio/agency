@@ -91,6 +91,15 @@ public class SpeechSession {
     private @Nullable InterceptorChain interceptorChain;
     private           List<String> namespaces = List.of();
     private @Nullable Consumer<ActionPrompt> onActionPrompt;
+    public static final String               GATE_CONFIRMED = "gateConfirmed";
+
+    private static final java.util.Set<String> AFFIRMATIVES = java.util.Set.of("yes", "confirm", "do it", "go ahead", "proceed", "affirmative", "yep", "yeah");
+    private static final java.util.Set<String> NEGATIVES    = java.util.Set.of("no", "cancel", "stop", "never mind", "nevermind", "abort", "nope");
+    private static final long                  GATE_TTL_MS  = 60_000;
+
+    private record PendingGate(String originalText, java.util.Map<String, Object> metadata, long expiresAt) {}
+
+    private volatile @Nullable PendingGate pendingGate;
 
 
     public SpeechSession(StreamingSpeechToText sttService,
@@ -275,6 +284,41 @@ public class SpeechSession {
     }
 
 
+    boolean tryConfirmPending(String cleanText) {
+        var pending = this.pendingGate;
+        if (pending == null) return false;
+
+        if (System.currentTimeMillis() > pending.expiresAt()) {
+            this.pendingGate = null;
+            return false;
+        }
+
+        var normalised = cleanText.toLowerCase().trim().replaceAll("[.!?]", "");
+        if (AFFIRMATIVES.contains(normalised)) {
+            this.pendingGate = null;
+            floorState.expireUnacknowledged();
+            var metadata = new java.util.HashMap<>(pending.metadata());
+            metadata.put(GATE_CONFIRMED, Boolean.TRUE);
+            var ctx = new InterceptContext(pending.originalText(), currentSubjectId(), namespaces, metadata);
+            var result = interceptorChain.evaluate(ctx);
+            if (result.terminal() instanceof InterceptResult.Execute exec) {
+                handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
+            } else {
+                handleProactiveSpeech("Confirmed.");
+            }
+            return true;
+        }
+        if (NEGATIVES.contains(normalised)) {
+            this.pendingGate = null;
+            floorState.expireUnacknowledged();
+            handleProactiveSpeech("Cancelled.");
+            return true;
+        }
+
+        this.pendingGate = null;
+        return false;
+    }
+
     private boolean tryIntercept(String cleanText) {
         if (interceptorChain == null) {return false;}
         var ctx    = new InterceptContext(cleanText, currentSubjectId(), namespaces, new java.util.HashMap<>());
@@ -283,7 +327,10 @@ public class SpeechSession {
 
         String response = switch (result.terminal()) {
             case InterceptResult.Execute exec -> exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
-            case InterceptResult.Gate gate -> gate.reason();
+            case InterceptResult.Gate gate -> {
+                pendingGate = new PendingGate(cleanText, ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS);
+                yield gate.reason();
+            }
             case InterceptResult.Reject reject -> reject.reason();
             default -> null;
         };
@@ -351,6 +398,7 @@ public class SpeechSession {
 
             String speakerLabel = identifySpeaker();
 
+            if (tryConfirmPending(cleanText)) return;
             if (tryIntercept(cleanText)) return;
 
             perceiveUserMessage(cleanText);
@@ -376,6 +424,7 @@ public class SpeechSession {
             send(new AvatarMessage.Transcript(cleanText));
             floorState.onStopOrText();
 
+            if (tryConfirmPending(cleanText)) return;
             if (tryIntercept(cleanText)) return;
 
             perceiveUserMessage(cleanText);
