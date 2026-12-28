@@ -1,6 +1,9 @@
 package io.casehub.agency.speech.ws;
 
 import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
+import io.casehub.agency.interception.InterceptContext;
+import io.casehub.agency.interception.InterceptResult;
+import io.casehub.agency.interception.InterceptorChain;
 import io.casehub.agency.speech.GestureEntry;
 import io.casehub.agency.speech.MoodEntry;
 import io.casehub.agency.speech.PerformanceVocabulary;
@@ -82,6 +85,8 @@ public class SpeechSession {
     private io.casehub.agency.speech.AvatarCognition cognition;
     private @Nullable String cognitionAgentId;
     private @Nullable String cognitionTenantId;
+    private @Nullable InterceptorChain interceptorChain;
+    private           List<String> namespaces = List.of();
 
 
     public SpeechSession(StreamingSpeechToText sttService,
@@ -238,6 +243,37 @@ public class SpeechSession {
         return this;
     }
 
+    public SpeechSession withInterceptorChain(InterceptorChain chain) {
+        this.interceptorChain = chain;
+        return this;
+    }
+
+    public SpeechSession withNamespaces(List<String> namespaces) {
+        this.namespaces = List.copyOf(namespaces);
+        return this;
+    }
+
+    private boolean tryIntercept(String cleanText) {
+        if (interceptorChain == null) {return false;}
+        var ctx    = new InterceptContext(cleanText, currentSubjectId(), namespaces, Map.of());
+        var result = interceptorChain.evaluate(ctx);
+        if (result.terminal() == null) {return false;}
+
+        String response = switch (result.terminal()) {
+            case InterceptResult.Execute exec -> exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
+            case InterceptResult.Gate gate -> gate.reason();
+            case InterceptResult.Reject reject -> reject.reason();
+            default -> null;
+        };
+
+        if (response != null) {
+            handleProactiveSpeech(response);
+            return true;
+        }
+        return false;
+    }
+
+
     public VoiceState voiceState() { return voiceState; }
 
     public void handleProactiveSpeech(String content) {
@@ -293,6 +329,8 @@ public class SpeechSession {
 
             String speakerLabel = identifySpeaker();
 
+            if (tryIntercept(cleanText)) return;
+
             perceiveUserMessage(cleanText);
             turnExecutor.executeUserTurn(
                     new UserTurn(cleanText, speakerLabel, activeLlmModel, activeTtsModel));
@@ -315,6 +353,8 @@ public class SpeechSession {
             String cleanText = pipeline.postSttChain().apply(text);
             send(new AvatarMessage.Transcript(cleanText));
             floorState.onStopOrText();
+
+            if (tryIntercept(cleanText)) return;
 
             perceiveUserMessage(cleanText);
             turnExecutor.executeUserTurn(
