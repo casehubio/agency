@@ -1,19 +1,34 @@
 package io.casehub.agency.speech.ws;
 
 import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
-import io.casehub.agency.interception.*;
+import io.casehub.agency.interception.AgentInterceptor;
+import io.casehub.agency.interception.GateType;
+import io.casehub.agency.interception.InterceptContext;
+import io.casehub.agency.interception.InterceptResult;
+import io.casehub.agency.interception.InterceptorChain;
 import io.casehub.agency.interception.standard.IntentExecutionInterceptor;
 import io.casehub.agency.interception.standard.IntentResolutionInterceptor;
 import io.casehub.connectors.voice.model.SynthesisResult;
 import io.casehub.connectors.voice.spi.StreamingSpeechToText;
 import io.casehub.connectors.voice.spi.TextToSpeech;
-import io.casehub.platform.api.nlp.*;
+import io.casehub.platform.api.nlp.AtomicIntent;
+import io.casehub.platform.api.nlp.ConfidenceScore;
+import io.casehub.platform.api.nlp.IntentNormaliser;
+import io.casehub.platform.api.nlp.IntentResolution;
+import io.casehub.platform.api.nlp.ToolMapping;
+import io.casehub.platform.api.nlp.ToolMappingRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -214,4 +229,41 @@ class SpeechSessionConfirmationTest {
 
         session.close();
     }
+
+    @Test
+    void concurrentConfirmation_onlyOneThreadExecutes() throws Exception {
+        var session = createSession(chainWithRisk());
+
+        session.handleText("halt orders");
+        awaitTurnComplete();
+
+        sentTextMessages.clear();
+        sentBinaryMessages.clear();
+
+        int threads      = 10;
+        var barrier      = new CyclicBarrier(threads);
+        var successCount = new AtomicInteger(0);
+
+        Runnable confirm = () -> {
+            try {
+                barrier.await(5, TimeUnit.SECONDS);
+                if (session.tryConfirmPending("yes")) {
+                    successCount.incrementAndGet();
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        };
+
+        var runners = new java.util.ArrayList<Thread>();
+        for (int t = 0; t < threads; t++) {
+            runners.add(Thread.ofPlatform().start(confirm));
+        }
+        for (var t : runners) {t.join(5000);}
+
+        assertThat(successCount.get()).as("exactly one thread should claim the gate").isEqualTo(1);
+
+        session.close();
+    }
+
 }

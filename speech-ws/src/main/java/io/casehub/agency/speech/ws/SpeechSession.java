@@ -99,7 +99,7 @@ public class SpeechSession {
 
     private record PendingGate(String originalText, java.util.Map<String, Object> metadata, long expiresAt) {}
 
-    private volatile @Nullable PendingGate pendingGate;
+    private final java.util.concurrent.atomic.AtomicReference<PendingGate> pendingGate = new java.util.concurrent.atomic.AtomicReference<>();
 
 
     public SpeechSession(StreamingSpeechToText sttService,
@@ -286,21 +286,19 @@ public class SpeechSession {
 
 
     boolean tryConfirmPending(String cleanText) {
-        var pending = this.pendingGate;
-        if (pending == null) return false;
+        var pending = pendingGate.getAndSet(null);
+        if (pending == null) {return false;}
 
         if (System.currentTimeMillis() > pending.expiresAt()) {
-            this.pendingGate = null;
             return false;
         }
 
         var normalised = cleanText.toLowerCase().trim().replaceAll("[.!?]", "");
         if (AFFIRMATIVES.contains(normalised)) {
-            this.pendingGate = null;
             floorState.expireUnacknowledged();
             var metadata = new java.util.HashMap<>(pending.metadata());
             metadata.put(GATE_CONFIRMED, Boolean.TRUE);
-            var ctx = new InterceptContext(pending.originalText(), currentSubjectId(), namespaces, metadata);
+            var ctx    = new InterceptContext(pending.originalText(), currentSubjectId(), namespaces, metadata);
             var result = interceptorChain.evaluate(ctx);
             if (result.terminal() instanceof InterceptResult.Execute exec) {
                 handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
@@ -310,13 +308,11 @@ public class SpeechSession {
             return true;
         }
         if (NEGATIVES.contains(normalised)) {
-            this.pendingGate = null;
             floorState.expireUnacknowledged();
             handleProactiveSpeech("Cancelled.");
             return true;
         }
 
-        this.pendingGate = null;
         return false;
     }
 
@@ -329,7 +325,7 @@ public class SpeechSession {
         String response = switch (result.terminal()) {
             case InterceptResult.Execute exec -> exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
             case InterceptResult.Gate gate -> {
-                pendingGate = new PendingGate(cleanText, ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS);
+                pendingGate.set(new PendingGate(cleanText, ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS));
                 yield gate.reason();
             }
             case InterceptResult.Reject reject -> reject.reason();
