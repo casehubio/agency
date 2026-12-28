@@ -277,7 +277,7 @@ public class SpeechSession {
 
     private boolean tryIntercept(String cleanText) {
         if (interceptorChain == null) {return false;}
-        var ctx    = new InterceptContext(cleanText, currentSubjectId(), namespaces, Map.of());
+        var ctx    = new InterceptContext(cleanText, currentSubjectId(), namespaces, new java.util.HashMap<>());
         var result = interceptorChain.evaluate(ctx);
         if (result.terminal() == null) {return false;}
 
