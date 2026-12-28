@@ -8,6 +8,9 @@ import io.casehub.agency.speech.GestureEntry;
 import io.casehub.agency.speech.MoodEntry;
 import io.casehub.agency.speech.PerformanceVocabulary;
 import io.casehub.agency.speech.SpeechPromptAssembler;
+import io.casehub.agency.speech.briefing.ActionPrompt;
+import io.casehub.agency.speech.briefing.BriefingContent;
+import io.casehub.agency.speech.briefing.BriefingPriority;
 import io.casehub.agency.speech.ws.protocol.AvatarMessage;
 import io.casehub.agency.speech.ws.protocol.MessageCodec;
 import io.casehub.connectors.voice.model.SpeakerEmbedding;
@@ -87,6 +90,7 @@ public class SpeechSession {
     private @Nullable String cognitionTenantId;
     private @Nullable InterceptorChain interceptorChain;
     private           List<String> namespaces = List.of();
+    private @Nullable Consumer<ActionPrompt> onActionPrompt;
 
 
     public SpeechSession(StreamingSpeechToText sttService,
@@ -252,6 +256,24 @@ public class SpeechSession {
         this.namespaces = List.copyOf(namespaces);
         return this;
     }
+
+    public SpeechSession withOnActionPrompt(Consumer<ActionPrompt> callback) {
+        this.onActionPrompt = callback;
+        return this;
+    }
+
+    public void deliverBriefing(BriefingContent content) {
+        if (content.priority() == BriefingPriority.INTERRUPT) {
+            turnExecutor.cancelCurrentTurn();
+        }
+        handleProactiveSpeech(content.spokenText());
+        content.prompt().ifPresent(prompt -> {
+            if (onActionPrompt != null) {
+                onActionPrompt.accept(prompt);
+            }
+        });
+    }
+
 
     private boolean tryIntercept(String cleanText) {
         if (interceptorChain == null) {return false;}
