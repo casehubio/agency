@@ -61,6 +61,9 @@ public class SpeechWebSocket {
 
     @Inject
     jakarta.enterprise.inject.Instance<io.casehub.agency.agentic.yaml.spec.InterruptSpec> interruptSpec;
+    @Inject
+    jakarta.enterprise.inject.Instance<io.casehub.agency.interception.InterceptorChain>   interceptorChainInstance;
+
 
     private final java.util.concurrent.ConcurrentHashMap<String, SpeechSession> sessions = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentHashMap<String, Thread> proactiveThreads = new java.util.concurrent.ConcurrentHashMap<>();
@@ -266,6 +269,10 @@ public class SpeechWebSocket {
                     session.withCannedResponses(preSynth);
                 }
             }
+        }
+
+        if (interceptorChainInstance.isResolvable()) {
+            session.withInterceptorChain(interceptorChainInstance.get());
         }
 
         sessions.put(connId, session);
