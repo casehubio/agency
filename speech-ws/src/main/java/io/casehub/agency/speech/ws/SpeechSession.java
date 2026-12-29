@@ -603,6 +603,11 @@ public class SpeechSession {
                                 sendVoiceState(VoiceState.PROCESSING);
                                 send(new AvatarMessage.Transcript(cleanText));
                                 floorState.onStopOrText();
+                                if (tryConfirmPending(cleanText) || tryIntercept(cleanText)) {
+                                    voiceState = VoiceState.LISTENING;
+                                    sendVoiceState(VoiceState.LISTENING);
+                                    continue;
+                                }
                                 String speakerLabel = identifySpeaker();
                                 perceiveUserMessage(cleanText);
                                 var turnFuture = turnExecutor.executeUserTurn(

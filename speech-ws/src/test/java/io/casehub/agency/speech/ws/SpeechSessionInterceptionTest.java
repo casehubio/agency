@@ -1,8 +1,18 @@
 package io.casehub.agency.speech.ws;
 
 import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
-import io.casehub.agency.interception.*;
+import io.casehub.agency.interception.AgentInterceptor;
+import io.casehub.agency.interception.GateType;
+import io.casehub.agency.interception.InterceptContext;
+import io.casehub.agency.interception.InterceptResult;
+import io.casehub.agency.interception.InterceptorChain;
+import io.casehub.agency.interception.ToolCall;
+import io.casehub.agency.speech.ws.protocol.AvatarMessage;
 import io.casehub.connectors.voice.model.SynthesisResult;
+import io.casehub.connectors.voice.model.TranscriptionResult;
+import io.casehub.connectors.voice.spi.EndpointAction;
+import io.casehub.connectors.voice.spi.EndpointDetectionPolicy;
+import io.casehub.connectors.voice.spi.RecognitionStream;
 import io.casehub.connectors.voice.spi.StreamingSpeechToText;
 import io.casehub.connectors.voice.spi.TextToSpeech;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -156,6 +167,41 @@ class SpeechSessionInterceptionTest {
 
         session.close();
     }
+
+    @Test
+    void endpointDetection_evaluatesInterceptorChain() {
+        var stream    = mock(RecognitionStream.class);
+        var callCount = new AtomicInteger(0);
+        when(stream.partialResult()).thenAnswer(inv -> callCount.incrementAndGet() <= 2 ? "halt all orders" : "");
+        when(stream.segmentResult()).thenReturn(new TranscriptionResult("halt all orders.", "en", 0.95));
+
+        when(sttService.startStream(any())).thenReturn(stream);
+
+        EndpointDetectionPolicy endpointPolicy = (s, partial) ->
+                                                         partial != null && partial.contains("halt") ? EndpointAction.ENDPOINT_DETECTED : EndpointAction.CONTINUE;
+
+        var chain = InterceptorChain.of(List.of(interceptor(100,
+                                                            ctx -> new InterceptResult.Gate(
+                                                                    GateType.CONFIRMATION, "Confirm intent: halt-orders", Map.of()))));
+
+        var session = createSession()
+                              .withInterceptorChain(chain)
+                              .withNamespaces(List.of("fsitrading"))
+                              .withEndpointPolicy(endpointPolicy);
+
+        session.handleStart(new AvatarMessage.Start(16000));
+
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentBinaryMessages.size() > 0
+                            || sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"turnComplete\"")));
+
+        assertThat(sentTextMessages).noneSatisfy(json ->
+                                                         assertThat(json).contains("No LLM provider configured"));
+        assertThat(sentBinaryMessages).isNotEmpty();
+
+        session.close();
+    }
+
 
     private static AgentInterceptor interceptor(int priority,
             java.util.function.Function<InterceptContext, InterceptResult> action) {
