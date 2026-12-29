@@ -89,6 +89,8 @@ public class SpeechSession {
     private @Nullable String cognitionAgentId;
     private @Nullable String cognitionTenantId;
     private @Nullable InterceptorChain interceptorChain;
+    private io.casehub.agency.interception.@Nullable ToolDispatcher toolDispatcher;
+
     private           List<String> namespaces = List.of();
     private @Nullable Consumer<ActionPrompt> onActionPrompt;
     public static final String               GATE_CONFIRMED = "gateConfirmed";
@@ -261,6 +263,12 @@ public class SpeechSession {
         return this;
     }
 
+    public SpeechSession withToolDispatcher(io.casehub.agency.interception.ToolDispatcher dispatcher) {
+        this.toolDispatcher = dispatcher;
+        return this;
+    }
+
+
     public SpeechSession withNamespaces(List<String> namespaces) {
         this.namespaces = List.copyOf(namespaces);
         return this;
@@ -304,7 +312,10 @@ public class SpeechSession {
                 handleProactiveSpeech("Confirmed.");
             } else {
                 switch (result.terminal()) {
-                    case InterceptResult.Execute exec -> handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
+                    case InterceptResult.Execute exec -> {
+                        handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
+                        if (toolDispatcher != null && exec.call() != null) { toolDispatcher.dispatch(exec.call()); }
+                    }
                     case InterceptResult.Gate gate -> {
                         pendingGate.set(new PendingGate(pending.originalText(), ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS));
                         handleProactiveSpeech(gate.reason());
@@ -331,7 +342,10 @@ public class SpeechSession {
         if (result.terminal() == null) {return false;}
 
         String response = switch (result.terminal()) {
-            case InterceptResult.Execute exec -> exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
+            case InterceptResult.Execute exec -> {
+                if (toolDispatcher != null && exec.call() != null) { toolDispatcher.dispatch(exec.call()); }
+                yield exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
+            }
             case InterceptResult.Gate gate -> {
                 pendingGate.set(new PendingGate(cleanText, ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS));
                 yield gate.reason();

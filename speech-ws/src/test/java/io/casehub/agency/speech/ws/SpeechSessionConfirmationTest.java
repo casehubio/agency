@@ -368,6 +368,29 @@ class SpeechSessionConfirmationTest {
         session.close();
     }
 
+    @Test
+    void gateFollowedByYes_dispatchesToolCall() {
+        var dispatched = new CopyOnWriteArrayList<io.casehub.agency.interception.ToolCall>();
+        var session = createSession(chainWithRisk())
+                              .withToolDispatcher(dispatched::add);
+
+        session.handleText("halt orders");
+        awaitTurnComplete();
+
+        sentTextMessages.clear();
+        sentBinaryMessages.clear();
+
+        session.handleText("yes");
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentBinaryMessages.size() > 0
+                            || sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"turnComplete\"")));
+
+        assertThat(dispatched).hasSize(1);
+        assertThat(dispatched.get(0).toolName()).isEqualTo("fsitrading:halt-orders");
+
+        session.close();
+    }
+
 
     @Test
     void concurrentConfirmation_onlyOneThreadExecutes() throws Exception {

@@ -202,6 +202,50 @@ class SpeechSessionInterceptionTest {
         session.close();
     }
 
+    @Test
+    void executeResult_dispatchesToolCall() {
+        var dispatched = new CopyOnWriteArrayList<ToolCall>();
+        var chain = InterceptorChain.of(List.of(interceptor(100,
+                                                            ctx -> new InterceptResult.Execute(
+                                                                    new ToolCall("casehub:step-file", Map.of("file", "playbooks/flash-crash.yaml")),
+                                                                    Map.of()))));
+
+        var session = createSession()
+                              .withInterceptorChain(chain)
+                              .withNamespaces(List.of("fsitrading"))
+                              .withToolDispatcher(dispatched::add);
+
+        session.handleText("handle the flash crash");
+        awaitTurnComplete();
+
+        assertThat(dispatched).hasSize(1);
+        assertThat(dispatched.get(0).toolName()).isEqualTo("casehub:step-file");
+        assertThat(dispatched.get(0).arguments()).containsEntry("file", "playbooks/flash-crash.yaml");
+
+        session.close();
+    }
+
+    @Test
+    void executeResult_withoutDispatcher_narrationOnly() {
+        var chain = InterceptorChain.of(List.of(interceptor(100,
+                                                            ctx -> new InterceptResult.Execute(
+                                                                    new ToolCall("casehub:step-file", Map.of("file", "playbooks/flash-crash.yaml")),
+                                                                    Map.of()))));
+
+        var session = createSession()
+                              .withInterceptorChain(chain)
+                              .withNamespaces(List.of("fsitrading"));
+
+        session.handleText("handle the flash crash");
+        awaitTurnComplete();
+
+        assertThat(sentBinaryMessages).isNotEmpty();
+        assertThat(sentTextMessages).noneSatisfy(json ->
+                                                         assertThat(json).contains("No LLM provider configured"));
+
+        session.close();
+    }
+
 
     private static AgentInterceptor interceptor(int priority,
             java.util.function.Function<InterceptContext, InterceptResult> action) {
