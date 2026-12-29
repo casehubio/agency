@@ -1,13 +1,31 @@
 package io.casehub.agency.interception.standard;
 
-import io.casehub.agency.interception.*;
-import io.casehub.platform.api.nlp.*;
+import io.casehub.agency.interception.AgentInterceptor;
+import io.casehub.agency.interception.GateType;
+import io.casehub.agency.interception.InterceptContext;
+import io.casehub.agency.interception.InterceptResult;
+import io.casehub.agency.interception.InterceptorChain;
+import io.casehub.platform.api.nlp.AtomicIntent;
+import io.casehub.platform.api.nlp.ClauseResolution;
+import io.casehub.platform.api.nlp.CompositionMode;
+import io.casehub.platform.api.nlp.ConfidenceScore;
+import io.casehub.platform.api.nlp.IntentNormaliser;
+import io.casehub.platform.api.nlp.IntentResolution;
+import io.casehub.platform.api.nlp.ToolMapping;
+import io.casehub.platform.api.nlp.ToolMappingRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SplitReflexChainCompositionTest {
 
@@ -120,4 +138,50 @@ class SplitReflexChainCompositionTest {
         assertInstanceOf(InterceptResult.Gate.class, result.terminal());
         assertTrue(((InterceptResult.Gate) result.terminal()).reason().contains("Confirm intent"));
     }
+
+    @Test
+    void ambiguousInFirstNamespace_resolvedInSecond_findsResolution() {
+        var ambiguous = new IntentResolution.Ambiguous(
+                List.of(new IntentResolution.Resolved(new AtomicIntent("halt-orders", "ns-a", Set.of()),
+                                ConfidenceScore.of(0.6), Map.of()),
+                        new IntentResolution.Resolved(new AtomicIntent("cancel-orders", "ns-a", Set.of()),
+                                ConfidenceScore.of(0.55), Map.of())));
+        var resolved = new IntentResolution.Resolved(
+                new AtomicIntent("show-positions", "trading", Set.of()),
+                ConfidenceScore.of(0.98), Map.of());
+
+        IntentNormaliser normaliser = (text, ns) ->
+                                              "ns-a".equals(ns) ? ambiguous : resolved;
+
+        var chain = chainWithRisk(normaliser, riskInterceptor((n, c) -> "LOW"));
+        var ctx   = new InterceptContext("show positions", "trader-1", List.of("ns-a", "trading"), new HashMap<>());
+
+        var result = chain.evaluate(ctx);
+        assertInstanceOf(InterceptResult.Execute.class, result.terminal());
+    }
+
+    @Test
+    void composedInFirstNamespace_resolvedInSecond_findsResolution() {
+        var composed = new IntentResolution.Composed(
+                List.of(new ClauseResolution("halt orders",
+                                new IntentResolution.Resolved(new AtomicIntent("halt-orders", "ns-a", Set.of()),
+                                        ConfidenceScore.of(0.9), Map.of())),
+                        new ClauseResolution("show positions",
+                                new IntentResolution.Resolved(new AtomicIntent("show-positions", "ns-a", Set.of()),
+                                        ConfidenceScore.of(0.9), Map.of()))),
+                CompositionMode.SEQUENTIAL);
+        var resolved = new IntentResolution.Resolved(
+                new AtomicIntent("show-positions", "trading", Set.of()),
+                ConfidenceScore.of(0.98), Map.of());
+
+        IntentNormaliser normaliser = (text, ns) ->
+                                              "ns-a".equals(ns) ? composed : resolved;
+
+        var chain = chainWithRisk(normaliser, riskInterceptor((n, c) -> "LOW"));
+        var ctx   = new InterceptContext("show positions", "trader-1", List.of("ns-a", "trading"), new HashMap<>());
+
+        var result = chain.evaluate(ctx);
+        assertInstanceOf(InterceptResult.Execute.class, result.terminal());
+    }
+
 }

@@ -37,12 +37,8 @@ public class ReflexInterceptor implements AgentInterceptor {
                         case ESCALATE -> new InterceptResult.PassThrough();
                     };
                 }
-                case IntentResolution.Ambiguous ignored -> {
-                    return new InterceptResult.PassThrough();
-                }
-                case IntentResolution.Composed ignored -> {
-                    return new InterceptResult.PassThrough();
-                }
+                case IntentResolution.Ambiguous ignored -> {}
+                case IntentResolution.Composed ignored -> {}
                 case IntentResolution.Unresolved ignored -> {}
                 case IntentResolution.OutOfScope ignored -> {}
             }
