@@ -4,6 +4,7 @@ import io.casehub.qhorus.api.spi.DispatchAdvisory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -32,9 +33,16 @@ public class InterceptorChain {
             try {
                 result = interceptor.intercept(ctx);
             } catch (Exception e) {
-                LOG.log(Level.WARNING, "Interceptor " + interceptor.getClass().getName()
-                    + " threw exception, treating as PassThrough", e);
-                continue;
+                if (interceptor.failOpen()) {
+                    LOG.log(Level.WARNING, "Interceptor " + interceptor.getClass().getName()
+                        + " threw exception, treating as PassThrough", e);
+                    continue;
+                }
+                LOG.log(Level.SEVERE, "Fail-closed interceptor " + interceptor.getClass().getName()
+                    + " threw exception, rejecting", e);
+                return new ChainResult(
+                    new InterceptResult.Reject("Interceptor failed: " + e.getMessage(), Map.of()),
+                    List.copyOf(advisories));
             }
 
             switch (result) {

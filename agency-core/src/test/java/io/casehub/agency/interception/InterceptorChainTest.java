@@ -9,7 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InterceptorChainTest {
 
@@ -141,6 +144,31 @@ class InterceptorChainTest {
         assertInstanceOf(InterceptResult.Execute.class, result.terminal());
     }
 
+    @Test
+    void failClosedInterceptorException_producesReject() {
+        var chain = InterceptorChain.of(List.of(
+                failClosedInterceptor(100, () -> {throw new RuntimeException("governance unavailable");}),
+                interceptor(200, () -> new InterceptResult.Execute(null, Map.of()))
+                                               ));
+
+        var result = chain.evaluate(context("test"));
+        assertInstanceOf(InterceptResult.Reject.class, result.terminal());
+        var reject = (InterceptResult.Reject) result.terminal();
+        assertTrue(reject.reason().contains("governance unavailable"));
+    }
+
+    @Test
+    void failOpenInterceptorException_continuesChain() {
+        var chain = InterceptorChain.of(List.of(
+                interceptor(100, () -> {throw new RuntimeException("transient error");}),
+                interceptor(200, () -> new InterceptResult.Execute(null, Map.of()))
+                                               ));
+
+        var result = chain.evaluate(context("test"));
+        assertInstanceOf(InterceptResult.Execute.class, result.terminal());
+    }
+
+
     private static InterceptContext context(String text) {
         return new InterceptContext(text, "trader-1", List.of("fsitrading"), Map.of());
     }
@@ -151,6 +179,20 @@ class InterceptorChainTest {
             @Override public int priority() { return priority; }
         };
     }
+
+    private static AgentInterceptor failClosedInterceptor(int priority, java.util.function.Supplier<InterceptResult> action) {
+        return new AgentInterceptor() {
+            @Override
+            public InterceptResult intercept(InterceptContext ctx) {return action.get();}
+
+            @Override
+            public int priority()                                  {return priority;}
+
+            @Override
+            public boolean failOpen()                              {return false;}
+        };
+    }
+
 
     record NamedInterceptor(String name, int priority, InterceptResult result) implements AgentInterceptor {
         @Override public InterceptResult intercept(InterceptContext ctx) { return result; }

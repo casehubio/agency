@@ -1,6 +1,9 @@
 package io.casehub.agency.interception.standard;
 
-import io.casehub.agency.interception.*;
+import io.casehub.agency.interception.AgentInterceptor;
+import io.casehub.agency.interception.GateType;
+import io.casehub.agency.interception.InterceptContext;
+import io.casehub.agency.interception.InterceptResult;
 import io.casehub.qhorus.api.spi.Severity;
 import io.casehub.qhorus.api.spi.SuggestedAction;
 
@@ -34,4 +37,8 @@ public class GovernanceInterceptor implements AgentInterceptor {
     public int priority() {
         return 50;
     }
+
+    @Override
+    public boolean failOpen() {return false;}
+
 }
