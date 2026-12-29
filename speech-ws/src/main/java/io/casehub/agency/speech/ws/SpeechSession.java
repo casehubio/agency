@@ -314,7 +314,7 @@ public class SpeechSession {
                 switch (result.terminal()) {
                     case InterceptResult.Execute exec -> {
                         handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
-                        if (toolDispatcher != null && exec.call() != null) { toolDispatcher.dispatch(exec.call()); }
+                        dispatchSafely(exec.call());
                     }
                     case InterceptResult.Gate gate -> {
                         pendingGate.set(new PendingGate(pending.originalText(), ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS));
@@ -343,7 +343,7 @@ public class SpeechSession {
 
         String response = switch (result.terminal()) {
             case InterceptResult.Execute exec -> {
-                if (toolDispatcher != null && exec.call() != null) { toolDispatcher.dispatch(exec.call()); }
+                dispatchSafely(exec.call());
                 yield exec.call() != null ? "Executing " + exec.call().toolName() + "." : "Executing.";
             }
             case InterceptResult.Gate gate -> {
@@ -382,6 +382,16 @@ public class SpeechSession {
     public String currentSubjectId() {
         return identifiedSpeaker != null ? identifiedSpeaker : "anonymous";
     }
+
+    private void dispatchSafely(io.casehub.agency.interception.@Nullable ToolCall call) {
+        if (toolDispatcher == null || call == null) {return;}
+        try {
+            toolDispatcher.dispatch(call);
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.WARNING, "Tool dispatch failed for " + call.toolName(), e);
+        }
+    }
+
 
     public void handleAudio(float[] samples) {
         if (stream != null) {
