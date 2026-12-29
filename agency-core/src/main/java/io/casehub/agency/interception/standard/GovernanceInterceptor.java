@@ -24,11 +24,16 @@ public class GovernanceInterceptor implements AgentInterceptor {
             return new InterceptResult.PassThrough();
         }
         var highest = advisories.stream()
-            .max((a, b) -> a.severity().compareTo(b.severity()))
-            .orElseThrow();
-        if (highest.severity() == Severity.WARNING && highest.suggestedAction() == SuggestedAction.INVESTIGATE) {
+                                .max((a, b) -> a.severity().compareTo(b.severity()))
+                                .orElseThrow();
+        if (highest.severity() == Severity.CRITICAL) {
+            return new InterceptResult.Reject(highest.message(), Map.of("advisories", advisories));
+        }
+        if (highest.severity() == Severity.WARNING
+            && (highest.suggestedAction() == SuggestedAction.INVESTIGATE
+                || highest.suggestedAction() == SuggestedAction.ESCALATE)) {
             return new InterceptResult.Gate(GateType.CONFIRMATION,
-                highest.message(), Map.of("advisories", advisories));
+                                            highest.message(), Map.of("advisories", advisories));
         }
         return new InterceptResult.Advise(highest);
     }
