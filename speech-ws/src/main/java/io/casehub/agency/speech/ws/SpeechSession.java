@@ -300,10 +300,18 @@ public class SpeechSession {
             metadata.put(GATE_CONFIRMED, Boolean.TRUE);
             var ctx    = new InterceptContext(pending.originalText(), currentSubjectId(), namespaces, metadata);
             var result = interceptorChain.evaluate(ctx);
-            if (result.terminal() instanceof InterceptResult.Execute exec) {
-                handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
-            } else {
+            if (result.terminal() == null) {
                 handleProactiveSpeech("Confirmed.");
+            } else {
+                switch (result.terminal()) {
+                    case InterceptResult.Execute exec -> handleProactiveSpeech("Executing " + (exec.call() != null ? exec.call().toolName() : "") + ".");
+                    case InterceptResult.Gate gate -> {
+                        pendingGate.set(new PendingGate(pending.originalText(), ctx.metadata(), System.currentTimeMillis() + GATE_TTL_MS));
+                        handleProactiveSpeech(gate.reason());
+                    }
+                    case InterceptResult.Reject reject -> handleProactiveSpeech(reject.reason());
+                    default -> handleProactiveSpeech("Confirmed.");
+                }
             }
             return true;
         }

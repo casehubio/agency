@@ -97,6 +97,95 @@ class SpeechSessionConfirmationTest {
                 new IntentExecutionInterceptor(toolRegistry)));
     }
 
+    private InterceptorChain chainWithTwoGates() {
+        var intent     = new AtomicIntent("trigger-flash-crash", "fsitrading", Set.of());
+        var confidence = ConfidenceScore.of(0.98);
+        IntentNormaliser normaliser = (text, ns) ->
+                                              text.toLowerCase().contains("flash") ? new IntentResolution.Resolved(intent, confidence, Map.of())
+                                                                                   : new IntentResolution.Unresolved(text);
+
+        AgentInterceptor riskInterceptor = new AgentInterceptor() {
+            @Override
+            public InterceptResult intercept(InterceptContext ctx) {
+                var intentName = (String) ctx.metadata().get("resolvedIntent");
+                if (intentName == null) {return new InterceptResult.PassThrough();}
+                if (Boolean.TRUE.equals(ctx.metadata().get(SpeechSession.GATE_CONFIRMED))) {
+                    return new InterceptResult.PassThrough();
+                }
+                return new InterceptResult.Gate(GateType.CONFIRMATION,
+                                                "Medium-risk operation. Confirm to proceed.", Map.of());
+            }
+
+            @Override
+            public int priority() {return 150;}
+        };
+
+        AgentInterceptor complianceInterceptor = new AgentInterceptor() {
+            @Override
+            public InterceptResult intercept(InterceptContext ctx) {
+                var intentName = (String) ctx.metadata().get("resolvedIntent");
+                if (intentName == null) {return new InterceptResult.PassThrough();}
+                if (Boolean.TRUE.equals(ctx.metadata().get("complianceCleared"))) {
+                    return new InterceptResult.PassThrough();
+                }
+                return new InterceptResult.Gate(GateType.ESCALATION,
+                                                "Compliance review required for this operation.", Map.of());
+            }
+
+            @Override
+            public int priority() {return 175;}
+        };
+
+        return InterceptorChain.of(List.of(
+                new IntentResolutionInterceptor(normaliser),
+                riskInterceptor,
+                complianceInterceptor,
+                new IntentExecutionInterceptor(toolRegistry)));
+    }
+
+    private InterceptorChain chainWithGateThenReject() {
+        var intent     = new AtomicIntent("halt-orders", "fsitrading", Set.of());
+        var confidence = ConfidenceScore.of(0.98);
+        IntentNormaliser normaliser = (text, ns) ->
+                                              text.toLowerCase().contains("halt") ? new IntentResolution.Resolved(intent, confidence, Map.of())
+                                                                                  : new IntentResolution.Unresolved(text);
+
+        AgentInterceptor riskInterceptor = new AgentInterceptor() {
+            @Override
+            public InterceptResult intercept(InterceptContext ctx) {
+                var intentName = (String) ctx.metadata().get("resolvedIntent");
+                if (intentName == null) {return new InterceptResult.PassThrough();}
+                if (Boolean.TRUE.equals(ctx.metadata().get(SpeechSession.GATE_CONFIRMED))) {
+                    return new InterceptResult.PassThrough();
+                }
+                return new InterceptResult.Gate(GateType.CONFIRMATION,
+                                                "Medium-risk operation. Confirm to proceed.", Map.of());
+            }
+
+            @Override
+            public int priority() {return 150;}
+        };
+
+        AgentInterceptor timeWindowInterceptor = new AgentInterceptor() {
+            @Override
+            public InterceptResult intercept(InterceptContext ctx) {
+                var intentName = (String) ctx.metadata().get("resolvedIntent");
+                if (intentName == null) {return new InterceptResult.PassThrough();}
+                return new InterceptResult.Reject("Trading window closed. Operation not permitted.", Map.of());
+            }
+
+            @Override
+            public int priority() {return 175;}
+        };
+
+        return InterceptorChain.of(List.of(
+                new IntentResolutionInterceptor(normaliser),
+                riskInterceptor,
+                timeWindowInterceptor,
+                new IntentExecutionInterceptor(toolRegistry)));
+    }
+
+
     private void awaitTurnComplete() {
         await().atMost(5, TimeUnit.SECONDS)
                 .until(() -> sentTextMessages.stream()
@@ -229,6 +318,56 @@ class SpeechSessionConfirmationTest {
 
         session.close();
     }
+
+
+    @Test
+    void confirmationReEval_secondGate_storesNewPendingGate() {
+        var session = createSession(chainWithTwoGates());
+
+        session.handleText("trigger flash crash");
+        awaitTurnComplete();
+
+        assertThat(sentTextMessages).anySatisfy(json ->
+                                                        assertThat(json).contains("Medium-risk operation"));
+
+        sentTextMessages.clear();
+        sentBinaryMessages.clear();
+
+        session.handleText("yes");
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentBinaryMessages.size() > 0
+                            || sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"turnComplete\"")));
+
+        assertThat(sentTextMessages).anySatisfy(json ->
+                                                        assertThat(json).contains("Compliance review required"));
+
+        session.close();
+    }
+
+    @Test
+    void confirmationReEval_reject_speaksRejectionReason() {
+        var session = createSession(chainWithGateThenReject());
+
+        session.handleText("halt orders");
+        awaitTurnComplete();
+
+        assertThat(sentTextMessages).anySatisfy(json ->
+                                                        assertThat(json).contains("Medium-risk operation"));
+
+        sentTextMessages.clear();
+        sentBinaryMessages.clear();
+
+        session.handleText("yes");
+        await().atMost(5, TimeUnit.SECONDS)
+               .until(() -> sentBinaryMessages.size() > 0
+                            || sentTextMessages.stream().anyMatch(s -> s.contains("\"type\":\"turnComplete\"")));
+
+        assertThat(sentTextMessages).anySatisfy(json ->
+                                                        assertThat(json).contains("Trading window closed"));
+
+        session.close();
+    }
+
 
     @Test
     void concurrentConfirmation_onlyOneThreadExecutes() throws Exception {
