@@ -123,7 +123,7 @@ class TopologyContextTest {
     void rejects_null_agentProvider() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new TopologyContext(UUID.randomUUID(), DESCRIPTOR, null, LOOP_FACTORY, POLICY, DEG_POLICY))
-                .withMessageContaining("agentProvider");
+                .withMessageContaining("chatModel");
     }
 
     @Test
