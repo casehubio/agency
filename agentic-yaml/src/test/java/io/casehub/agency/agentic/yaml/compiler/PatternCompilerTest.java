@@ -257,6 +257,6 @@ class PatternCompilerTest {
         assertThat(org.junit.jupiter.api.Assertions.assertThrows(
                 UnsupportedOperationException.class,
                 () -> compiler.compile(loadPattern("swarm"))
-                                                                )).hasMessageContaining("AgentProvider");
+                                                                )).hasMessageContaining("ChatModel");
     }
 }
